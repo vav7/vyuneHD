@@ -1,0 +1,281 @@
+import { ChevronLeft } from "lucide-react";
+import { Ambient } from "./Ambient";
+import { Search } from "./Search";
+import { Artist } from "./Artist";
+import { Status } from "./Catalog";
+
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+
+import { GlassButton } from "@/experience/Glass";
+import { api } from "@/lib/api";
+import { playerStore as p } from "@/store/player";
+import type { ArtistPage, Card, Track } from "@/lib/types";
+import { Actions, ArtistLinks, Art, go, Shelf, Tracks } from "./Music";
+
+function Browse() {
+  const q = useQuery({ queryKey: ["genres"], queryFn: api.genres });
+  const charts = useQuery({ queryKey: ["charts"], queryFn: api.charts });
+  return (
+    <>
+      <h2>Browse by genre</h2>
+      {!q.data ? (
+        <Status error={q.isError} retry={q.refetch} />
+      ) : (
+        <div className="vy-genres">
+          {(q.data.categories || []).map((c, i) => (
+            <button
+              key={c.params}
+              style={{
+                backgroundColor: [
+                  "#D22742",
+                  "#962bc0",
+                  "#00745a",
+                  "#cf2064",
+                  "#0059a2",
+                  "#bd4000",
+                ][i % 6],
+              }}
+              onClick={() =>
+                go(
+                  "/genre/" +
+                    encodeURIComponent(c.params) +
+                    "/" +
+                    encodeURIComponent(c.label),
+                )
+              }
+            >
+              {c.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <Shelf title="Charts" items={charts.data?.items || []} />
+      <Tracks tracks={charts.data?.tracks || []} />
+    </>
+  );
+}
+interface Detail {
+  description?: string | null;
+  year?: string | null;
+  artists?: { name: string; id?: string | null }[];
+  title: string;
+  subtitle?: string | null;
+  thumb?: string | null;
+  tracks: Track[];
+  sections?: { title: string; items: Card[] }[];
+}
+async function detail(
+  kind: string,
+  id: string,
+  label: string,
+): Promise<Detail> {
+  if (kind === "album") return api.album(id);
+  if (kind === "playlist") return api.playlist(id, true);
+  if (kind === "genre") {
+    const g = await api.genrePlaylists(id);
+    return {
+      title: label,
+      tracks: [],
+      sections: g.sections?.length
+        ? g.sections
+        : [{ title: "Playlists", items: g.items }],
+    };
+  }
+  const r = await fetch("/api/track?id=" + encodeURIComponent(id));
+  if (!r.ok) throw Error("Track unavailable");
+  const t: Track = await r.json();
+  if (!t.title) throw Error("Track unavailable");
+  return {
+    title: t.title,
+    thumb: t.thumb,
+    tracks: [t],
+    subtitle: t.artists.join(", "),
+  };
+}
+function Related({ artistId, id }: { artistId: string; id: string }) {
+  const { data } = useQuery({
+    queryKey: ["artist", artistId],
+    queryFn: ({ signal }) => api.artist(artistId, signal),
+    retry: false,
+    staleTime: 600000,
+  });
+  if (!data?.name) return null;
+  return (
+    <>
+      <Shelf
+        title={"More by " + data.name}
+        items={(data.discography || [])
+          .filter((item) => item.id !== id)
+          .slice(0, 12)
+          .map((item) => ({ ...item, kind: "album" }))}
+      />
+      <Shelf
+        title="Similar Artists"
+        items={(data.similar || []).map((item) => ({
+          ...item,
+          kind: "artist",
+        }))}
+      />
+    </>
+  );
+}
+function Collection({
+  kind,
+  id,
+  label,
+}: {
+  kind: string;
+  id: string;
+  label: string;
+}) {
+  const cache = useQueryClient();
+  const q = useQuery({
+    queryKey: ["detail", kind, id],
+    queryFn: () => detail(kind, id, label),
+  });
+  if (!q.data) return <Status error={q.isError} retry={q.refetch} />;
+  const d = q.data;
+  const credits = d.artists?.length
+    ? d.artists.map((a) => a.name)
+    : kind === "album"
+      ? d.tracks[0]?.artists.filter((name) =>
+          d.tracks.every((track) => track.artists.includes(name)),
+        )
+      : undefined;
+  const first = d.tracks[0];
+  const owner =
+    kind === "album"
+      ? cache
+          .getQueriesData<ArtistPage>({ queryKey: ["artist"] })
+          .find(
+            ([, artist]) =>
+              artist?.discography?.some((release) => release.id === id) &&
+              (!credits?.length || credits.includes(artist.name)),
+          )
+      : undefined;
+  const artistId =
+    d.artists?.[0]?.id ||
+    (first && credits?.length
+      ? first.artistIds?.[first.artists.indexOf(credits[0])]
+      : undefined) ||
+    (typeof owner?.[0][1] === "string" ? owner[0][1] : undefined);
+  const minutes = Math.round(
+    d.tracks.reduce((n, t) => n + (t.duration || 0), 0) / 60,
+  );
+  const meta = [
+    d.year,
+    d.tracks.length
+      ? d.tracks.length + " song" + (d.tracks.length === 1 ? "" : "s")
+      : null,
+    minutes ? minutes + " min" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <>
+      {d.thumb && <Ambient src={d.thumb} />}
+      <button
+        className="vy-back"
+        onClick={() => (history.state?.vy ? history.back() : go("/"))}
+      >
+        <ChevronLeft size={16} /> Back
+      </button>
+      <header className="vy-detail">
+        {d.thumb && (
+          <div className="vy-poster">
+            <Art item={{ id, title: d.title, thumb: d.thumb }} size={600} />
+          </div>
+        )}
+        <div>
+          <h1>{d.title}</h1>
+          {credits?.length ? (
+            <div className="album-artist">
+              <ArtistLinks
+                names={credits}
+                ids={credits.map(
+                  (name, i) =>
+                    d.artists?.[i]?.id ||
+                    d.tracks
+                      .map((t) => t.artistIds?.[t.artists.indexOf(name)])
+                      .find(Boolean) ||
+                    (owner?.[1]?.name === name
+                      ? (owner[0][1] as string)
+                      : undefined),
+                )}
+              />
+            </div>
+          ) : (
+            kind !== "album" && <p>{d.subtitle}</p>
+          )}
+          <small>{meta}</small>
+          {d.description && (
+            <details className="album-notes">
+              <summary>About this release</summary>
+              <p>{d.description}</p>
+            </details>
+          )}
+          <Actions tracks={d.tracks} />
+        </div>
+      </header>
+      <Tracks tracks={d.tracks} numbered={kind === "album"} />
+      {kind === "album" && artistId?.startsWith("UC") && (
+        <Related artistId={artistId} id={id} />
+      )}
+      {d.sections?.map((s, i) => (
+        <Shelf key={i} title={s.title} items={s.items} />
+      ))}
+    </>
+  );
+}
+export default function Library({ path }: { path: string }) {
+  const [, kind, id = "", label = ""] = path.split("/");
+  if (kind === "search")
+    return (
+      <Search>
+        <Browse />
+      </Search>
+    );
+  if (kind === "artist" && id) return <Artist key={id} id={decodeURIComponent(id)} />;
+  if (kind === "browse")
+    return (
+      <>
+        <h1>Browse</h1>
+        <Browse />
+      </>
+    );
+  if (kind === "favorites" || kind === "queue") {
+    const queue = kind === "queue";
+    const tracks = queue ? p.queue : p.favorites;
+    return (
+      <>
+        <h1>{queue ? "Queue" : "Favorites"}</h1>
+        {tracks.length ? (
+          <>
+            <Actions tracks={tracks} />
+            {queue && (
+              <GlassButton onClick={() => p.clearQueue()}>
+                Clear queue
+              </GlassButton>
+            )}
+            <Tracks tracks={tracks} queue={queue} />
+          </>
+        ) : (
+          <p>
+            {queue
+              ? "Select a song to start your queue."
+              : "Tap the star on a song to save it here."}
+          </p>
+        )}
+      </>
+    );
+  }
+  if (id && ["playlist", "album", "genre", "t"].includes(kind))
+    return (
+      <Collection
+        kind={kind}
+        id={decodeURIComponent(id)}
+        label={decodeURIComponent(label)}
+      />
+    );
+  return <p>Page not found</p>;
+}

@@ -1,0 +1,167 @@
+/* Keep a translucent scrim over glass for legibility above variable artwork. */
+html[data-vy-theme] .song-menu[data-glass-popup] {
+  backdrop-filter: blur(28px) saturate(185%) brightness(1.12);
+  border: 1px solid var(--vy-line);
+  box-shadow:
+    0 12px 36px #0002,
+    inset 0 1px #ffffff25;
+  min-width: min(226px, calc(100vw - 24px));
+  background: linear-gradient(145deg, #ffffff20, transparent 55%, #ffffff0d);
+  border-radius: 19px;
+  padding: 5px;
+  color: var(--vy-ink);
+  font-size: 14px;
+  letter-spacing: -0.01em;
+}
+.song-menu [data-glass-list] {
+  position: relative;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  background: color-mix(
+    in srgb,
+    var(--vy-popup, var(--vy-base)) 49%,
+    transparent
+  );
+  border-radius: 14px;
+}
+html[data-vy-theme] .song-menu[data-glass-off] {
+  background: color-mix(
+    in srgb,
+    var(--vy-popup, var(--vy-base)) 62%,
+    transparent
+  );
+  border: 1px solid var(--vy-line);
+}
+.song-menu [role="menuitem"] {
+  height: 39px;
+  flex: none;
+  padding: 0 11px;
+  border-radius: 11px;
+  font-weight: 450;
+  gap: 12px;
+}
+.song-menu [role="menuitem"] svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.75;
+}
+.song-menu [role="menuitem"][data-highlighted],
+.song-menu [role="menuitem"]:focus-visible {
+  background: color-mix(in srgb, var(--vy-ink) 11%, transparent);
+}
+.song-menu [role="separator"] {
+  background: var(--vy-line);
+  margin: 5px 10px;
+}
+html[data-vy-theme] .vy-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(376px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  border-radius: 21px;
+  gap: 12px;
+  padding: 22px 20px 16px;
+  color: var(--vy-ink);
+  isolation: isolate;
+}
+.vy-dialog::before {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  border-radius: inherit;
+  z-index: -1;
+  background: color-mix(
+    in srgb,
+    var(--vy-popup, var(--vy-base)) 48%,
+    transparent
+  );
+  pointer-events: none;
+}
+.vy-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 1.25;
+  letter-spacing: -0.025em;
+}
+.preference-list {
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+.preference-list > :is(div, label) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 10px;
+  min-height: 48px;
+  font-size: 14px;
+  font-weight: 500;
+  color: inherit;
+}
+.preference-list > :is(div, label) + :is(div, label) {
+  border-top: 1px solid var(--vy-line);
+}
+.preference-list label > span:first-child {
+  font-size: 14px;
+  color: var(--vy-ink);
+}
+.preference-list select {
+  border: 1px solid var(--vy-line);
+  font-size: 13px;
+}
+.preference-list .switch-fallback input {
+  appearance: none;
+  width: 44px;
+  height: 24px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--vy-ink) 20%, transparent);
+  padding: 3px;
+  cursor: pointer;
+}
+.preference-list .switch-fallback input::before {
+  content: "";
+  display: block;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: white;
+  box-shadow: 0 1px 3px #0003;
+}
+.preference-list .switch-fallback input:checked {
+  background: var(--vy-accent);
+}
+.preference-list .switch-fallback input:checked::before {
+  transform: translateX(20px);
+}
+.vy-dialog .settings-actions {
+  margin: 0;
+  justify-content: flex-end;
+}
+.settings-actions button[data-glass-pick] {
+  height: 35px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  color: var(--vy-accent);
+  font-size: 14px;
+  background: color-mix(in srgb, var(--vy-accent) 12%, transparent);
+}
+.vy-dialog :is(button, select, input):focus-visible {
+  outline: 2px solid var(--vy-accent);
+  outline-offset: 2px;
+}
+@media (pointer: coarse) {
+  .song-menu [role="menuitem"] {
+    height: 44px;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .preference-list .switch-fallback input::before {
+    transition: transform 0.3s var(--vy-spring);
+  }
+}

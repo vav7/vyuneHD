@@ -1,0 +1,244 @@
+/* Fullscreen always overlays art, regardless of the library theme. */
+dialog[aria-label="Now Playing"] {
+  color-scheme: dark;
+  --vy-ink: #fff;
+  --vy-soft: #ffffffc4;
+  --vy-line: #ffffff30;
+  --vy-popup: #191918eb;
+  --vy-accent: #ff5972;
+  --sidebar: #191919;
+  --surface: #ffffff16;
+  color: var(--vy-ink);
+}
+.vy-full {
+  --stage-ease: cubic-bezier(0.22, 0.8, 0.18, 1);
+  outline: none;
+}
+.vy-full > header,
+.vy-full .stage-controls,
+.vy-full .vy-modes {
+  transition:
+    opacity 0.27s ease-out,
+    translate 0.42s var(--stage-ease);
+}
+.vy-full .vy-album {
+  transition: translate 0.55s var(--stage-ease);
+}
+.vy-full .vy-poster {
+  transition: scale 0.55s var(--stage-ease);
+}
+.vy-full > header {
+  pointer-events: none;
+}
+.vy-full > header > * {
+  pointer-events: auto;
+}
+.vy-full > header > button,
+.vy-full .view-toggle,
+.vy-full .vy-modes {
+  background: rgba(16, 14, 14, 0.48);
+  border: 1px solid #ffffff26;
+  box-shadow:
+    inset 0 1px #ffffff12,
+    0 4px 14px #0001;
+  backdrop-filter: blur(20px) saturate(155%);
+  color: #fff;
+}
+.vy-full .view-toggle button {
+  color: #ffffffd6;
+}
+.vy-full .view-toggle button[aria-pressed="true"] {
+  background: #ffffff38;
+  color: white;
+}
+.vy-full > header > button:hover {
+  background: #16161699;
+}
+.vy-full .vy-album {
+  min-width: 0;
+}
+.stage-controls .stage-name .credit-links {
+  color: var(--vy-soft);
+  font-size: 16px;
+  line-height: 1.45;
+}
+.stage-controls .vy-time input {
+  opacity: 1;
+}
+.stage-controls .vy-actions button:focus-visible,
+.vy-full button:focus-visible,
+.vy-full a:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.vy-full[data-idle="true"]:not([data-view="queue"]) {
+  cursor: none;
+}
+.vy-full[data-idle="true"]:not([data-view="queue"])
+  :is(header, .stage-controls, .vy-modes) {
+  opacity: 0;
+  pointer-events: none;
+  translate: 0 6px;
+}
+.vy-full[data-idle="true"]:not([data-view="queue"])
+  :is(header, .stage-controls, .vy-modes)
+  * {
+  pointer-events: none;
+}
+.vy-full[data-idle="true"]:not([data-view="queue"]) header {
+  translate: 0 -6px;
+}
+.vy-full[data-idle="true"] button {
+  cursor: inherit;
+}
+@media (min-height: 591px) {
+  .vy-full[data-idle="true"]:not([data-view="queue"]) .vy-album {
+    translate: 0 51px;
+  }
+  .vy-full[data-idle="true"][data-view="art"] .vy-poster {
+    scale: 1.1;
+  }
+}
+@media (min-width: 721px) and (min-height: 591px) {
+  .vy-full[data-idle="true"][data-view="lyrics"] .vy-poster {
+    scale: 1.04;
+  }
+}
+@media (max-width: 720px) {
+  .vy-full:not([data-view="art"]) .stage-controls {
+    position: absolute;
+    inset: auto 0 0;
+    z-index: 2;
+    padding: 38px 6vw max(16px, env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, #0009 36%, #000c);
+  }
+  .vy-full[data-view="lyrics"] .vy-lyrics {
+    padding-block: 34dvh 62dvh;
+    mask-image: linear-gradient(
+      transparent 4%,
+      black 23%,
+      black 61%,
+      transparent 83%
+    );
+  }
+  .vy-full[data-idle="true"][data-view="lyrics"] .vy-lyrics {
+    mask-image: linear-gradient(transparent, black 19%, black 75%, transparent);
+  }
+  .vy-full[data-view="queue"] > .vy-list {
+    padding-bottom: 195px;
+  }
+}
+@media (max-height: 590px) and (min-width: 721px) {
+  .vy-full[data-idle="true"][data-view="lyrics"] .vy-album {
+    translate: 0 50px;
+  }
+  .vy-full[data-idle="true"][data-view="art"] .vy-poster {
+    translate: 25vw 0;
+  }
+  .vy-full .vy-poster {
+    transition: translate 0.5s var(--stage-ease);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vy-full .vy-album,
+  .vy-full .vy-poster,
+  .vy-full > header,
+  .vy-full .stage-controls,
+  .vy-full .vy-modes {
+    transition: none;
+  }
+}
+.vy-full[data-view="mv"] .vy-album {
+  display: contents;
+}
+.vy-full[data-view="mv"] .vy-poster,
+.vy-full[data-view="mv"] .stage-film:after,
+.stage-film:has(video[data-ready]) + .film-status {
+  display: none;
+}
+.vy-full[data-view="mv"] .stage-film {
+  background: #000;
+}
+.vy-full[data-view="mv"] .stage-film video {
+  filter: none;
+}
+.vy-full[data-view="mv"] .stage-film video:not([data-cinema]) {
+  object-fit: contain;
+}
+.vy-full[data-view="mv"] .stage-controls {
+  position: absolute;
+  inset: auto 0 0;
+  width: 100%;
+  margin: 0;
+  z-index: 2;
+  padding: 48px max(5vw, calc((100vw - 580px) / 2))
+    max(22px, env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, #0009 40%, #000c);
+}
+.film-status {
+  position: absolute;
+  top: 15%;
+  justify-self: center;
+  background: #151515dd;
+  border-radius: 10px;
+  padding: 8px 14px;
+  font-size: 14px;
+}
+[data-view="mv"] .film-status {
+  top: 45%;
+}
+@media (max-width: 480px) {
+  .vy-full .view-toggle button {
+    width: clamp(48px, 15vw, 66px);
+  }
+}
+
+.stage-tools {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.vy-full > header > button,
+.vy-full .stage-tools button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: white;
+  background: #2225;
+  backdrop-filter: blur(18px) saturate(165%);
+  border: 1px solid #ffffff35;
+}
+.vy-full > header > button svg,
+.stage-tools svg {
+  width: 18px;
+  height: 18px;
+}
+@media (max-width: 480px) {
+  .vy-full header {
+    left: 10px;
+    right: 10px;
+  }
+  .stage-tools {
+    gap: 2px;
+  }
+  .vy-full > header > button,
+  .vy-full .stage-tools button {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media (min-width: 481px) {
+  .vy-full > header {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .vy-full > header > button {
+    justify-self: start;
+  }
+  .stage-tools {
+    justify-self: end;
+  }
+}

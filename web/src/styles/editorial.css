@@ -1,0 +1,82 @@
+.song-disclosure,
+.vy-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.song-disclosure svg {
+  transition: transform 0.36s var(--vy-spring);
+}
+.song-disclosure[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.vy-back {
+  padding: 6px 10px 6px 5px;
+  border-radius: 8px;
+  background: var(--surface);
+}
+.album-notes {
+  margin-top: 12px;
+  max-width: 70ch;
+}
+.album-notes summary {
+  cursor: pointer;
+  color: var(--vy-soft);
+  font-weight: 600;
+}
+.album-notes p {
+  line-height: 1.5;
+}
+.vy-detail h1 {
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.vy-genres button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  background-image: linear-gradient(135deg, #fff1, transparent 60%, #0003);
+}
+.vy-genres button:after {
+  content: "";
+  position: absolute;
+  width: 95%;
+  aspect-ratio: 1;
+  top: -66%;
+  right: -31%;
+  border-radius: 50%;
+  background: repeating-radial-gradient(
+    circle,
+    #fff1 0 2px,
+    transparent 3px 8px
+  );
+  z-index: -1;
+}
+.vy-full .ambient-field {
+  inset: -5%;
+  width: 110%;
+  height: 110%;
+  animation: cover-drift 20s ease-in-out alternate infinite;
+}
+@keyframes cover-drift {
+  from {
+    transform: translate3d(-2%, 1%, 0) scale(1.02);
+  }
+  to {
+    transform: translate3d(3%, -2%, 0) scale(1.12);
+  }
+}
+.vy-full:has(.stage-film video[data-ready]) .ambient-field {
+  animation-play-state: paused;
+}
+@media (prefers-reduced-motion: reduce) {
+  .vy-full .ambient-field {
+    animation: none;
+  }
+  .song-disclosure svg {
+    transition: none;
+  }
+}

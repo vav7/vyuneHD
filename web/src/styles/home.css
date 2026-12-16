@@ -1,0 +1,133 @@
+/* Feature credits live outside the image so portraits and titles never compete. */
+.route-content:has(.vy-spotlight) > .ambient {
+  opacity: 0.68;
+  height: min(900px, 95dvh);
+  mask-image: linear-gradient(black, #0008 40%, transparent);
+}
+.vy-spotlight {
+  margin-block: 20px 24px;
+}
+.vy-spotlight .vy-rail .vy-feature {
+  grid-template-rows: auto auto auto auto;
+  border-radius: 0;
+  color: var(--vy-ink);
+  border-top: 1px solid var(--vy-line);
+  padding-top: 11px;
+}
+.vy-spotlight .vy-feature > :is(strong, .vy-eyebrow, .vy-byline) {
+  padding: 0;
+  width: 100%;
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  text-shadow: none;
+}
+.vy-spotlight .vy-feature .vy-eyebrow {
+  color: var(--vy-accent);
+  letter-spacing: 0.065em;
+  margin-bottom: 4px;
+  font-size: 11px;
+}
+.vy-spotlight .vy-feature > strong {
+  font-size: clamp(18px, 1.45vw, 24px);
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+.vy-spotlight .vy-feature .vy-byline {
+  font-size: clamp(15px, 1.25vw, 20px);
+  color: var(--vy-soft);
+}
+.vy-spotlight .vy-feature .vy-scene {
+  grid-area: 4/1;
+  margin-top: 12px;
+  aspect-ratio: 1.78;
+  background: var(--art-tone);
+  border-radius: 6px;
+  z-index: 0;
+}
+.vy-spotlight .vy-scene:before {
+  background: linear-gradient(20deg, var(--art-tone), transparent 64%);
+  mix-blend-mode: color;
+  opacity: 0.65;
+  pointer-events: none;
+}
+.vy-spotlight .vy-scene:after {
+  background: linear-gradient(20deg, #0005, transparent 37%);
+}
+.vy-spotlight .vy-feature .vy-inset {
+  width: 14%;
+  right: 4%;
+  bottom: 7%;
+  border-radius: 4px;
+  outline: 1px solid #fff3;
+}
+.vy-spotlight .vy-feature .vy-feature-play {
+  bottom: 7%;
+  top: auto;
+  left: 4%;
+  right: auto;
+  background: #09040d66;
+  border: 1px solid #fff4;
+}
+
+.discovery .choices {
+  gap: clamp(18px, 1.7vw, 30px);
+  border-bottom: 1px solid var(--vy-line);
+  padding: 0;
+}
+.discovery .choices button,
+.discovery .choices button[aria-pressed="false"]:hover {
+  flex: none;
+  height: 44px;
+  font-size: 14px;
+  color: var(--vy-soft);
+  background: transparent;
+  border-radius: 0;
+  padding: 0;
+  transition: color 0.24s var(--vy-spring);
+  outline-offset: -2px;
+}
+.discovery .choices button[aria-pressed="true"],
+.discovery .choices button[aria-pressed="false"]:hover {
+  color: var(--vy-ink);
+}
+.discovery .choices button[aria-pressed="true"] {
+  box-shadow: inset 0 -2px var(--vy-accent);
+}
+.discovery h2 {
+  margin-top: 26px;
+}
+@media (max-width: 639px) {
+  .vy-spotlight .vy-rail {
+    grid-auto-columns: 94%;
+  }
+  .vy-spotlight .vy-feature .vy-scene {
+    aspect-ratio: 1.55;
+  }
+  .vy-spotlight {
+    margin-block: 12px 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vy-spotlight .vy-feature .vy-scene img {
+    transition: none;
+    scale: 1;
+  }
+}
+.vy-spotlight .vy-scene[data-portrait="false"] {
+  background:
+    radial-gradient(ellipse at 72% 18%, var(--art-tone), transparent 75%),
+    color-mix(in srgb, var(--art-tone) 60%, #090403);
+}
+.vy-spotlight .vy-scene > img:first-child {
+  object-fit: contain;
+  object-position: center;
+}
+.vy-spotlight .vy-scene[data-portrait="false"]:before,
+.vy-spotlight .vy-scene[data-portrait="false"]:after {
+  opacity: 0;
+}
+.vy-spotlight .vy-inset:has(svg) {
+  visibility: hidden;
+}

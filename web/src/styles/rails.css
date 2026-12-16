@@ -1,0 +1,120 @@
+.credit-links {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.credit-links .artist-link {
+  position: relative;
+  z-index: 2;
+  pointer-events: auto;
+  color: inherit;
+  outline-offset: -1px;
+}
+.artist-link:is(:hover, :focus-visible) {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.vy-feature,
+.track-row .vy-info,
+.vy-chart {
+  position: relative;
+}
+.track-row .vy-info .play-row,
+.vy-feature .feature-action {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background: none;
+  width: 100%;
+  height: 100%;
+}
+.vy-feature:focus-within .vy-feature-play {
+  opacity: 1;
+}
+.vy-shelf .shelf-item {
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.vy-shelf .shelf-item > button {
+  display: block;
+  width: 100%;
+  scroll-snap-align: none;
+}
+.music-shelf[data-artists="true"] .shelf-item {
+  text-align: center;
+}
+.music-shelf h2 {
+  padding-right: 0;
+}
+.edge-controls {
+  display: none;
+}
+:is(.vy-spotlight, .music-shelf, .vy-chart) > .edge-controls {
+  position: absolute;
+  left: calc(-1 * var(--gutter));
+  right: calc(-1 * var(--gutter));
+  height: 0;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+  z-index: 3;
+}
+.edge-controls button {
+  height: 52px;
+  width: clamp(24px, var(--gutter), 42px);
+  display: grid;
+  place-items: center;
+  color: var(--vy-ink);
+  opacity: 0;
+  transform: translateY(-50%);
+  transition:
+    opacity 0.2s ease-out,
+    scale 0.26s var(--vy-spring);
+}
+.edge-controls button svg {
+  width: 24px;
+  height: 24px;
+  stroke-width: 2.3;
+  filter: drop-shadow(0 1px 3px #0006);
+}
+.edge-controls:not([data-previous="true"]) button:first-child,
+.edge-controls:not([data-next="true"]) button:last-child {
+  visibility: hidden;
+}
+:is(.vy-spotlight, .music-shelf, .vy-chart):is(:hover, :focus-within)
+  > .edge-controls
+  button {
+  opacity: 1;
+  pointer-events: auto;
+}
+.edge-controls button:hover {
+  scale: 1.1;
+}
+@media (hover: none) {
+  .edge-controls button:not(:focus-visible) {
+    opacity: 0 !important;
+    pointer-events: none !important;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .edge-controls button {
+    transition: none;
+  }
+}
+.result-cell {
+  position: relative;
+}
+.open-result {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  border-radius: inherit;
+}
+.top-results .result-cell .credit-links {
+  display: inline;
+}
+.result-cell .artist-link {
+  z-index: 1;
+}

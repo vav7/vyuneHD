@@ -1,0 +1,429 @@
+html[data-vy-theme],
+:root {
+  --web-navigation-width: 260px;
+  --gutter: 40px;
+  --gap: 20px;
+  --vy-base: #1f1f1f;
+  --vy-ink: #f5f5f7;
+  --vy-soft: #ffffffa3;
+  --vy-accent: #ff4966;
+  --sidebar: #252525;
+  --vy-tint: #282829c9;
+  --vy-line: #ffffff1f;
+  --font-display:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --control: 36px;
+  --symbol: 17px;
+  --tile-radius: 9px;
+  --cards: 5;
+}
+html[data-vy-theme="light"] {
+  --vy-base: white;
+  --sidebar: #f6f6f6;
+  --vy-ink: #202023;
+  --vy-soft: #0009;
+  --vy-tint: #ffffffe0;
+  --vy-line: #0001;
+  --vy-accent: #d60036;
+}
+body {
+  font: 400 13px/1.35 var(--font-display);
+}
+.mc-frame > .vy-mesh {
+  display: none;
+}
+.mc-col-page {
+  height: 100dvh;
+  scrollbar-width: none;
+}
+.route-content {
+  padding: 32px var(--gutter) 112px;
+  max-width: none;
+}
+h1 {
+  font: 700 34px/40px var(--font-display);
+  letter-spacing: -0.035em;
+}
+h2 {
+  font: 650 20px/24px var(--font-display);
+  margin: 36px 0 12px;
+  letter-spacing: -0.023em;
+}
+.vy-nav {
+  grid-area: 1/1;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  z-index: 25;
+  background: var(--sidebar);
+  border-right: 1px solid var(--vy-line);
+  padding: 24px 14px 18px;
+  gap: 28px;
+  overflow: auto;
+}
+.vy-brand {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font: 750 25px/36px var(--font-display);
+  letter-spacing: -1px;
+  padding-left: 14px;
+}
+.vy-brand svg {
+  width: 26px;
+  height: 26px;
+  stroke-width: 2.7;
+}
+.vy-navigation .vy-tabs {
+  width: 100%;
+  gap: 4px;
+  background: none;
+  padding: 0;
+}
+.vy-tabs button {
+  height: 36px;
+  justify-content: flex-start;
+  gap: 9px;
+  color: var(--vy-ink);
+  font: 400 14px var(--font-display);
+  padding-inline: 12px;
+  border-radius: 8px;
+}
+.vy-tabs button svg {
+  color: var(--vy-accent);
+  width: 18px;
+  height: 18px;
+}
+.vy-tabs button:has([data-glass-highlight]) {
+  color: var(--vy-ink);
+  font-weight: 600;
+}
+.vy-tabs [data-glass-highlight] {
+  background: #8882;
+  border-radius: 8px;
+  box-shadow: none;
+}
+.vy-settings {
+  margin-top: auto;
+  border-top: 1px solid var(--vy-line);
+  padding-top: 14px;
+}
+.vy-status {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 16px;
+}
+.vy-query {
+  max-width: 530px;
+  margin: 24px 0;
+  position: relative;
+  z-index: 3;
+}
+.vy-spotlight {
+  position: relative;
+  margin-top: 28px;
+  margin-bottom: 42px;
+}
+.vy-rail,
+.vy-shelf,
+.vy-chart .vy-list {
+  display: grid;
+  grid-auto-flow: column;
+  gap: var(--gap);
+  margin-inline: calc(-1 * var(--gutter));
+  padding: 0 var(--gutter);
+  scroll-padding-inline: var(--gutter);
+  overflow: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.vy-rail {
+  grid-auto-columns: calc((100% - var(--gap)) / 2);
+}
+.vy-feature {
+  min-width: 0;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  scroll-snap-align: start;
+  overflow: hidden;
+}
+.vy-feature > strong,
+.vy-byline,
+.vy-eyebrow {
+  width: 100%;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.vy-feature > strong,
+.vy-byline {
+  font-size: 17px;
+  line-height: 22px;
+  font-weight: 500;
+  letter-spacing: -0.015em;
+}
+.vy-byline,
+.vy-eyebrow {
+  color: var(--vy-soft);
+}
+.vy-eyebrow {
+  font: 600 11px/14px var(--font-display);
+  text-transform: uppercase;
+  margin-bottom: 3px;
+}
+.vy-scene {
+  width: 100%;
+  aspect-ratio: 1.745;
+  margin-top: 15px;
+  border-radius: var(--tile-radius);
+  overflow: hidden;
+  position: relative;
+  background: #8882;
+  isolation: isolate;
+}
+.vy-scene > img,
+.vy-inset img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: center 22%;
+}
+.vy-scene > img {
+  transition: scale 0.65s var(--vy-spring);
+}
+.vy-feature:hover .vy-scene > img {
+  scale: 1.025;
+}
+.vy-scene:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(transparent 65%, #0004);
+  z-index: 0;
+}
+.vy-inset {
+  position: absolute;
+  bottom: 5%;
+  right: 3%;
+  width: 12%;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 7%;
+  box-shadow: 0 2px 12px #0005;
+  z-index: 1;
+}
+
+.vy-shelf {
+  grid-auto-columns: calc((100% + var(--gap)) / var(--cards) - var(--gap));
+  align-items: start;
+}
+.vy-shelf button {
+  padding: 0;
+  line-height: 16px;
+  font-size: 13px;
+}
+.vy-shelf strong {
+  margin-top: 6px;
+  font-weight: 500;
+}
+.vy-shelf small {
+  font-size: 13px;
+}
+html .lockup-frame {
+  border-radius: var(--tile-radius);
+  box-shadow: inset 0 0 0 1px var(--vy-line);
+}
+html .lockup-frame[data-artist="true"] {
+  border-radius: 50%;
+}
+.vy-chart .vy-list {
+  grid-auto-columns: max(285px, calc((100% - 2 * var(--gap)) / 3));
+  grid-template-rows: repeat(4, auto);
+  row-gap: 0;
+}
+html .track-row {
+  border-radius: 6px;
+  height: 58px;
+  padding: 6px 0;
+  gap: 5px;
+}
+.track-row .vy-cover {
+  width: 40px;
+  height: 40px;
+  border-radius: 5px;
+}
+.track-row .vy-info strong,
+.track-row .vy-info small {
+  font-size: 13px;
+  line-height: 16px;
+  font-weight: 400;
+  margin: 0;
+}
+.vy-feature-play,
+.track-row > button:not(.vy-info),
+button.vy-more,
+.vy-toggle,
+.vy-panel header > button {
+  display: grid;
+  place-items: center;
+  flex: 0 0 var(--control);
+  width: var(--control);
+  height: var(--control);
+  min-width: var(--control);
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  color: var(--vy-ink);
+}
+.vy-feature-play svg,
+.track-row > button:not(.vy-info) svg,
+button.vy-more svg,
+.vy-panel header > button svg {
+  width: var(--symbol);
+  height: var(--symbol);
+}
+.vy-feature-play {
+  background: #fff;
+  color: #171717;
+}
+.vy-feature-play {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  z-index: 1;
+  background: #ffffffdc;
+  backdrop-filter: blur(18px);
+}
+.vy-player button[aria-pressed="true"],
+.track-row button[aria-pressed="true"] {
+  color: var(--vy-accent);
+}
+.track-row > button:not(.vy-info) {
+  background: transparent;
+  color: var(--vy-soft);
+}
+.vy-panel {
+  bottom: 90px;
+}
+@media (min-width: 1650px) {
+  html[data-vy-theme] {
+    --cards: 6;
+  }
+  .vy-rail {
+    grid-auto-columns: calc((100% - 40px) / 3);
+  }
+}
+@media (max-width: 1199px) {
+  html[data-vy-theme] {
+    --cards: 4;
+  }
+}
+@media (max-width: 999px) {
+  html[data-vy-theme] {
+    --gutter: 25px;
+    --gap: 10px;
+    --web-navigation-width: min(260px, 34vw);
+  }
+  .vy-rail {
+    grid-auto-columns: min(298px, 100%);
+  }
+  .vy-shelf {
+    grid-auto-columns: min(144px, 45%);
+  }
+}
+@media (max-width: 639px) {
+  html[data-vy-theme] {
+    --web-navigation-width: 0px;
+    --control: 40px;
+    --symbol: 18px;
+  }
+  .mc-frame .mc-col-page {
+    grid-column: 1/-1;
+    grid-row: 1;
+    padding-top: 52px;
+  }
+  .vy-nav {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 52px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    padding: 0 12px;
+    gap: 0;
+    overflow: visible;
+    border: 0;
+    border-bottom: 1px solid var(--vy-line);
+  }
+  .vy-brand {
+    grid-column: 2;
+    grid-row: 1;
+    padding: 0;
+    font-size: 20px;
+  }
+  .vy-brand svg {
+    width: 21px;
+    height: 21px;
+  }
+  .vy-toggle {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .vy-settings {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: end;
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .vy-settings button {
+    width: var(--control);
+    height: var(--control);
+    padding: 0;
+  }
+  .vy-navigation {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 52px;
+    padding: 10px 14px 18px;
+    background: var(--sidebar);
+    border-radius: 0 0 20px 20px;
+  }
+  .vy-tabs button {
+    height: 44px;
+  }
+  .vy-scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 24;
+    background: #0007;
+  }
+  .vy-panel {
+    top: 60px;
+    bottom: 78px;
+  }
+  .vy-feature-play {
+    bottom: 10px;
+    left: 10px;
+  }
+}
+.vy-portrait {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.45s ease-out;
+}
+.vy-portrait[data-ready="true"] {
+  opacity: 1;
+}
+.vy-rail .vy-feature {
+  border-radius: 0;
+}
+.vy-query input {
+  outline: none;
+  border: 0;
+}

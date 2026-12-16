@@ -1,0 +1,169 @@
+body {
+  overflow: hidden;
+  background: var(--vy-base);
+  color: var(--vy-ink);
+}
+button:enabled {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+.mc-frame {
+  display: grid;
+  grid-template-columns: var(--web-navigation-width) minmax(0, 1fr);
+  height: 100dvh;
+}
+.mc-col-page {
+  grid-area: 1/2;
+  overflow: auto;
+  min-width: 0;
+  overscroll-behavior: contain;
+}
+.vy-empty {
+  padding: 40px 0;
+  color: var(--vy-soft);
+}
+.vy-shelf button,
+.track-row {
+  scroll-snap-align: start;
+  min-width: 0;
+  text-align: left;
+}
+.vy-shelf strong,
+.vy-shelf small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vy-shelf small,
+.track-row > small {
+  color: var(--vy-soft);
+}
+.track-row {
+  display: flex;
+  align-items: center;
+  border-bottom: 1px solid var(--vy-line);
+}
+.track-row .vy-info {
+  flex: 1;
+  height: 100%;
+}
+.track-row[data-current="true"] strong {
+  color: var(--vy-accent);
+}
+.vy-detail,
+.vy-buttons,
+.vy-modes,
+.vy-panel header,
+.vy-full > header {
+  display: flex;
+  align-items: center;
+}
+.vy-panel header,
+.vy-full > header {
+  justify-content: space-between;
+}
+.vy-poster,
+.lockup-frame {
+  overflow: hidden;
+  aspect-ratio: 1;
+  position: relative;
+  width: 100%;
+  background: #8882;
+}
+.vy-poster img,
+.vy-poster video,
+.lockup-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.vy-modes {
+  position: absolute;
+  bottom: 12px;
+  right: 12px;
+  background: #0008;
+  padding: 4px;
+  gap: 4px;
+}
+.vy-modes button {
+  padding: 6px;
+}
+.vy-modes button[aria-pressed="true"] {
+  background: #fff3;
+}
+.vy-genres {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(145px, 44%), 1fr));
+  gap: 14px;
+}
+.vy-genres button {
+  aspect-ratio: 1.65;
+  border-radius: 9px;
+  padding: 14px;
+  color: white;
+  font-size: 17px;
+  font-weight: 650;
+  text-align: left;
+  display: flex;
+  align-items: end;
+}
+dialog[aria-label="Now Playing"] {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100dvh;
+  max-height: none;
+  max-width: none;
+  overflow: hidden;
+  background: #222;
+}
+.vy-full > header {
+  position: absolute;
+}
+.vy-panel {
+  position: fixed;
+  right: 14px;
+  top: 14px;
+  width: min(390px, 100vw - 28px);
+  display: flex;
+  flex-direction: column;
+  z-index: 26;
+  padding: 18px;
+}
+.vy-panel header h2 {
+  margin: 0;
+}
+.vy-full > .vy-list,
+.vy-panel > .vy-list,
+.vy-lyrics,
+.vy-list[data-large] {
+  overflow: auto;
+  min-height: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.vy-lyrics {
+  position: relative;
+  flex: 1;
+  padding-block: 40dvh;
+}
+.vy-panel .vy-lyrics {
+  padding-block: 22dvh;
+}
+.vy-list[data-large] {
+  max-height: 70dvh;
+}
+@media (max-width: 520px) {
+  .track-row:has([aria-label="Remove"])
+    > :is(small, .vy-info .vy-cover, button[aria-label="Favorite track"]) {
+    display: none;
+  }
+  .track-row:has([aria-label="Remove"]) .vy-cover {
+    display: none;
+  }
+}

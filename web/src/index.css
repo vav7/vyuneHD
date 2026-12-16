@@ -1,0 +1,15 @@
+@import "tailwindcss";
+@import "./styles/experience.css";
+@import "./styles/layout.css";
+@import "./styles/player.css";
+@import "./styles/stage.css";
+@import "./styles/catalog.css";
+@import "./styles/editorial.css";
+@import "./styles/artist.css";
+@import "./styles/home.css";
+@import "./styles/controls.css";
+@import "./styles/lyrics.css";
+@import "./styles/fullscreen.css";
+@import "./styles/rails.css";
+@import "./styles/menus.css";
+@custom-variant dark (&:where([data-vy-theme=dark], [data-vy-theme=dark] *));

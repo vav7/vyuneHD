@@ -1,0 +1,518 @@
+/* Keep the artwork wash on a small surface. The compositor scales it once. */
+.ambient {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  overflow: hidden;
+  isolation: isolate;
+  transition: background-color 0.65s ease;
+}
+.ambient-field,
+.ambient-field canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.ambient-field canvas {
+  opacity: 0;
+  transition: opacity 0.7s ease-out;
+}
+.ambient-field canvas[data-ready="true"] {
+  opacity: 0.78;
+}
+.ambient:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, #10101769, #100c1644 55%, #0c091759);
+}
+.mc-col-page:has(.vy-detail) {
+  isolation: isolate;
+}
+.route-content:has(.vy-detail) {
+  position: relative;
+  min-height: 100%;
+  isolation: isolate;
+  padding-top: 18px;
+  --vy-ink: #fff;
+  --vy-soft: #ffffffad;
+  color: white;
+}
+.route-content .ambient:after {
+  background: linear-gradient(110deg, #0b090fbb, #1b101674 62%, #110a15ab);
+}
+.vy-back {
+  font-size: 13px;
+  color: #fffc;
+  line-height: 24px;
+}
+.vy-detail {
+  margin: 12px 0 clamp(24px, 3vw, 52px);
+  gap: clamp(24px, 3vw, 48px);
+  align-items: stretch;
+}
+.vy-detail .vy-poster {
+  width: clamp(200px, 23%, 360px);
+  max-width: none;
+  flex: none;
+  border-radius: 10px;
+  box-shadow: 0 12px 34px #0004;
+}
+.vy-detail > div:last-child {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  min-width: 0;
+  padding-top: 3%;
+}
+.vy-detail h1 {
+  font-size: clamp(23px, 2.1vw, 34px);
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+}
+.vy-detail p,
+.vy-detail small {
+  color: var(--vy-soft);
+  font-size: 14px;
+  font-weight: 500;
+  margin: 6px 0 0;
+}
+.vy-detail .vy-buttons {
+  margin: auto 0 0;
+  padding-top: 24px;
+  gap: 14px;
+}
+.vy-buttons button.play-album {
+  width: clamp(132px, 12vw, 184px);
+  color: #101012;
+  height: 44px;
+  font-size: 16px;
+  flex-direction: row-reverse;
+}
+.vy-buttons button.shuffle-album {
+  order: -1;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+}
+.vy-detail + .vy-list {
+  border-top: 1px solid #ffffff26;
+}
+.track-number {
+  width: 44px;
+  text-align: center;
+  color: var(--vy-soft);
+  font-variant-numeric: tabular-nums;
+  flex: none;
+}
+.vy-detail + .vy-list .track-row .vy-info strong {
+  font-size: 15px;
+  font-weight: 550;
+}
+.track-row > button:not(.vy-info),
+button.vy-more {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  color: var(--vy-soft);
+  border-radius: 7px;
+}
+.track-row > button:not(.vy-info):hover,
+button.vy-more:hover {
+  background: #8882;
+}
+@media (hover: hover) {
+  .track-row > button:not(.vy-info):not([aria-pressed="true"]) {
+    opacity: 0;
+  }
+  .track-row:is(:hover, :focus-within)
+    > button:not(.vy-info):not([aria-pressed="true"]) {
+    opacity: 1;
+  }
+}
+.vy-feature-play {
+  border-radius: 9px;
+  background: #18181d80;
+  color: white;
+  backdrop-filter: blur(8px);
+}
+.vy-feature:not(:hover, :focus-visible) .vy-feature-play {
+  opacity: 0;
+}
+.vy-player {
+  position: fixed;
+  z-index: 30;
+  left: calc(var(--web-navigation-width) + 14px);
+  right: 14px;
+  bottom: calc(18px + env(safe-area-inset-bottom));
+  margin: auto;
+  display: flex;
+  gap: clamp(10px, 1.5vw, 24px);
+  align-items: center;
+  padding: 0 16px;
+
+  backdrop-filter: blur(26px) saturate(155%);
+  border: 1px solid #ffffff30;
+  color: white;
+}
+html[data-vy-theme="light"] .mc-frame .vy-player {
+  color: #191919;
+  border-color: #0002;
+}
+.vy-player .vy-actions {
+  display: flex;
+  gap: 0;
+  flex: none;
+}
+.vy-player .vy-actions button,
+.vy-full header > button,
+.vy-volume button {
+  width: var(--key, 38px);
+  height: var(--key, 38px);
+  padding: 0;
+  flex: none;
+  border-radius: 8px;
+  background: none;
+  display: grid;
+  place-items: center;
+  box-shadow: none;
+  color: inherit;
+}
+.vy-player .vy-actions button:enabled:hover,
+.vy-full header > button:hover {
+  background: #8883;
+}
+.vy-player .vy-actions button svg {
+  width: var(--glyph);
+  height: var(--glyph);
+  stroke-width: 1.8;
+}
+.vy-player .vy-transport button:nth-child(-n + 4):not(:first-child) svg {
+  width: calc(var(--glyph) + 3px);
+  height: calc(var(--glyph) + 3px);
+}
+.vy-player .vy-actions button[aria-pressed="true"] {
+  color: #ff4564;
+}
+.vy-player .vy-actions button:disabled {
+  opacity: 0.5;
+}
+.vy-now {
+  flex: 1;
+  min-width: 0;
+  position: relative;
+  padding-bottom: 5px;
+}
+.vy-now .vy-cover {
+  width: clamp(36px, 2.8vw, 44px);
+  border-radius: 6px;
+  box-shadow: none;
+}
+.vy-time {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -8px;
+  height: 16px;
+  display: flex;
+  align-items: center;
+}
+.vy-time input {
+  appearance: none;
+  width: 100%;
+  height: 19px;
+  border-block: 8px solid transparent;
+  background: linear-gradient(
+    to right,
+    currentColor var(--progress, 0%),
+    #9995 0
+  );
+  color: inherit;
+  opacity: 0.75;
+  border-radius: 2px;
+  cursor: pointer;
+  background-clip: content-box;
+  padding: 0;
+  outline-offset: 5px;
+}
+.vy-time input::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 18px;
+  background: transparent;
+}
+.vy-time input::-moz-range-thumb {
+  background: none;
+  border: 0;
+}
+.vy-time:hover input,
+.vy-time input:focus-visible {
+  border-block-width: 7px;
+  opacity: 1;
+}
+.vy-volume {
+  position: relative;
+  width: auto;
+}
+.vy-volume-popup {
+  position: absolute;
+  right: -6px;
+  bottom: calc(100% + 18px);
+  display: flex;
+  align-items: center;
+  padding: 6px 12px;
+  width: 192px;
+  border-radius: 16px;
+  background: var(--sidebar);
+  gap: 6px;
+}
+.vy-volume-popup input {
+  width: 120px;
+  accent-color: var(--vy-accent);
+}
+.vy-full {
+  display: grid;
+  isolation: isolate;
+  align-items: center;
+  --vy-ink: white;
+  --vy-soft: #ffffff98;
+  color: white;
+  position: relative;
+  grid-template-columns: min(40vw, calc(100dvh - 184px)) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  gap: 6vw;
+  padding: 0 clamp(28px, 3vw, 60px);
+  height: 100dvh;
+}
+.vy-full header {
+  top: 14px;
+  left: 22px;
+  right: 22px;
+  z-index: 3;
+}
+.vy-full header > button {
+  color: #fffd;
+}
+.view-toggle {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 11px;
+  background: #17171b4f;
+  border: 1px solid #ffffff21;
+  backdrop-filter: blur(15px);
+}
+.view-toggle button {
+  width: 76px;
+  height: 30px;
+  font-size: 13px;
+  font-weight: 550;
+  border-radius: 8px;
+  color: #fffb;
+}
+.view-toggle button[aria-pressed="true"] {
+  color: white;
+  background: #ffffff28;
+  box-shadow: inset 0 1px #fff2;
+}
+.vy-album {
+  width: 100%;
+  justify-self: center;
+  transform: translateY(-12px);
+}
+.vy-album .vy-poster {
+  border-radius: clamp(8px, 0.82vw, 14px);
+  box-shadow: 0 18px 48px #0003;
+}
+.vy-full[data-view="art"] {
+  grid-template-columns: 1fr;
+}
+.vy-full[data-view="art"] .vy-album {
+  width: min(74vw, calc(100dvh - 190px), 850px);
+}
+.vy-full > .vy-list {
+  max-height: 72dvh;
+}
+.vy-full .vy-lyrics {
+  height: 100%;
+  mask-image: linear-gradient(
+    transparent 4%,
+    black 24%,
+    black 65%,
+    transparent 91%
+  );
+  padding-right: 2vw;
+}
+.vy-lyrics button {
+  display: block;
+  width: 100%;
+  padding: 0.36em 0;
+  text-align: start;
+  transform-origin: left center;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 700 clamp(29px, 3.35vw, 62px)/1.15 var(--font-display);
+  letter-spacing: -0.035em;
+  transition:
+    opacity 0.4s ease-out,
+    transform 0.52s var(--vy-spring),
+    filter 0.35s ease-out;
+}
+.vy-lyrics button[data-distance="1"] {
+  opacity: 0.5;
+  filter: blur(1.6px);
+  transform: scale(0.965);
+}
+.vy-lyrics button[data-distance="2"] {
+  opacity: 0.36;
+  filter: blur(2.4px);
+  transform: scale(0.95);
+}
+.vy-lyrics button:is([data-distance="3"], [data-distance="4"]) {
+  opacity: 0.25;
+  transform: scale(0.94);
+}
+.vy-lyrics button:is(:hover, :focus-visible) {
+  filter: none;
+  opacity: 1;
+}
+.vy-lyrics button[aria-current="true"] {
+  text-shadow: 0 0 22px #fff2;
+}
+.vy-lyrics small {
+  display: block;
+  font-size: 0.59em;
+  line-height: 1.24;
+  font-weight: 450;
+  margin-top: 0.26em;
+  letter-spacing: -0.025em;
+  color: #fffa;
+}
+.vy-panel .vy-lyrics button {
+  font-size: 26px;
+}
+
+@media (max-width: 1030px) {
+  .mc-frame
+    .vy-transport
+    button:is([aria-label="Repeat"], [aria-label="Shuffle"]) {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  .mc-frame
+    .vy-right
+    button:is([aria-label="Favorite"], [aria-label="Previous"]),
+  .mc-frame .vy-volume {
+    display: none;
+  }
+  .vy-detail {
+    flex-direction: column;
+    gap: 14px;
+  }
+  .vy-detail .vy-poster {
+    width: min(62vw, 280px);
+    align-self: center;
+  }
+  .vy-detail > div:last-child {
+    padding-top: 0;
+  }
+  .vy-detail .vy-buttons {
+    padding-top: 16px;
+  }
+}
+@media (max-width: 720px) {
+  .vy-full {
+    grid-template-columns: 100%;
+    padding: 0 6vw;
+    gap: 0;
+  }
+  .vy-full:not([data-view="art"]) .vy-album {
+    display: none;
+  }
+  .vy-full .vy-lyrics {
+    mask-image: linear-gradient(
+      transparent 7%,
+      black 22%,
+      black 61%,
+      transparent 84%
+    );
+  }
+  .vy-lyrics button {
+    font-size: clamp(26px, 7vw, 37px);
+  }
+  .vy-player {
+    padding: 0 10px;
+    gap: 4px;
+    --key: 36px;
+  }
+  .vy-now {
+    order: -1;
+  }
+  .vy-player .vy-right button[aria-label="Favorite"],
+  .vy-player .vy-volume,
+  .vy-player
+    .vy-transport
+    button:is([aria-label="Shuffle"], [aria-label="Repeat"]) {
+    display: none;
+  }
+}
+@media (max-width: 540px) {
+  .vy-player {
+    height: 58px;
+    bottom: calc(10px + env(safe-area-inset-bottom));
+  }
+  .vy-player .vy-transport button[aria-label="Previous"],
+  .mc-frame .vy-right button[aria-label="Queue"] {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vy-lyrics button[data-distance] {
+    filter: none;
+    transform: none;
+  }
+  .ambient-field {
+    animation: none;
+  }
+}
+
+.vy-shelf .lockup-frame {
+  transition: transform 0.38s var(--vy-spring);
+}
+.vy-shelf button:hover .lockup-frame {
+  transform: scale(0.98);
+}
+.vy-full .vy-modes {
+  border-radius: 10px;
+}
+.vy-full .vy-modes button {
+  border-radius: 7px;
+}
+.vy-full[data-view="lyrics"] .vy-lyrics button[data-distance="4"] {
+  opacity: 0.2;
+}
+.vy-full .ambient:after {
+  background: linear-gradient(115deg, #10101769, #100c1666 55%, #0c091778);
+}
+@media (max-height: 470px) and (orientation: landscape) {
+  .vy-full[data-view="art"] .vy-album {
+    width: min(65vw, calc(100dvh - 132px));
+    transform: none;
+  }
+  .vy-full .vy-lyrics {
+    mask-image: linear-gradient(
+      transparent 12%,
+      black 27%,
+      black 62%,
+      transparent 83%
+    );
+  }
+  .vy-full .vy-lyrics button {
+    font-size: 25px;
+  }
+}

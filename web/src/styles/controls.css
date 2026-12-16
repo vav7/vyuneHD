@@ -1,0 +1,273 @@
+/* Shared control sizing for the sidebar and floating player. */
+.vy-nav {
+  --symbol-color: var(--vy-accent);
+  background: color-mix(in srgb, var(--sidebar) 76%, var(--vy-base));
+  border-color: color-mix(in srgb, var(--vy-ink) 9%, transparent);
+}
+.vy-brand {
+  gap: 7px;
+  font-weight: 700;
+  letter-spacing: -0.045em;
+}
+.vy-brand svg {
+  color: var(--symbol-color);
+}
+.vy-nav .vy-tabs button {
+  font-size: 15px;
+  font-weight: 450;
+  letter-spacing: -0.012em;
+  gap: 12px;
+  text-align: start;
+}
+.vy-nav .vy-tabs button svg,
+.vy-nav .vy-settings button svg {
+  width: 19px;
+  height: 19px;
+  stroke-width: 1.85;
+}
+.vy-nav .vy-tabs button:has([data-glass-highlight]) {
+  font-weight: 600;
+}
+.vy-nav .vy-tabs [data-glass-highlight] {
+  background: color-mix(in srgb, var(--vy-ink) 8%, transparent);
+}
+.vy-settings button[aria-label="Settings"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  background: transparent;
+  border: none;
+  color: var(--vy-soft);
+  box-shadow: none;
+  font-size: 14px;
+  font-weight: 500;
+  border-radius: 8px;
+}
+.vy-settings button[aria-label="Settings"]:hover {
+  color: var(--vy-ink);
+  background: var(--surface);
+}
+.vy-dialog select {
+  appearance: auto;
+  background: var(--surface);
+  color: inherit;
+  padding: 5px 9px;
+  margin-inline-start: 8px;
+  border-radius: 6px;
+}
+.vy-dialog select option {
+  background: var(--sidebar);
+  color: var(--vy-ink);
+}
+.vy-player {
+  --key: clamp(36px, 2.6vw, 42px);
+  --glyph: clamp(18px, 1.32vw, 21px);
+  max-width: clamp(730px, 55vw, 880px);
+  height: clamp(66px, 4.65vw, 74px);
+  border-radius: 999px;
+  background:
+    linear-gradient(158deg, #ffffff21, transparent 40%, #ffffff09),
+    rgba(34, 32, 34, 0.62);
+  border-color: #ffffff2e;
+  box-shadow:
+    0 6px 24px #0003,
+    inset 0 1px #ffffff0c;
+}
+html[data-vy-theme="light"] .mc-frame .vy-player {
+  background: #ffffffaa;
+  box-shadow:
+    0 4px 18px #16040f19,
+    inset 0 1px #fff9;
+  border-color: #16040f24;
+}
+.vy-player .vy-now .vy-cover {
+  width: clamp(38px, 2.8vw, 44px);
+}
+.vy-player .vy-now .vy-cover:has(> svg) {
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+}
+.vy-player .vy-now .vy-cover > svg {
+  width: 18px;
+  height: 18px;
+  opacity: 0.65;
+}
+.vy-player .vy-transport button:nth-child(-n + 4):not(:first-child) svg {
+  width: calc(var(--glyph) + 6px);
+  height: calc(var(--glyph) + 6px);
+}
+.vy-actions button svg {
+  transition: transform 0.28s var(--vy-spring);
+}
+.vy-actions button:enabled:active svg {
+  transform: scale(0.86);
+}
+.vy-time input {
+  touch-action: pan-y;
+  transition:
+    border-width 0.18s var(--vy-spring),
+    opacity 0.2s ease;
+}
+.vy-time input:active {
+  opacity: 1;
+  border-block-width: 6px;
+}
+.vy-player[data-playing-track="false"] .vy-time {
+  visibility: hidden;
+}
+.vy-player[data-playing-track="false"] .vy-now {
+  padding-bottom: 0;
+}
+@media (min-width: 640px) {
+  .vy-nav {
+    padding: 21px 14px 16px;
+    gap: 24px;
+  }
+  .vy-nav .vy-brand {
+    padding-left: 12px;
+  }
+  .vy-nav .vy-navigation .vy-tabs {
+    gap: 3px;
+  }
+  .vy-nav .vy-tabs button {
+    height: 39px;
+  }
+  .vy-nav .vy-tabs button:nth-of-type(4) {
+    margin-top: 26px;
+  }
+  .vy-nav .vy-tabs button:nth-of-type(4):before {
+    content: "";
+    position: absolute;
+    inset: -15px 10px auto;
+    height: 1px;
+    background: var(--vy-line);
+  }
+  .vy-settings button[aria-label="Settings"] {
+    padding: 0 12px;
+    gap: 12px;
+    width: 100%;
+    justify-content: flex-start;
+  }
+}
+@media (max-width: 860px) {
+  .vy-player {
+    --key: 34px;
+    gap: 6px;
+    padding-inline: 12px;
+  }
+}
+@media (max-width: 639px) {
+  .vy-nav .vy-brand {
+    font-size: 20px;
+    gap: 5px;
+  }
+  .vy-nav .vy-settings button[aria-label="Settings"],
+  .vy-nav .vy-toggle {
+    color: var(--symbol-color);
+  }
+  .vy-player {
+    --key: 38px;
+    height: 62px;
+    padding-inline: 16px 10px;
+  }
+  .vy-player .vy-now .vy-cover {
+    width: 35px;
+  }
+}
+@media (max-width: 359px) {
+  .vy-player {
+    --key: 32px;
+    gap: 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vy-actions button svg,
+  .vy-time input {
+    transition: none;
+  }
+}
+
+.mini-credit {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 10px;
+  font-size: clamp(13px, 1vw, 15px);
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+}
+.mini-credit .vy-info {
+  grid-row: span 2;
+}
+.mini-credit strong,
+.mini-credit .credit-links,
+.mini-credit small,
+.song-link {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.mini-credit strong {
+  font-weight: 620;
+}
+.mini-credit .credit-links,
+.mini-credit small {
+  font-size: 0.95em;
+  color: inherit;
+  opacity: 0.78;
+}
+.song-link {
+  color: inherit;
+  text-decoration: none;
+}
+.song-link:hover,
+.mini-credit .credit-links a:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.vy-player .vy-time {
+  left: calc(clamp(38px, 2.8vw, 44px) + 10px);
+}
+@media (max-width: 639px) {
+  .vy-player .vy-time {
+    left: 45px;
+  }
+}
+.vy-panel.vy-pane {
+  background: color-mix(in srgb, var(--vy-base) 69%, transparent);
+  border-radius: 18px;
+}
+.vy-panel .vy-lyrics small {
+  color: var(--vy-soft);
+}
+.vy-panel .vy-lyrics button {
+  color: var(--vy-ink);
+}
+.vy-panel .vy-lyrics button[aria-current="true"] {
+  text-shadow: none;
+}
+.vy-volume-popup.vy-pane {
+  color: var(--vy-ink);
+  background: color-mix(in srgb, var(--vy-base) 68%, transparent);
+  border: 1px solid var(--vy-line);
+}
+.vy-player .vy-volume-popup button {
+  color: inherit;
+}
+.vy-full .stage-controls .vy-volume-popup.vy-pane {
+  background: var(--vy-popup);
+  color: #fff;
+}
+html[data-vy-theme="light"] .vy-player .vy-time input {
+  color: #242424;
+}
+@media (prefers-reduced-motion: reduce) {
+  .route-content,
+  .track-row {
+    transition: none;
+  }
+}
