@@ -14,8 +14,8 @@ const dz = (path) => request('https://api.deezer.com/' + path);
 const apple = async (query) =>
   (await request('https://itunes.apple.com/' + query + '&country=IN&media=music'))?.results || [];
 const art = (t) => t.artworkUrl100?.replace('100x100bb', '1000x1000bb');
-const unwanted = /\b(?:slowed|reverb|mashup|karaoke|nightcore|fan made|sped up|8d audio|tribute to)\b/i;
-const clean = (title) => title && !unwanted.test(title) && !/^[A-Z\d\s!?'-]{16,}$/.test(title);
+const unwanted = /\b(?:slowed|reverb|mashup|karaoke|nightcore|fan[ -]?(?:made|upload|edit)|sped[ -]up|8d|reaction|shorts|bootleg|cover version|status video|tribute to)\b/i;
+export const clean = (title) => title && !unwanted.test(title) && !/^[A-Z\d\s!?'-]{16,}$/.test(title);
 function track(t) {
   if (t.trackId)
     return {
@@ -23,7 +23,7 @@ function track(t) {
       appleMusicId: String(t.trackId),
       source: 'apple',
       title: t.trackName,
-      artists: [t.artistName],
+      artists: splitArtists(t.artistName),
       artistIds: splitArtists(t.artistName).length === 1 && t.artistId ? ['itunes:' + t.artistId] : [],
       album: t.collectionName,
       albumId: t.collectionId ? 'apple_al:' + t.collectionId : null,
@@ -39,8 +39,8 @@ function track(t) {
     id: 'dz:' + t.id,
     source: 'deezer',
     title: t.title,
-    artists: t.contributors?.map((a) => a.name) || [t.artist.name],
-    artistIds: ['dz:' + t.artist.id],
+    artists: (t.contributors?.length ? t.contributors : [t.artist]).map(a => a.name),
+    artistIds: (t.contributors?.length ? t.contributors : [t.artist]).map(a => a.id ? 'dz:' + a.id : null),
     album: t.album?.title,
     albumId: t.album?.id ? 'dz:' + t.album.id : null,
     thumb: t.album?.cover_xl || t.cover,
@@ -78,7 +78,7 @@ export function mergeCatalog(list) {
   const keys = new Map(),
     result = [];
   for (const t of list) {
-    if (!clean(t.title) || !t.artists[0]) continue;
+    if (!clean(t.title) || !t.artists[0] || t.artists.some(a => unwanted.test(a))) continue;
     const key = normKey(t.title) + '|' + normKey(splitArtists(t.artists[0])[0]);
     const byName = keys.get(key);
     const prev =
@@ -109,19 +109,21 @@ const browse = (item) => ({ kind: 'browse', item });
 export async function catalog(query, filter = 'all') {
   const q = encodeURIComponent(query),
     term = '?q=' + q + '&limit=18';
-  const [artists, songs, albums, it] = await Promise.all([
-    dz('search/artist' + term),
+  const context = filter === 'all' || filter === 'songs';
+  const [artists, songs, albums, it, lyric] = await Promise.all([
+    filter !== 'studio' && dz('search/artist' + term),
     dz('search/track' + term),
-    dz('search/album' + term),
+    filter !== 'studio' && dz('search/album' + term),
     apple('search?term=' + q + '&entity=musicArtist,song,album&limit=25'),
+    context && normKey(query).split(' ').length >= 3 ? lyricMatch(query).catch(()=>null) : null,
   ]);
   const names = new Map();
   for (const a of artists?.data || [])
-    names.set(normKey(a.name), { id: 'dz:' + a.id, title: a.name, thumb: a.picture_xl, kind: 'artist' });
+    if (clean(a.name)) names.set(normKey(a.name), { id: 'dz:' + a.id, title: a.name, thumb: a.picture_xl, kind: 'artist' });
   for (const a of it.filter((a) => a.wrapperType === 'artist'))
-    if (!names.has(normKey(a.artistName)))
+    if (clean(a.artistName) && !names.has(normKey(a.artistName)))
       names.set(normKey(a.artistName), { id: 'itunes:' + a.artistId, title: a.artistName, kind: 'artist' });
-  const exact =
+  let exact =
     names.get(normKey(query)) ||
     [...names.values()].find(
       (a) =>
@@ -133,13 +135,23 @@ export async function catalog(query, filter = 'all') {
     filter !== 'artists' && filter !== 'albums' && exact?.id.startsWith('dz:')
       ? (await withTimeout(dz('artist/' + exact.id.slice(3) + '/top?limit=15'), 900, null))?.data
       : [];
-  const tracks = mergeCatalog(
+  let tracks = mergeCatalog(
     [
       ...(top || []),
-      ...(songs?.data || []).sort((a, b) => b.rank - a.rank),
+      ...[...(songs?.data || [])].sort((a, b) => b.rank - a.rank),
       ...it.filter((a) => a.kind === 'song'),
     ].map(track),
   );
+  // An unrelated artist can have the song's exact name.
+  const exactSong = tracks.some(t => normKey(t.title) === normKey(query));
+  if (exactSong && !top?.length && !tracks.some(t => normKey(t.artists[0]) === normKey(query))) exact = null;
+  if (!exact) {
+    const precise = t => normKey(t.title) === normKey(query);
+    const popularity = t => tracks.filter(s => s.artists[0] === t.artists[0]).length;
+    tracks.sort((a,b) => Number(precise(b)) - Number(precise(a)) ||
+      (precise(a) && !a.rank && !b.rank ? popularity(b) - popularity(a) : 0));
+    if (lyric) tracks = mergeCatalog([lyric, ...tracks]);
+  }
   if (exact && !top?.length) {
     const key = normKey(exact.title);
     const match = (t) => t.artists.some((a) => splitArtists(a).some((n) => normKey(n) === key));
@@ -153,12 +165,59 @@ export async function catalog(query, filter = 'all') {
     release,
   ))
     if (clean(a.title)) releases.set(normKey(a.title) + '|' + normKey(a.subtitle), a);
+  let people = [...names.values()];
+  let records = [...releases.values()];
+  const first = tracks[0];
+  if (context && !exact && first && (first.lyricMatch || normKey(query).includes(normKey(first.title)) ||
+      normKey(first.title).startsWith(normKey(query) + ' '))) {
+    const main = first.artistIds?.[0];
+    const byName = names.get(normKey(first.artists[0]))?.id;
+    let dzArtist = main?.startsWith('dz:') ? main : byName;
+    if (!dzArtist?.startsWith('dz:')) {
+      const page = await withTimeout(dz('search/artist?q='+encodeURIComponent(first.artists[0])+'&limit=3'),700,null);
+      const artist = page?.data?.find(a=>normKey(a.name)===normKey(first.artists[0]));
+      if (artist) {
+        dzArtist = 'dz:'+artist.id;
+        names.set(normKey(artist.name), {kind:'artist', title:artist.name, id:dzArtist, thumb:artist.picture_xl});
+      }
+    }
+    const artistId = dzArtist?.startsWith('dz:') && dzArtist.slice(3);
+    const [details, popular, similar] = await Promise.all([
+      first.source === 'deezer' && withTimeout(catalogTrack(first.id), 900, null),
+      artistId && artistSongs(artistId),
+      artistId && relatedSongs(artistId),
+    ]);
+    if (details) {
+      // Keep the Apple identifiers and artwork added during catalog merging.
+      first.artists = details.artists;
+      first.artistIds = details.artistIds;
+      first.isrc ||= details.isrc;
+      first.album ||= details.album;
+      first.albumId ||= details.albumId;
+    }
+    const credits = normalizeTrack(first).artistCredits;
+    const artists = await Promise.all(credits.map(async ({name,id}) => {
+      const found = names.get(normKey(name));
+      if (found && (!id || id === found.id || id.startsWith("itunes:"))) return {...found,id:id || found.id};
+      const artist = id?.startsWith('dz:') ? await withTimeout(dz('artist/'+id.slice(3)),700,null)
+        : (await withTimeout(dz('search/artist?q='+encodeURIComponent(name)+'&limit=3'),700,null))?.data?.find(a=>normKey(a.name)===normKey(name));
+      return {kind:'artist', title:name, id:id || (artist?.id ? 'dz:'+artist.id : null), thumb:artist?.picture_xl};
+    }));
+    first.artistCredits = credits.map((credit,i) => ({...credit,id:artists[i].id}));
+    const credited = new Set(artists.map(a => normKey(a.title)));
+    people = [...artists.filter(a=>a.id), ...people.filter(a=>!credited.has(normKey(a.title)))];
+    if (first.albumId && clean(first.album)) {
+      const album = {kind:'album', id:first.albumId, title:first.album, subtitle:first.artists[0], thumb:first.thumb};
+      records = [album, ...records.filter(a=>a.id!==album.id && normKey(a.title)!==normKey(album.title))];
+    }
+    tracks = mergeCatalog([...tracks, ...(popular || []), ...(similar || [])]);
+  }
   const rows = [
     ...(exact ? [{ ...browse(exact), top: true }] : []),
     ...tracks.map((track) => ({ kind: 'track', track })),
-    ...[...names.values()].filter((a) => a !== exact).map(browse),
-    ...[...releases.values()].map(browse),
-  ].filter((r) => filter === 'all' || (r.item ? r.item.kind + 's' : 'songs') === filter);
+    ...people.filter((a) => a !== exact).map(browse),
+    ...records.map(browse),
+  ].filter((r) => filter === 'all' || filter === 'suggest' || (filter === 'studio' && r.track) || (r.item ? r.item.kind + 's' : 'songs') === filter);
   return rows.length ? { rows, continuation: null } : null;
 }
 
@@ -249,4 +308,52 @@ export async function playbackIdentity({id,title,artist,duration,isrc,upload}) {
   const base=strip ? title.replace(/\s*[\[(][^\])]*[\])]/g, part=>allowedVersion(part,'')?part:' ').replace(versions,' ').replace(/[\[\]()|+]/g,' ').replace(/[-–—\s]+$/,'').replace(/\s+/g,' ').trim() : title;
   const t=normalizeTrack(official || {title:base,artists:[artist],duration:strip?0:duration,isrc:code});
   return {title:t.title.trim(),primaryArtist:t.artists[0]||artist,durationSec:t.durationSec,isrc:t.isrc};
+}
+
+const recordings = new AsyncResolver(new TTLCache({ max: 1500 }), { ttl: 86400000, negativeTtl: 30000 });
+export function deezerRecording({ title, artist, duration }) {
+  const primary = splitArtists(artist || '')[0];
+  if (!primary || !title || !(duration > 0)) return null;
+  const key = JSON.stringify([normKey(title), normKey(primary), duration]);
+  return recordings.resolve(key, () => withTimeout((async () => {
+    const q = encodeURIComponent(title + ' ' + primary);
+    const list = await dz('search/track?q=' + q + '&limit=3');
+    const match = list?.data?.find(t => normKey(t.title_short || t.title) === normKey(title)
+      && normKey(t.artist?.name) === normKey(primary) && Math.abs(t.duration - duration) <= 6);
+    if (!match) return null;
+    const full = match.isrc ? match : await dz('track/' + match.id);
+    return full?.isrc ? { isrc: full.isrc, title: match.title, primaryArtist: match.artist.name,
+      album: match.album?.title, durationSec: match.duration } : null;
+  })(), 1500, null)).catch(() => null);
+}
+
+async function artistSongs(id) {
+  const page = await withTimeout(dz('artist/'+id+'/top?limit=6'),850,null);
+  return (page?.data || []).filter(t=>t.artist?.id).map(track);
+}
+async function relatedSongs(id) {
+  const related = await withTimeout(dz('artist/'+id+'/related?limit=2'),700,null);
+  return (await Promise.all((related?.data || []).slice(0,2).map(a=>artistSongs(a.id)))).flat();
+}
+
+async function lyricMatch(query) {
+  const response = await safeFetch('https://lrclib.net/api/search?q='+encodeURIComponent(query),
+    {signal:AbortSignal.timeout(1200)});
+  if (!response?.ok) return null;
+  const phrase = ' '+normKey(query)+' ';
+  for (const hit of await response.json()) {
+    const line = (hit.plainLyrics || hit.syncedLyrics || '').split(/\r?\n/)
+      .map(s=>s.replace(/^\[[\d:.]+\]\s*/, '').trim())
+      .find(s=>(' '+normKey(s)+' ').includes(phrase));
+    if (!line || !clean(hit.trackName) || !hit.artistName) continue;
+    const q = encodeURIComponent(hit.trackName+' '+hit.artistName);
+    const [songs, it] = await Promise.all([dz('search/track?q='+q+'&limit=3'),
+      apple('search?term='+q+'&entity=song&limit=3')]);
+    const match = mergeCatalog([...(songs?.data || []), ...it].map(track)).find(t=>
+      normKey(t.title) === normKey(hit.trackName) &&
+      normKey(t.artists[0]) === normKey(splitArtists(hit.artistName)[0]));
+    if (match) return {...match, lyricMatch:line.slice(0,200)};
+    break;
+  }
+  return null;
 }

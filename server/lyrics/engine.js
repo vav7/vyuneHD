@@ -12,7 +12,7 @@ import {splitArtists} from '../normalize.js';
  *   5. UPGRADE   the answer goes out at once (`upgrading: true`); a background hunt writes any better
  *                sheet into the cache under the same key and the client picks it up by polling.
  *   6. REPAIR    nothing found? ask the identity engine for canonical names and re-ask the families that
- *                carry timing; still nothing? words with an estimated timing, labelled, briefly cached.
+ *                carry timing; still nothing? plain text, briefly cached.
  *
  * Never "not available" while anyone has the words; never an endless loop: every wait has a budget.
  */
@@ -22,7 +22,7 @@ import * as yt from '../yt.js';
 import { identify as identifyCanonical, isLabelish } from '../identify.js';
 import { sharesArtist } from '../match.js';
 import { createIo } from './io.js';
-import { hasLineSync, hasWordSync, providerId, sheetScore, tierOf } from './model.js';
+import { lineHasWordTiming, hasLineSync, hasWordSync, providerId, sheetScore, tierOf } from './model.js';
 import { present } from './shape.js';
 import { artistVariants, cleanArtist, cleanTitle, normKey } from './text.js';
 import { identify as identifyRecording } from './providers/bini.js';
@@ -62,7 +62,7 @@ const RECORDINGS_MAX = 500;
 
 /* ---------------------------- context ---------------------------- */
 
-const songKey = (p) => `${normKey(cleanTitle(p.title || '') || p.title || '')}|${normKey(p.artist || '')}|${Math.round(p.duration || 0)}`;
+const songKey = (p) => (p.isrc || p.videoId || "") + "|" + `${normKey(cleanTitle(p.title || '') || p.title || '')}|${normKey(p.artist || '')}|${Math.round(p.duration || 0)}`;
 
 /** Title/artist as providers want them; an artist-less upload recovers its artist from the search that found it. */
 export function contextFrom(params) {
@@ -117,7 +117,7 @@ const weak = (ctx) => !ctx.artist || isLabelish(ctx.artist) || !ctx.album;
 /* ---------------------------- running a provider ---------------------------- */
 
 const usable = (sheet) =>
-  !!sheet?.lines?.length && !sheet.estimated && (hasWordSync(sheet) || hasLineSync(sheet));
+  !sheet?.estimated && sheet?.lines?.some(l => l.text?.some(t => t.text?.trim()));
 
 async function runProvider(provider, ctx, io, env, ms = BUDGET.source) {
   try {
@@ -205,8 +205,9 @@ class Race {
       if (word) return { sheet: word.sheet, upgrade: !this.allSettled };
       const line = this.best(hasLineSync);
       if (line) return { sheet: line.sheet, upgrade: true };
+      if (this.allSettled) return { sheet: this.heard()[0] || null };
       const left = deadline - Date.now();
-      if (this.allSettled || left <= 0) return { sheet: null };
+      if (left <= 0) return { sheet: null };
       await this.wait(left);
     }
   }
@@ -283,9 +284,9 @@ async function secondChance(ctx, io, env) {
 /** The UI's source switcher: one provider, with the raw names and then the canonical ones, so it never says "not found" because an upload's metadata was dirty. */
 async function forced(name, params, ctx, bk, started, io, watchMetaP) {
   const provider = providerFor(name);
+  const kept = book.get(bk)?.[provider?.id || name];
+  if (kept?.lines) return { status: 'ok', primary: present(kept), alternates: alternatesOf(bk, kept.source) };
   if (!provider) return null;
-  const kept = book.get(bk)?.[provider.id];
-  if (kept) return { status: 'ok', primary: present(kept), alternates: alternatesOf(bk, kept.source) };
 
   const left = () => Math.max(0, started + BUDGET.total - Date.now());
   const env = { recording: await recordingOf(ctx, io, Math.min(BUDGET.isrc, left())) };
@@ -332,7 +333,7 @@ async function lookup(params, forceSource, cacheKey) {
 
   if (forceSource) return forced(forceSource, params, ctx, bk, started, io, watchMetaP);
 
-  if (weak(ctx)) ctx = withWatchMeta(ctx, await withTimeout(watchMetaP, Math.min(300, left()), null));
+  if (!ctx.isrc && weak(ctx)) ctx = withWatchMeta(ctx, await withTimeout(watchMetaP, Math.min(300, left()), null));
 
   // 1. Identify canonical metadata concurrently from the start (iTunes / Deezer ISRC)
   const identityP = ctx.isrc
@@ -418,8 +419,16 @@ async function lookup(params, forceSource, cacheKey) {
  *   { status:'ok', primary:{source,lines,isWordSynced,isSynced,songwriters,isrc,estimated,meta}, alternates:[{source,tier}], upgrading? }
  *   null when nothing was found (the resolver negative-caches that for 30 s)
  */
+export function availableSources(params) {
+  const order = ['syllable', 'word', 'line', 'plain'];
+  return Object.entries(book.get(songKey(params)) || {}).map(([id, sheet]) => {
+    const syllables = hasWordSync(sheet) && sheet.lines.some(l => lineHasWordTiming(l) && l.text.slice(0,-1).some(t => t.part));
+    return { id, label: sheet.source, sync: syllables ? 'syllable' : tierOf(sheet) };
+  }).sort((a,b) => order.indexOf(a.sync) - order.indexOf(b.sync));
+}
+
 export function fetchLyrics(params, { refresh = false, forceSource = null } = {}) {
-  if (params.isLive || /\b(live|concert|unplugged|tiny desk|acoustic session)\b/i.test(params.title)) {
+  if (params.isLive ?? /\b(live|concert|unplugged|tiny desk|acoustic session)\b/i.test(params.title)) {
     if (!params.videoId) return Promise.resolve(null);
     const key = 'live:' + params.videoId;
     if (refresh) answers.cache.delete(key);
@@ -428,7 +437,7 @@ export function fetchLyrics(params, { refresh = false, forceSource = null } = {}
       return hit && hasLineSync(hit) ? {status:'ok',primary:present(hit),alternates:[]} : null;
     },answerTtl);
   }
-  const key = `ly3:${params.isrc || params.videoId || ""}|${normKey(cleanTitle(params.title || '') || params.title)}|${normKey(params.artist)}|${normKey(params.q || '')}|${Math.round(params.duration || 0)}|${forceSource || ''}`;
+  const key = `ly4:${params.isrc || params.videoId || ""}|${normKey(cleanTitle(params.title || '') || params.title)}|${normKey(params.artist)}|${normKey(params.q || '')}|${Math.round(params.duration || 0)}|${forceSource || ''}`;
   if (refresh) answers.cache.delete(key);
   return answers.resolve(key, () => lookup(params, forceSource, key), answerTtl);
 }

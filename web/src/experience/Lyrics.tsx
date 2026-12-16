@@ -25,7 +25,6 @@ export function Lyrics({ track }: { track: Track }) {
 function LyricsView({ track }: { track: Track }) {
   const prefs = useOptions();
   const q = useQuery(lyricsQuery(track, prefs.source));
-  const [fallback, setFallback] = useState(false);
   const ref = useRef<ComponentRef<typeof AmLyrics>>(null);
   // The Lit element starts its lookup on connection. Attach it only after
   // the React wrapper has committed its TTML or recording identifiers.
@@ -39,7 +38,7 @@ function LyricsView({ track }: { track: Track }) {
     mount.style.display = "contents";
     host.current.append(mount);
     return () => mount.remove();
-  }, [mount, q.isPending, fallback, !!ttml]);
+  }, [mount, q.isPending, !!sheet, !!ttml]);
   useEffect(ensureIndicFonts, []);
   useEffect(() => {
     const node = ref.current;
@@ -58,7 +57,7 @@ function LyricsView({ track }: { track: Track }) {
       cancelAnimationFrame(frame);
       audio.removeEventListener("seeked", update);
     };
-  }, [playing, prefs.offset, q.isPending, ttml, fallback]);
+  }, [playing, prefs.offset, q.isPending, ttml, !!sheet]);
   useEffect(() => {
     const root = ref.current?.shadowRoot;
     if (!root) return;
@@ -75,9 +74,9 @@ function LyricsView({ track }: { track: Track }) {
         display:none!important
       }
       .lyrics-footer {visibility:hidden;pointer-events:none;margin:0;padding:0;height:0}
-      .lyrics-container:not(.is-unsynced) {padding-block:34cqh 66cqh}
+      .lyrics-container:not(.is-unsynced) {padding-block:calc(var(--column-height) * .34) calc(var(--column-height) * .66)}
       .lyrics-container {
-        height:100%;overflow-y:auto;--lyrics-scroll-padding-top:34%!important;
+        box-sizing:border-box;height:100%;overflow-y:auto;--lyrics-scroll-padding-top:34%!important;
         --lyplus-font-size-base:var(--vy-size)!important;
         --am-lyrics-line-spacing:var(--vy-spacing)!important;
         --am-lyrics-line-height:1.22!important
@@ -87,31 +86,22 @@ function LyricsView({ track }: { track: Track }) {
       }
     `;
     root.append(styles);
-    const nodeLoading = () => !!root.querySelector(".skeleton-line");
-    const check = () => {
-      if (
-        !nodeLoading() &&
-        !ttml &&
-        sheet?.lines.length &&
-        root.querySelector(".no-lyrics")
-      )
-        setFallback(true);
-    };
-    check();
-    const observer = new MutationObserver(check);
-    observer.observe(root, { childList: true, subtree: true });
+    const node = ref.current!;
+    const resize = new ResizeObserver(() => node.style.setProperty("--column-height", node.clientHeight + "px"));
+    resize.observe(node);
     return () => {
-      observer.disconnect();
+      resize.disconnect();
       styles.remove();
     };
   }, [q.isPending, ttml, sheet]);
   const artist = track.artists.join(", ");
+  const isrc = track.isrc || q.data?.isrc || sheet?.isrc || undefined;
   const input = useMemo(
     () =>
       ttml
-        ? { ttml }
+        ? { ttml, isrc }
         : {
-            isrc: track.isrc || sheet?.isrc || undefined,
+            isrc,
             musicId: track.appleMusicId || undefined,
             spotifyId: track.spotifyId || undefined,
             songTitle: track.title,
@@ -120,7 +110,7 @@ function LyricsView({ track }: { track: Track }) {
             songDurationMs: track.duration * 1000,
             query: track.title + " " + artist,
           },
-    [track.id, ttml, ttml ? undefined : sheet?.isrc],
+    [track, artist, ttml, isrc],
   );
   if (q.isPending) return <p role="status">Finding lyrics…</p>;
   if ((prefs.source || liveTrack(track)) && !sheet && !ttml)
@@ -133,9 +123,9 @@ function LyricsView({ track }: { track: Track }) {
     );
   return (
     <div className="vy-lyrics" ref={host}>
-      {(fallback || prefs.source || liveTrack(track)) && !ttml ? (
+      {sheet && !ttml ? (
         <div className="plain-lyrics">
-          {sheet?.lines.map((line, i) => (
+          {sheet.lines.map((line, i) => (
             <p
               key={i}
               onClick={() => {
@@ -169,7 +159,7 @@ function LyricsView({ track }: { track: Track }) {
           mount,
         )
       )}
-      {(ttml || fallback || prefs.source) && sheet && (
+      {sheet && (
         <small className="lyric-source">{sheet.source}</small>
       )}
     </div>

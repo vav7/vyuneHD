@@ -19,6 +19,8 @@ export function lyricsQuery(track: Track, source = "") {
       track.id,
       track.duration,
       liveTrack(track),
+      track.isrc,
+      track.title,
     ],
     queryFn: ({ signal }) => api.lyrics(track, { source }, signal),
     staleTime: (q) => (q.state.data?.upgrading ? 1200 : 60000),

@@ -149,7 +149,8 @@ export default function PlayerStage({ track }: { track: Track }) {
         ? track.id
         : undefined
       : mv.data?.videoId);
-  const watching = watch === track.id;
+  const direct = liveTrack(track);
+  const watching = direct || watch === track.id;
   const [expanded, setExpanded] = useState(false);
   const [ready, setReady] = useState(false);
   const cinema = ready && watching && expanded && !lyrics && !panel;
@@ -179,13 +180,13 @@ export default function PlayerStage({ track }: { track: Track }) {
   }, []);
   useLayoutEffect(() => {
     setReady(false);
-    setExpanded(!!track.mvVideoId);
-    if (track.mvVideoId) {
+    setExpanded(direct);
+    if (direct) {
       change({ mv: track.id });
       view(false, false);
     }
     setFailed(false);
-  }, [track.id, track.mvVideoId]);
+  }, [track.id, direct]);
   useEffect(() => {
     if (watching && !videoId && !mv.isFetching) fail();
   }, [watching, videoId, mv.isFetching, fail]);
@@ -232,7 +233,7 @@ export default function PlayerStage({ track }: { track: Track }) {
         >
           <ChevronDown />
         </button>
-        <div className="view-toggle" role="group" aria-label="Player mode">
+        {!direct && <div className="view-toggle" role="group" aria-label="Player mode">
           {["Art", "Lyrics", "MV"].map((mode) => {
             const active =
               !panel && mode === (lyrics ? "Lyrics" : watching ? "MV" : "Art");
@@ -247,12 +248,13 @@ export default function PlayerStage({ track }: { track: Track }) {
               </button>
             );
           })}
-        </div>
+        </div>}
         <div className="stage-tools">
           <ScreenToggle />
         </div>
       </header>
-      <div
+      <motion.div
+        layout={direct}
         className="vy-album"
         data-mv={watching}
         data-mv-ready={watching && ready}
@@ -284,7 +286,7 @@ export default function PlayerStage({ track }: { track: Track }) {
           <LyricStrip key={track.id} track={track} />
         )}
         <Transport stage />
-      </div>
+      </motion.div>
       {panel === "up-next" ? (
         <Tracks tracks={p.queue} queue />
       ) : (

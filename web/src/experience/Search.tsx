@@ -86,9 +86,7 @@ export function Search({ children }: { children: React.ReactNode }) {
       : [];
   function choose(r: SearchRow | string) {
     setFocused(false);
-    if (typeof r === "string") submit(r);
-    else if (r.kind === "browse") open(r);
-    else {p.playQueue([r.track]);if(r.track.isVideo && r.track.mvVideoId)p.setFullscreen(true);}
+    submit(typeof r === "string" ? r : r.kind === "browse" ? r.item.title : r.track.title);
   }
   const tracks = rows.flatMap((r) => (r.kind === "browse" ? [] : [r.track]));
   const top = filter === "all" ? rows.slice(0, 1) : [];
@@ -266,6 +264,9 @@ export function Search({ children }: { children: React.ReactNode }) {
                               </span>
                               <span>
                                 <strong>{item.title}</strong>
+                                {r.kind !== "browse" && r.track.lyricMatch && (
+                                  <small><b className="lyrics-match">Lyrics Match</b> {r.track.lyricMatch}</small>
+                                )}
                                 <small>
                                   {r.kind === "browse" ? (
                                     r.item.kind

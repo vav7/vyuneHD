@@ -1,9 +1,10 @@
 /* Shared domain types — mirror the server DTOs exactly */
 
 export function liveTrack(t:Track) {
-  return !!t.isLive || /\b(live|concert|unplugged|tiny desk|acoustic session)\b/i.test(t.title);
+  return t.source === 'yt' && (!!t.isVideo || t.mvVideoId === t.id || !!t.isLive);
 }
 export interface Track {
+  lyricMatch?: string;
   isLive?: boolean;
   id: string;
   source: 'yt' | 'saavn' | 'apple' | 'deezer';
@@ -131,6 +132,8 @@ export interface LyricsPrimary {
 }
 
 export interface LyricsResult {
+  isrc?: string;
+  available?: {id:string; label:string; sync:'syllable'|'word'|'line'|'plain'}[];
   ttml?:string;
   status: 'ok' | 'none';
   /** The server answered with its first sheet and is still hunting for word timing. */
@@ -151,6 +154,7 @@ export interface SearchResult {
 }
 
 export interface StreamResult {
+  recording?: {title:string; primaryArtist:string; durationSec:number; album?:string; isrc?:string};
   url: string;
   /** Same-origin range proxy for providers whose media URLs reject browser requests. */
   proxy?: string;

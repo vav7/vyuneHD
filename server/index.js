@@ -21,8 +21,8 @@ import fs from 'node:fs';
 import { etag } from 'hono/etag';
 import { TTLCache, AsyncResolver, withTimeout, persistCaches } from './cache.js';
 import * as yt from './yt.js';
-import { musicDto, normKey, isNotArtist } from './normalize.js';
-import { playbackIdentity, allowedVersion, catalogTrack, catalogArtist, catalogAlbum, catalog } from './catalog.js';
+import { musicDto, splitArtists, normKey, isNotArtist } from './normalize.js';
+import { deezerRecording, playbackIdentity, allowedVersion, catalogTrack, catalogArtist, catalogAlbum, catalog } from './catalog.js';
 import { ytPage } from './search.js';
 import * as saavn from './saavn.js';
 import { artistImages } from './artistimages.js';
@@ -35,7 +35,7 @@ import { artistArt, trackMotionArt, trackMusicVideos, warmAppleCatalog, appleCur
 import { ranked as rankRecordings, score as scoreRecording, toMatchCandidate } from './match.js';
 import { saavnPlaylist } from './feeds.js';
 import { wikiSocial } from './social.js';
-import { cleanTitle } from './lyrics/text.js';
+import { cleanArtist, cleanTitle } from './lyrics/text.js';
 import { proxyVideoStream } from './videoStream.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -171,14 +171,12 @@ app.get('/api/suggest', async (c) => {
   const q = String(c.req.query('q') || '').trim();
   if (!q) return c.json({ items: [] });
   const result=await suggestCache.resolve('sg:'+q.toLowerCase(),async()=>{
-    const catalogPage=searchCache.resolve('page:all:'+q.toLowerCase(),async()=>rowsOnly(await searchPage(q))).catch(()=>null);
-    const start=Date.now();
-    const suggestions=await withTimeout(searchSuggestions(q),1900,null);
-    if(suggestions?.rows?.length)return suggestions;
-    const items=suggestions?.items||[];
-    const budget=Math.max(1,2000-(Date.now()-start));
-    const page=await withTimeout(catalogPage,items.length?Math.min(budget,180):budget,null);
-    const rows=(page?.rows||[]).filter(r=>r.item?.kind!=='playlist').slice(0,4);
+    const [page,suggestions] = await Promise.all([
+      withTimeout(catalog(q,'suggest').catch(()=>null), 1900, null),
+      withTimeout(searchSuggestions(q), 1200, null),
+    ]);
+    const items = suggestions?.items || [];
+    const rows = (page?.rows || []).slice(0,4);
     if(!items.length)items.push(...new Set(rows.map(r=>r.item?.title||r.track.title)));
     return items.length||rows.length ? {items,rows} : null;
   });
@@ -279,7 +277,7 @@ app.get('/api/stream', async (c) => {
   const wrapper = String(c.req.query('wrapper') || 'auto');
   // The row is somebody's upload rather than the catalogue's own audio.
   const isUpload = c.req.query('upload') === '1';
-  const videoAudio = (c.req.query('videoAudio')==='1' || /\b(live|concert|unplugged|tiny desk|acoustic session)\b/i.test(rawTitle)) && /^[\w-]{11}$/.test(id);
+  const videoAudio = c.req.query('videoAudio')==='1' && /^[\w-]{11}$/.test(id);
   const expParam = c.req.query('explicit');
   const isExplicit = expParam === '1' || expParam === 'true' ? true : expParam === '0' || expParam === 'false' ? false : null;
 
@@ -303,10 +301,16 @@ app.get('/api/stream', async (c) => {
       return stream?.url ? withProxy({ url:stream.url, client:stream.client, mime:stream.mime, bitrate:stream.bitrate, contentLength:stream.contentLength, videoId, source:'yt' }) : null;
     };
     if (videoAudio) return resolve(id);
-    const matches = await verifiedSongs(target,album,isExplicit);
+    const matches = await verifiedSongs(target,target.album || album,isExplicit);
     for (const hit of matches.slice(0,3)) {
       const stream = await resolve(hit.id);
-      if (stream) return stream;
+      if (stream) return {...stream, recording:{...target, durationSec:hit.duration}};
+    }
+    if (target.durationSec > 0) {
+      const songs = await withTimeout(saavn.saavnSearch(target.title+' '+target.primaryArtist, 10).catch(()=>[]), 2500, []);
+      const song = songs?.find(t => studioMatch(t, target) && allowedVersion(t.title,target.title));
+      const stream = song && await saavn.saavnStreamUrl(song).catch(()=>null);
+      if (stream?.url) return withProxy({...stream, source:'saavn', recording:target});
     }
     return null;
   });
@@ -315,7 +319,7 @@ app.get('/api/stream', async (c) => {
     return c.json(
       {
         error: 'no_stream',
-        hint: 'No playable official stream was available from YouTube for this recording.',
+        hint: 'No verified playable stream was available for this recording.',
       },
       503,
     );
@@ -339,7 +343,17 @@ app.get('/api/saavn/stream', c => app.request('/api/stream'+new URL(c.req.url).s
 
 const verifiedCache = new AsyncResolver(new TTLCache({max:500}),{ttl:300000});
 async function resolveIdentity(input) {
+  input = {...input, artist:cleanArtist(splitArtists(input.artist)[0]), title:cleanTitle(input.title,input.artist)};
+  const recording = !input.isrc && allowedVersion(input.title,'') && await deezerRecording(input);
+  if (recording) return recording;
   const target = await playbackIdentity(input);
+  if ((input.upload || !target.durationSec) && !target.isrc) {
+    // A video intro or speed edit makes the upload clock unreliable. Confirm
+    // the duration against an independent studio catalog before matching ATV.
+    const page = await catalog(target.title+' '+target.primaryArtist, 'studio').catch(()=>null);
+    const song = page?.rows.find(r => studioMatch(r.track, {...target,durationSec:0}) && r.track.duration > 0)?.track;
+    if (song) return {...target,durationSec:song.duration,album:song.album,isrc:song.isrc};
+  }
   // A tagged playlist title is evidence of an official version only when
   // this exact ID and version appear on the ATV shelf.
   if (!/^[\w-]{11}$/.test(input.id) || allowedVersion(input.title,target.title)) return target;
@@ -349,12 +363,19 @@ async function resolveIdentity(input) {
     return exact ? {...target,title:exact.title,durationSec:exact.duration} : target;
   });
 }
+function studioMatch(t, target) {
+  const primary = splitArtists(t.artists?.[0])[0];
+  return !!primary && normKey(primary) === normKey(target.primaryArtist)
+    && normKey(cleanTitle(t.title, primary)) === normKey(target.title)
+    && (!target.durationSec || (t.duration > 0 && Math.abs(t.duration - target.durationSec) <= 4));
+}
 function verifiedSongs(target,album,explicit=null) {
   return verifiedCache.resolve(JSON.stringify([target,album,explicit]),async()=>{
     const {title,primaryArtist,durationSec}=target;
     if (!title) return [];
     const {tracks}=await yt.rawSearchSongs((title+' '+primaryArtist).trim(),12);
-    return officialSongMatches(tracks,title,primaryArtist,album,durationSec,explicit);
+    const exact = tracks.filter(t => studioMatch(t, target));
+    return officialSongMatches(exact,title,primaryArtist,album,durationSec,explicit);
   },hits=>hits.length?300000:5000);
 }
 

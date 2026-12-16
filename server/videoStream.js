@@ -124,7 +124,7 @@ async function resolveIosFastEntry(videoId) {
     const yt = await getYT();
     const raw = await Promise.race([
       yt.actions.execute('/player', { videoId, client: 'IOS' }),
-      new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
+      new Promise((resolve) => setTimeout(() => resolve(null), 2500)),
     ]);
     const adaptive = raw?.data?.streamingData?.adaptiveFormats || [];
     const videos = adaptive.filter((f) => f.mimeType?.includes('video') && f.url);

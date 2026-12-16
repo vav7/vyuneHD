@@ -667,6 +667,14 @@ async function loadTrack(index: number, autoplay = true) {
     const stream = await streamRequest;
     if (session !== activeLoadSession || snap().current?.id !== track.id) return; // skipped while resolving
 
+    const master = stream.recording;
+    if (master && !liveTrack(track)) {
+      const current = snap().current!;
+      const updated = {...current, title:master.title, isrc:master.isrc || current.isrc,
+        album:current.album || master.album, duration:master.durationSec || current.duration,
+        durationSec:master.durationSec || current.duration};
+      setPlayerStore({current:updated, queue:snap().queue.map((t,i) => i === snap().index ? updated : t)});
+    }
     const chosenSrc = playbackSource(stream);
     if (!chosenSrc) throw new Error('no_stream_url');
 

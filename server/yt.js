@@ -1383,7 +1383,11 @@ export async function getPlaylist(playlistId, { pages: maxPages = 4 } = {}) {
       pages++;
     }
 
-    const tracks = rows.map((r) => mapRawListItem(r)).filter(Boolean);
+    const tracks = rows.map(r => {
+      const t = mapRawListItem(r);
+      if (t && collectRenderers(r, 'musicVideoType').includes('MUSIC_VIDEO_TYPE_OMV')) t.isUpload = true;
+      return t;
+    }).filter(Boolean);
     if (!tracks.length) return null;
 
     const subtitleBits = [header.author, header.count].filter(Boolean);
@@ -2269,7 +2273,7 @@ export async function resolveMusicVideo(title, artist, songVideoId, opts = {}) {
     .replace(/ft\..*$/i, '')
     .trim();
 
-  const cleanTitle = searchableTitle((title || '').replace(/[-–—]+/g, ' '), cleanArtist) || (title || '').trim();
+  const cleanTitle = searchableTitle(videoCore(title || ''), cleanArtist) || (title || '').trim();
 
   const queryKey = JSON.stringify([songVideoId, cleanTitle, cleanArtist, album, Math.round(targetDuration)]);
   const mvCached = mvResolveCache.get(queryKey);
@@ -2286,16 +2290,45 @@ export async function resolveMusicVideo(title, artist, songVideoId, opts = {}) {
   return request;
 }
 
-const junkVideo = /\b(slowed|reverb|8d|nightcore|shorts|karaoke|reaction|lyrical)\b/i;
-const alternateCut = /\b(instrumental|pseudo video|remix|lyric video|live at|live from|visuali[sz]er)\b/i;
-const primaryVideoTitle = title => tokens(title.replace(/\s*(?:[|(\[]|\b(?:feat(?:uring)?|ft|official|full video)\b).*$/i, '')).join(' ');
+const junkVideo = /\b(?:slowed|reverb|8d|nightcore|sped up|lyrical|lyrics?|audio|karaoke|cover|remix|mashup|status|shorts?|reaction|live|concert|unplugged|teaser|trailer|behind the scenes|instrumental|pseudo video|visuali[sz]er|fan made)\b/g;
+const videoLabels = /^(?:tseries|sonymusic|zeemusic|yrf|tips|saregama|universal|warner|atlantic|republic|columbia|defjam|interscope|rca|emi|speedrecords|desimelodies|whitehill|geetmp3|adityamusic|thinkmusic|laharimusic|hybe|smtown|jyp|yg|88rising|cokestudio)(?:music|records|entertainment|labels|official|company|india|films|group|pakistan)*$/;
+const videoCore = s => normKey(s.replace(/\bfrom\s+["“'][^"”']+["”']|\b(?:official (?:music )?video|full video|4k|hd|remastered(?: \d{4})?)\b/gi, ' '));
+const cleanCut = (title, requested) => (normKey(title).match(junkVideo) || [])
+  .every(term => (' ' + normKey(requested) + ' ').includes(' ' + term + ' '));
+
+export function officialVideo(videos, title, artist, duration) {
+  const core = new Set(videoCore(title).split(' ').filter(Boolean));
+  const target = normKey(artist);
+  if (!core.size || !target) return null;
+  let best = null, score = 0;
+  for (const v of videos) {
+    if (!v.id || !v.title || !cleanCut(v.title, title) || v.musicVideoType === 'MUSIC_VIDEO_TYPE_ATV') continue;
+    const channel = normKey((v.channel || v.artists?.[0] || '').split('•').find(x => !/^\s*video\s*$/i.test(x)) || '');
+    if (!channel || /\btopic$/.test(channel)) continue;
+    const key = channel.replaceAll(' ', '');
+    const own = key.replace(/(?:vevo|official)$/, '') === target.replaceAll(' ', '');
+    const vevo = key.endsWith('vevo') && (v.artists || []).some(a =>
+      normKey(a).replaceAll(' ', '') === key.slice(0, -4));
+    if (!own && !vevo && !videoLabels.test(key)) continue;
+    const credits = normKey([v.title, ...(v.artists || [])].join(' '));
+    if (!own && !(' ' + credits + ' ').includes(' ' + target + ' ')) continue;
+    if (duration && !(v.duration >= duration * .55 && v.duration <= duration * 1.8)) continue;
+    const words = new Set(videoCore(v.title).split(' '));
+    const overlap = [...core].filter(x => words.has(x)).length / core.size;
+    if (overlap < .75) continue;
+    const rank = overlap + (/\bofficial (?:music )?video\b/i.test(v.title) ? .2 : 0)
+      + (v.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' ? .1 : 0);
+    if (rank > score) { best = v; score = rank; }
+  }
+  return best;
+}
 
 async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targetDuration) {
   try {
     const yt = await getYT();
 
     // Tier 0: Direct /next counterpartRenderer (if songVideoId is an ATV track with an OMV link)
-    let alternate = null;
+
     const counterpartPromise =
       songVideoId && /^[\w-]{11}$/.test(songVideoId)
         ? withTimeout(
@@ -2308,15 +2341,14 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
               for (const wrapper of wrappers) {
                 const primary = wrapper.primaryRenderer?.playlistPanelVideoRenderer;
                 if (primary?.videoId !== songVideoId) continue;
-                for (const entry of [primary, ...(wrapper.counterpart || []).map(
+                for (const entry of (wrapper.counterpart || []).map(
                   (item) => item.counterpartRenderer?.playlistPanelVideoRenderer,
-                )]) {
+                )) {
                   const type = entry?.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs
                     ?.watchEndpointMusicConfig?.musicVideoType;
-                  if (entry?.videoId && type === 'MUSIC_VIDEO_TYPE_OMV' && !junkVideo.test(runsText(entry.title))) {
+                  if (entry?.videoId && type === 'MUSIC_VIDEO_TYPE_OMV' && cleanCut(runsText(entry.title), cleanTitle)) {
                     const result = videoResult(entry.videoId, runsText(entry.title) || cleanTitle);
-                    if (!alternateCut.test(result.title) || alternateCut.test(cleanTitle)) return result;
-                    alternate = result;
+                    return result;
                   }
                 }
               }
@@ -2325,31 +2357,17 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
             .catch(() => null)
         : Promise.resolve(null);
 
-    // Only YouTube Music official videos enter either matching pass.
+    // Search in parallel while giving the linked counterpart priority.
     const primaryArtist = splitArtists(cleanArtist)[0] || '';
     const ytMusicPromise = searchVideos(`${cleanTitle} ${primaryArtist}`.trim(), 8).catch(() => []);
-    const target = tokens(primaryArtist).join(' ');
-    const title = primaryVideoTitle(cleanTitle);
     function match(videos) {
-      if (!title || !target) return null;
-      const official = videos.filter(v =>
-        v.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' && !junkVideo.test(v.title) &&
-        (v.artists || []).flatMap(splitArtists).some(name => tokens(name).join(' ') === target) &&
-        (' ' + tokens(v.title).join(' ') + ' ').includes(' ' + title + ' ')
-      );
-      const preferred = official.filter(v => !alternateCut.test(v.title) || alternateCut.test(cleanTitle));
-      const other = official.find(v => alternateCut.test(v.title) && primaryVideoTitle(v.title) === title);
-      if (other && !alternate) alternate = videoResult(other.id,other.title);
-      const hit = preferred.find(v => /\bofficial (?:music )?video\b/i.test(v.title) && primaryVideoTitle(v.title) === title) ||
-        pickBestMusicVideo(preferred.map(v => ({...v, channel:primaryArtist, _ytMusicOmv:true})),
-        {cleanTitle,cleanArtist,album,targetDuration}) ||
-        preferred.find(v => primaryVideoTitle(v.title) === title);
-      return hit ? videoResult(hit.id,hit.title) : null;
+      const hit = officialVideo(videos, cleanTitle, primaryArtist, targetDuration);
+      return hit ? videoResult(hit.id, hit.title) : null;
     }
     const direct = await counterpartPromise;
     if (direct) return direct;
     return match(await ytMusicPromise) ||
-      match(await searchVideos(primaryArtist+' '+cleanTitle+' official video',16)) || alternate;
+      match(await searchVideos(primaryArtist+' '+cleanTitle+' official video',16));
   } catch (err) {
     console.warn('[yt] resolveMusicVideo error:', err?.message || err);
   }

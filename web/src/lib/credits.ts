@@ -61,3 +61,15 @@ export async function lookupCredits(track: Track, signal: AbortSignal) {
     artistIds: result.artistIds,
   };
 }
+
+export function splitArtists(raw: string) {
+  const groups: string[] = [];
+  return String(raw || '')
+    .replace(
+      /(?:Simon & Garfunkel|Above & Beyond|Vishal & Shekhar|Salim-Sulaiman|Ajay-Atul|Sachin-Jigar|Meet Bros|Hall & Oates|Brooks & Dunn|Earth, Wind & Fire|Florence & The Machine)/gi,
+      (name) => '§' + (groups.push(name) - 1) + '§',
+    )
+    .split(/\s*(?:,|&|;|\b(?:featuring|feat|ft|with)\b\.?|×|•|\s+x\s+)\s*/i)
+    .map((name) => name.replace(/§(\d+)§/g, (m, n) => groups[n] || m).trim())
+    .filter(Boolean);
+}

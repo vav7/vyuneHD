@@ -1,4 +1,6 @@
-import { liveTrack } from "@/lib/types";
+import { useQuery } from "@tanstack/react-query";
+import { lyricsQuery } from "@/lib/lyricsQuery";
+import { liveTrack, type Track } from "@/lib/types";
 import { playerStore } from "@/store/player";
 import { useRef, useState, useEffect } from "react";
 import { Check, Ellipsis } from "lucide-react";
@@ -7,10 +9,16 @@ import { AnimatePresence, motion } from "motion/react";
 import { change, useOptions } from "@/store/preferences";
 
 export function LyricsSource() {
+  const track = playerStore.current;
+  return track ? <TrackOptions key={track.id} track={track} /> : null;
+}
+
+function TrackOptions({ track }: { track: Track }) {
   const prefs = useOptions();
-  const live = playerStore.current && liveTrack(playerStore.current);
+  const live = liveTrack(track);
   const [sources, showSources] = useState(false);
   const [open, setOpen] = useState(false);
+  const automatic = useQuery({ ...lyricsQuery(track), enabled: open && !live });
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (e: Event) => {
@@ -76,9 +84,8 @@ export function LyricsSource() {
               <>
                 <strong>Lyrics Source</strong>
                 <div className="source-list">
-                  {" lyricsplus lrc.red betterlyrics-ttml betterlyrics-qq betterlyrics-kugou musixmatch lrcmux soda petitlyrics megalobiz qq lrclib unison amll bini netease kugou yt"
-                    .split(" ")
-                    .map((id) => (
+                  {[{id:"", label:"Automatic", sync:""}, ...(automatic.data?.available || [])]
+                    .map(({id, label, sync}) => (
                       <button
                         key={id}
                         aria-pressed={prefs.source === id}
@@ -87,16 +94,8 @@ export function LyricsSource() {
                           setOpen(false);
                         }}
                       >
-                        {id || "Automatic"}
-                        <small>
-                          {!id
-                            ? "Best available"
-                            : /ttml|amll|lyricsplus/.test(id)
-                              ? "Syllable"
-                              : /^(yt|megalobiz|unison)$/.test(id)
-                                ? "Line"
-                                : "Word"}
-                        </small>
+                        {label}
+                        {sync && <small>{sync}</small>}
                         {prefs.source === id && <Check size={16} />}
                       </button>
                     ))}

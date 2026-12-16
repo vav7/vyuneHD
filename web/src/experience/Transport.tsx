@@ -120,6 +120,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
   const ui = usePanel();
   const t = player.current;
   const liked = t && player.isFavorite(t.id);
+  const volumeDrag = useRef(false);
   const [volume, setVolume] = useState(false);
   return (
     <section
@@ -224,7 +225,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
           onMouseEnter={() => setVolume(true)}
           onFocus={() => setVolume(true)}
           onMouseLeave={() => {
-            setVolume(false);
+            if (!volumeDrag.current) setVolume(false);
           }}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget)) setVolume(false);
@@ -266,6 +267,14 @@ export function Transport({ stage = false }: { stage?: boolean }) {
                   style={{
                     backgroundSize:
                       (player.muted ? 0 : player.volume * 100) + "% 100%",
+                  }}
+                  onPointerDown={(event) => {
+                    volumeDrag.current = true;
+                    event.currentTarget.setPointerCapture(event.pointerId);
+                  }}
+                  onLostPointerCapture={(event) => {
+                    volumeDrag.current = false;
+                    if (!event.currentTarget.closest(".vy-volume")?.matches(":hover")) setVolume(false);
                   }}
                   aria-label="Volume level"
                   min="0"

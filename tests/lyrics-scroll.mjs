@@ -57,16 +57,21 @@ try {
   wav.write("data", 36);
   wav.writeUInt32LE(wav.length - 44, 40);
 
+  let clip;
+  const captions = [];
   await page.route("**/api/**", (route) => {
     const path = new URL(route.request().url()).pathname;
     if (path === "/api/home")
       return route.fulfill({
         json: { global: { tracks: [track] }, charts: { tracks: [track] } },
       });
+    if (path === "/api/video/abcdefghijk") return route.fulfill({body:clip, contentType:"video/webm"});
     if (path === "/api/lyrics") {
+      const params = new URL(route.request().url()).searchParams;
+      if (params.get("videoId") === "abcdefghijk") captions.push([params.get("live"), params.get("source")]);
       const primary = { lines, isWordSynced: true, isSynced: true };
       return route.fulfill({
-        json: { primary, ttml: toTtml(primary), status: "ok" },
+        json: { primary, isrc:"USABC1234567", available:[{id:"lrclib",label:"LRCLIB",sync:"word"}], ttml: toTtml(primary), status: "ok" },
       });
     }
     if (path === "/api/stream" || path.startsWith("/api/audio/warm/"))
@@ -133,6 +138,48 @@ try {
       { timeout: 3200 },
     );
   }
+  await page.locator('.vy-full [aria-label="Lyrics options"]').click();
+  await page.locator('.vy-full .more-sheet button').filter({hasText:'Lyrics Source'}).click();
+  const sources = page.locator('.vy-full .provider-sheet .source-list button');
+  await sources.nth(1).waitFor();
+  assert.equal(await sources.count(), 2);
+  assert.match(await sources.nth(1).textContent(), /LRCLIBword/i);
+  await sources.nth(1).click();
+  await page.locator('.view-toggle').getByText('Art',{exact:true}).click();
+  await page.locator('.vy-full[data-view="art"][data-idle="true"]').waitFor();
+  assert.equal(await page.locator('.stage-controls').evaluate(el=>getComputedStyle(el).opacity),'1');
+  // A local moving canvas keeps this check independent of signed CDN URLs.
+  clip = Buffer.from(await page.evaluate(async () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 180;
+    const ctx = canvas.getContext("2d");
+    const recorder = new MediaRecorder(canvas.captureStream(24), {mimeType:"video/webm"});
+    const chunks = [];
+    recorder.ondataavailable = event => chunks.push(event.data);
+    const done = new Promise(resolve => recorder.onstop = resolve);
+    recorder.start();
+    for (let i=0; i<24; i++) {
+      ctx.fillStyle = i % 2 ? "orange" : "gold";
+      ctx.fillRect(0,0,320,180);
+      await new Promise(resolve=>setTimeout(resolve,42));
+    }
+    recorder.stop();
+    await done;
+    localStorage.clear();
+    return [...new Uint8Array(await new Blob(chunks).arrayBuffer())];
+  }));
+  Object.assign(track,{source:"yt",id:"abcdefghijk",isVideo:true,mvVideoId:"abcdefghijk"});
+  await page.reload();
+  await page.locator(".feature-action").first().click();
+  await page.locator('[aria-label="Open full screen player"]').first().click();
+  await page.locator('.vy-full[data-cinema="true"] video').waitFor();
+  assert.equal(await page.locator(".view-toggle").count(),0);
+  await page.waitForFunction(()=>getComputedStyle(document.querySelector(".vy-full video")).opacity==="1");
+  await page.locator('.vy-full [aria-label="Lyrics"]').click();
+  await page.locator('.vy-full[data-view="lyrics"] am-lyrics').waitFor();
+  await page.waitForFunction(()=>document.querySelector(".vy-full video").clientWidth < innerWidth * .8);
+  assert.ok(captions.length && captions.every(([live,source])=>live==="1" && source==="yt"));
   assert.deepEqual(errors, []);
   console.log("Lyrics focus and hidden controls passed");
 } finally {

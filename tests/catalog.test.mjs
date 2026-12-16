@@ -109,3 +109,36 @@ for (const term of ['slowed','reverb','8d','nightcore','sped up','mashup','cover
   assert.equal(allowedVersion('Song '+term,'Song'),false);
   assert.equal(allowedVersion('Song '+term,'Song ('+term+')'),true);
 }
+
+assert.deepEqual(splitArtists('Hall & Oates x A • B with C ft. D; Brooks & Dunn'),
+  ['Hall & Oates','A','B','C','D','Brooks & Dunn']);
+const { officialVideo } = await import('../server/yt.js');
+const mv = {id:'official', title:'Singer — Blue / Hour (Official Music Video)', channel:'Sony Music India', duration:203};
+const choose = v => officialVideo([v], 'Blue; Hour (From "Film")', 'Singer', 180);
+assert.equal(choose(mv),mv);
+for (const channel of ['Singer - Topic','Sony Music India Fan','Random']) assert.equal(choose({...mv,channel}),null);
+for (const extra of ['Live','Lyrics','Sped-Up','Trailer','Behind the Scenes']) assert.equal(choose({...mv,title:mv.title+' '+extra}),null);
+assert.equal(choose({...mv,duration:32}),null);
+
+const {deezerRecording} = await import('../server/catalog.js');
+const lead = {name:'Violet Current', id:114};
+const duet = {id:444,title:'Blue Hour',artist:lead,duration:180,album:{id:88,title:'Nightfall'}};
+const full = {...duet,isrc:'GBABC1234567',contributors:[lead,{id:115,name:'Second Voice'}]};
+try {
+  globalThis.fetch = async url => {
+    if (url.includes('itunes')) return Response.json({results:[]});
+    if (url.includes('lrclib')) return Response.json([{trackName:duet.title,artistName:lead.name,plainLyrics:'Stay until the sun returns'}]);
+    if (url.endsWith('/track/444')) return Response.json(full);
+    if (url.includes('/related')) return Response.json({data:[{id:116}]});
+    if (url.includes('/116/top')) return Response.json({data:[{...duet,id:451,title:'Next song'}]});
+    if (url.includes('/top')) return Response.json({data:[duet,{...duet,title:'Blue Hour (slowed)'}]});
+    return Response.json({data:url.includes('search/track') ? [duet] : []});
+  };
+  const input = {title:duet.title,artist:lead.name,duration:186};
+  assert.equal((await deezerRecording(input)).isrc,full.isrc);
+  assert.equal(await deezerRecording({...input,duration:187}),null);
+  const {rows} = await catalog('until the sun');
+  assert.equal(rows[0].track.lyricMatch,'Stay until the sun returns');
+  assert.deepEqual(rows.flatMap(r=>r.track?[r.track.title]:[]), ['Blue Hour','Next song']);
+  assert.deepEqual(rows.flatMap(r=>r.item?[r.item.id]:[]), ['dz:114','dz:115','dz:88']);
+} finally { globalThis.fetch = original; }

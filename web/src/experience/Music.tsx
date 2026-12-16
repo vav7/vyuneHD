@@ -59,6 +59,7 @@ export function artistHover(id?: string) {
     onPointerLeave: () => clearTimeout(timer),
   };
 }
+import { splitArtists } from "@/lib/credits";
 export function ArtistLinks({
   names,
   ids,
@@ -68,8 +69,9 @@ export function ArtistLinks({
 }) {
   return (
     <span className="credit-links" title={names.join(", ")}>
-      {names.map((name, i) => {
-        const id = ids?.[i];
+      {names.flatMap((raw, i) => splitArtists(raw).map((name, j) => ({
+        name, id: j ? null : ids?.[i],
+      }))).map(({name, id}, i) => {
         const href = artistLink(id, name);
         return (
           <Fragment key={i}>
@@ -230,7 +232,7 @@ export function Tracks({
             tap();
             if (queue) p.jump(i);
             else p.playQueue(tracks, i);
-            if(t.isVideo && t.mvVideoId)p.setFullscreen(true);
+            if (t.isVideo || t.mvVideoId === t.id) p.setFullscreen(true);
           }}
         />
         {numbered ? (
@@ -245,6 +247,7 @@ export function Tracks({
             {t.title} {t.explicit && <sup className="explicit">E</sup>}
           </strong>
           <small>
+            {t.lyricMatch && <><b className="lyrics-match">Lyrics Match</b> {t.lyricMatch} · </>}
             <Credits track={t} />{" "}
             {t.playCount && (
               <span className="plays"> · {t.playCount} plays</span>
@@ -341,7 +344,7 @@ export function Shelf({
               onClick={() => {
                 if ("artists" in item) {
                   p.playQueue([item]);
-                  if (item.mvVideoId) p.setFullscreen(true);
+                  if (item.isVideo || item.mvVideoId === item.id) p.setFullscreen(true);
                   return;
                 }
                 go(

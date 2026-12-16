@@ -82,6 +82,12 @@ export default function MotionCover({
   useEffect(() => setStill(false), [mode, data?.url]);
   const src = watching ? musicVideo : enabled && !still ? data?.url : null;
   useEffect(() => {
+    onReady(false);
+  }, [src, track.id, onReady]);
+  useEffect(() => {
+    if (watching && video.current && video.current.readyState >= 2) onReady(true);
+  }, [src, watching, onReady, track.id]);
+  useEffect(() => {
     if (!watching) {
       setRetry(0);
       return;
@@ -89,25 +95,21 @@ export default function MotionCover({
     const el = video.current;
     if (!el || !film || !src) return;
     const canvas = document.createElement("canvas");
-    canvas.width = 112;
-    canvas.height = 63;
-    const sample = document.createElement("canvas");
-    sample.width = 28;
-    sample.height = 16;
-    const ctx = canvas.getContext("2d"),
-      down = sample.getContext("2d");
-    if (!ctx || !down) return;
+    canvas.width = 160;
+    canvas.height = 90;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
     film.append(canvas);
-    ctx.filter = "blur(8px) saturate(195%) brightness(1.06)";
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "high";
+    ctx.globalAlpha = 0.28;
     let last = -1;
     const timer = setInterval(() => {
       if (el.readyState < 2 || document.hidden || last === el.currentTime)
         return;
       last = el.currentTime;
-      down.drawImage(el, 0, 0, 28, 16);
-      ctx.drawImage(sample, -12, -8, 136, 79);
-      ctx.globalAlpha = 0.22;
-    }, 36);
+      ctx.drawImage(el, 0, 0, 160, 90);
+    }, 1000 / 24);
     return () => {
       clearInterval(timer);
       canvas.remove();
@@ -198,7 +200,7 @@ export default function MotionCover({
       el.removeEventListener("canplay", ready);
       el.removeEventListener("error", fail);
 
-      if (watching) onReady(false);
+
       live = false;
       clip?.destroy();
       el.removeEventListener("loadedmetadata", sync);
@@ -220,6 +222,8 @@ export default function MotionCover({
       {src && (
         <video
           key={mode + src}
+          onCanPlay={() => watching && onReady(true)}
+          onPlaying={() => watching && onReady(true)}
           onLoadedData={(event) => {
             if (watching && event.currentTarget.readyState >= 2) onReady(true);
           }}

@@ -127,6 +127,9 @@ try {
   assert.equal(upgraded.primary.isWordSynced, true);
   assert.ok(!upgraded.upgrading);
 
+  const { availableSources } = await import('../server/lyrics/engine.js');
+  assert.deepEqual(availableSources(request).map(p=>p.id).sort(), ['complete','fast']);
+  assert.deepEqual(availableSources({...request, isrc:'GBABC1234567'}), []);
   const calls = [];
   PROVIDERS.splice(0, PROVIDERS.length,
     { id: 'studio', label: 'Studio', run: () => { calls.push('studio'); return sheet; } },

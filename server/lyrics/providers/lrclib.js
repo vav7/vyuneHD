@@ -114,7 +114,6 @@ export default {
   label: 'LRCLIB',
   async run(ctx, io) {
     const found = await lookupLrclib(ctx, io);
-    // Words with no timing belong to the fallback, which spreads an estimated timing over them.
-    return found?.synced ? { lines: found.lines, meta: found.meta } : null;
+    return found ? { lines: found.lines, meta: found.meta } : null;
   },
 };

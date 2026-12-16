@@ -389,12 +389,11 @@ export async function searchSuggestions(input) {
       null,
     ).catch(() => null);
     const items = response?.data ? parseSearchSuggestions(response.data) : [];
-    const rows=response?.data?parseSearchPage(response.data,{query:input}).rows.filter(r=>r.item?.kind!=='playlist').slice(0,4):[];
-    if(items.length || rows.length)return {items,rows};
+    if (items.length) return {items:items.filter(clean), rows:[]};
   } catch {
     /* fall through to the public endpoint */
   }
-  return {items:await publicSuggestions(input),rows:[]};
+  return {items:(await publicSuggestions(input)).filter(clean),rows:[]};
 }
 
 /** YouTube's public type-ahead endpoint, for the days the InnerTube one is silent. */
@@ -423,11 +422,11 @@ export async function searchTypeahead(input) {
   return page ? page.rows : null;
 }
 
-import { catalog } from './catalog.js';
+import { catalog, clean } from './catalog.js';
 export async function searchPage(query,filter='all') {
   if (!['videos','playlists'].includes(filter)) {
     const page=await catalog(query,filter).catch(()=>null);
-    if(page) return page;
+    return page || {rows:[], continuation:null};
   }
   return ytPage(query,filter);
 }
