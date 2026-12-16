@@ -1,5 +1,5 @@
-import { fitCinema } from "./cinema";
-import { createPortal } from "react-dom";
+
+
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
@@ -24,7 +24,8 @@ export default function MotionCover({
   film: HTMLDivElement | null;
 }) {
   const video = useRef<HTMLVideoElement>(null);
-  const [background, setMode] = useState<"art" | "motion" | "video">("motion");
+  const [still, setStill] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const reduced = useReducedMotion();
   const enabled = !reduced && currentTier() !== "low";
   const { data } = useQuery({
@@ -45,7 +46,7 @@ export default function MotionCover({
     : data?.mv?.url;
   // Limit speculative work to the 256 KiB opening range on desktop.
   useEffect(() => {
-    if (!videoId || !enabled || watching || background === "video") return;
+    if (!videoId || !enabled || watching) return;
     const connection = (
       navigator as Navigator & {
         connection?: {
@@ -80,20 +81,40 @@ export default function MotionCover({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [videoId, enabled, watching, background]);
-  const mode = watching ? "video" : background;
-  const src = watching
-    ? musicVideo
-    : enabled &&
-      (mode === "motion" ? data?.url : mode === "video" ? musicVideo : null);
+  }, [videoId, enabled, watching]);
+  const mode = watching ? "video" : "motion";
+  const src = watching ? musicVideo : enabled && !still ? data?.url : null;
+  useEffect(() => {
+    if (!watching) {
+      setRetry(null);
+      return;
+    }
+    const el = video.current;
+    if (!el || !film || !src) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 64;
+    canvas.height = 36;
+    const ctx = canvas.getContext("2d");
+    film.append(canvas);
+    const draw = () => {
+      if (el.readyState >= 2 && !document.hidden)
+        ctx?.drawImage(el, 0, 0, 64, 36);
+    };
+    const timer = setInterval(draw, 56);
+    return () => {
+      clearInterval(timer);
+      canvas.remove();
+    };
+  }, [film, src, watching]);
   useEffect(() => {
     const el = video.current;
     if (!el || !src || !film) return;
     const fail = () => {
-      if (watching) onFailure();
-      else setMode("art");
+      if (!watching) setStill(true);
+      else if (videoId && retry !== videoId) setRetry(videoId);
+      else onFailure();
     };
-    const stopFit = mode === "video" ? fitCinema(el) : undefined;
+
     let live = true;
     let clip: ClipHandle | null = null;
     const sync = () => {
@@ -102,7 +123,14 @@ export default function MotionCover({
         Number.isFinite(el.duration) && el.duration > 0
           ? audio.currentTime % el.duration
           : audio.currentTime;
-      if (Math.abs(el.currentTime - position) > 0.12) el.currentTime = position;
+      const delta = position - el.currentTime;
+      el.playbackRate =
+        Math.abs(delta) > 0.12 && Math.abs(delta) <= 0.45
+          ? delta > 0
+            ? 1.03
+            : 0.97
+          : 1;
+      if (Math.abs(delta) > 0.45) el.currentTime = position;
     };
     const pause = () => el.pause();
     const resume = () => {
@@ -118,10 +146,10 @@ export default function MotionCover({
         el.seeking ||
         el.paused ||
         audio.paused ||
-        performance.now() - lastCorrection < 4000
+        performance.now() - lastCorrection < 450
       )
         return;
-      if (Math.abs(el.currentTime - audio.currentTime) < 0.3) return;
+
       lastCorrection = performance.now();
       sync();
     };
@@ -142,14 +170,29 @@ export default function MotionCover({
       .catch(() => {
         if (live) fail();
       });
-    const timeout = watching
-      ? window.setTimeout(() => {
-          if (live && el.readyState < 2) fail();
-        }, 15000)
-      : undefined;
+    let timeout = 0;
+    const ready = () => {
+      clearTimeout(timeout);
+      setWaiting(false);
+    };
+    const buffer = () => {
+      if (!watching) return;
+      clearTimeout(timeout);
+      setWaiting(true);
+      timeout = window.setTimeout(() => {
+        if (live && el.readyState < 2) fail();
+      }, 12000);
+    };
+    buffer();
+    el.addEventListener("waiting", buffer);
+    el.addEventListener("canplay", ready);
+    el.addEventListener("error", fail);
     return () => {
       clearTimeout(timeout);
-      stopFit?.();
+      el.removeEventListener("waiting", buffer);
+      el.removeEventListener("canplay", ready);
+      el.removeEventListener("error", fail);
+
       live = false;
       clip?.destroy();
       el.removeEventListener("loadedmetadata", sync);
@@ -158,7 +201,7 @@ export default function MotionCover({
       audio.removeEventListener("playing", resume);
       audio.removeEventListener("seeked", sync);
     };
-  }, [src, mode, videoId, film, watching, onFailure]);
+  }, [src, mode, videoId, film, watching, onFailure, retry]);
   useEffect(() => {
     const el = video.current;
     if (!el) return;
@@ -168,48 +211,20 @@ export default function MotionCover({
   return (
     <>
       <Art item={track} size={900} />
-      {src &&
-        film &&
-        createPortal(
-          <video
-            key={src}
-            onLoadedData={(e) => (e.currentTarget.dataset.ready = "true")}
-            onPlaying={(e) => (e.currentTarget.dataset.ready = "true")}
-            ref={video}
-            muted
-            playsInline
-            loop
-            onError={() => {
-              if (mode === "video" && videoId && retry !== videoId)
-                setRetry(videoId);
-              else if (watching) onFailure();
-              else setMode("art");
-            }}
-          />,
-          film,
-        )}
-      {enabled && (data?.url || musicVideo) && (
-        <div className="vy-modes">
-          <button aria-pressed={mode === "art"} onClick={() => setMode("art")}>
-            Cover
-          </button>
-          {data?.url && (
-            <button
-              aria-pressed={mode === "motion"}
-              onClick={() => setMode("motion")}
-            >
-              Motion
-            </button>
-          )}
-          {musicVideo && (
-            <button
-              aria-pressed={mode === "video"}
-              onClick={() => setMode("video")}
-            >
-              Video
-            </button>
-          )}
-        </div>
+      {src && (
+        <video
+          key={src}
+          ref={video}
+          muted
+          playsInline
+          loop
+          onLoadedData={(e) => (e.currentTarget.dataset.ready = "true")}
+        />
+      )}
+      {watching && waiting && (
+        <span role="status" className="vy-pane buffering">
+          Buffering…
+        </span>
       )}
     </>
   );

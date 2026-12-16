@@ -49,8 +49,7 @@ function sameRendition(left, right) {
     Number(left.contentLength) === Number(right?.contentLength);
 }
 const IOS_SAFE_LIMIT = 16 * 1024 * 1024;
-let pendingWarmTimer = null;
-let pendingWarmVideoId = null;
+const warmTimers = new Map();
 
 function isClientDisconnect(err, signal) {
   if (signal?.aborted) return true;
@@ -60,18 +59,19 @@ function isClientDisconnect(err, signal) {
 
 function scheduleYtdlWarmup(videoId) {
   if (Date.now() < ytdlReadyCache.get(videoId)?.expiresAt || ytdlWarmupMap.has(videoId)) return;
-  if (pendingWarmTimer && pendingWarmVideoId !== videoId) {
-    clearTimeout(pendingWarmTimer);
-    pendingWarmTimer = null;
+  const old=warmTimers.get(videoId);
+  if(old)clearTimeout(old);
+  warmTimers.delete(videoId);
+  if(warmTimers.size>=4){
+    const oldest=warmTimers.keys().next().value;
+    clearTimeout(warmTimers.get(oldest));warmTimers.delete(oldest);
   }
-  if (pendingWarmVideoId === videoId && pendingWarmTimer) return;
-  pendingWarmVideoId = videoId;
-  pendingWarmTimer = setTimeout(() => {
-    pendingWarmTimer = null;
-    if (pendingWarmVideoId === videoId) {
-      void warmYtdlEntry(videoId);
-    }
-  }, 2500);
+  const itag=videoFormatCache.get(videoId)?.format.itag;
+  warmTimers.set(videoId,setTimeout(()=>{
+    warmTimers.delete(videoId);
+    if(ytdlWarmupMap.size>=4){scheduleYtdlWarmup(videoId);return}
+    void warmYtdlEntry(videoId,false,itag);
+  },2500));
 }
 
 function pickBestVideoFormat(videoFormats) {
@@ -124,7 +124,7 @@ async function resolveIosFastEntry(videoId) {
   }
 }
 
-function warmYtdlEntry(videoId, force = false) {
+function warmYtdlEntry(videoId, force = false, itag=videoFormatCache.get(videoId)?.format.itag) {
   const now = Date.now();
   if (!force) {
     const hit = ytdlReadyCache.get(videoId);
@@ -140,7 +140,7 @@ function warmYtdlEntry(videoId, force = false) {
       const videoFormats = (info.formats || []).filter(
         (f) => f.hasVideo && (f.container === 'mp4' || f.container === 'webm')
       );
-      const chosen = pickBestVideoFormat(videoFormats);
+      const chosen = videoFormats.find(f=>itag && Number(f.itag)===Number(itag)) || pickBestVideoFormat(videoFormats);
       if (!chosen) return null;
       const entry = {
         info,
@@ -163,13 +163,10 @@ function warmYtdlEntry(videoId, force = false) {
 
 async function resolveYtdlVideoEntry(videoId, refresh = false, skipFast = false) {
   const now = Date.now();
-  if (refresh) {
-    videoFormatCache.delete(videoId);
-    if (skipFast) ytdlReadyCache.delete(videoId);
-  }
+  if (refresh) videoFormatCache.delete(videoId);
 
   if (skipFast) {
-    const warmed = await warmYtdlEntry(videoId, refresh);
+    const warmed = await warmYtdlEntry(videoId, refresh && !ytdlReadyCache.has(videoId));
     if (warmed) remember(videoFormatCache, videoId, warmed);
     return warmed;
   }
@@ -195,11 +192,15 @@ async function resolveYtdlVideoEntry(videoId, refresh = false, skipFast = false)
 function resolveShared(videoId, refresh) {
   const key = videoId + (refresh ? ':refresh' : '');
   if (resolving.has(key)) return resolving.get(key);
-  const task = resolveYtdlVideoEntry(videoId, refresh).finally(() => resolving.delete(key));
+  const task = resolveYtdlVideoEntry(videoId, refresh, refresh && ytdlReadyCache.has(videoId)).finally(() => resolving.delete(key));
   resolving.set(key, task);
   return task;
 }
 
+function changed(videoId,entry) {
+  remember(videoFormatCache,videoId,entry);
+  return new Response(null,{status:409,headers:{'X-Vyune-Rendition-Changed':'1','Cache-Control':'no-store'}});
+}
 export async function proxyVideoStream(videoId, rangeHeader, method = 'GET', signal = null, refresh = false) {
   if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
     return new Response(JSON.stringify({ error: 'invalid_video_id' }), { status: 400 });
@@ -229,7 +230,8 @@ export async function proxyVideoStream(videoId, rangeHeader, method = 'GET', sig
   }
   // Proactively switch to already-warmed ytdl entry past 16MB so IOS never hits its ~18-20MB 403 wall.
   if (cached.directUrl && start >= IOS_SAFE_LIMIT) {
-    const ready = ytdlReadyCache.get(videoId);
+    const ready = await warmYtdlEntry(videoId,false,cached.format.itag);
+    if(ready && !sameRendition(cached.format,ready.format)) return changed(videoId,ready);
     if (ready && Date.now() < ready.expiresAt && sameRendition(cached.format, ready.format)) {
       cached = ready;
       remember(videoFormatCache, videoId, ready);
@@ -340,7 +342,8 @@ export async function proxyVideoStream(videoId, rangeHeader, method = 'GET', sig
       if (!fallback?.info || !fallback.format) break;
       if (!sameRendition(format, fallback.format)) {
         // Never splice different encodings. Restart from a fresh header on the first range only.
-        if (start || !cached.directUrl) break;
+        if(start)return changed(videoId,fallback);
+        if(!cached.directUrl)break;
         return proxyVideoStream(videoId, rangeHeader, method, signal);
       }
       cached = fallback;
@@ -348,5 +351,5 @@ export async function proxyVideoStream(videoId, rangeHeader, method = 'GET', sig
   }
 
   videoFormatCache.delete(videoId);
-  return new Response(JSON.stringify({ error: 'stream_unavailable' }), { status: 404 });
+  return new Response(JSON.stringify({error:'stream_unavailable'}),{status:502});
 }

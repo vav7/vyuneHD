@@ -21,12 +21,14 @@ import fs from 'node:fs';
 import { etag } from 'hono/etag';
 import { TTLCache, AsyncResolver, withTimeout, persistCaches } from './cache.js';
 import * as yt from './yt.js';
-import { isNotArtist } from './yt.js';
+import { musicDto, normKey, isNotArtist } from './normalize.js';
+import { catalogTrack, catalogArtist, catalogAlbum, catalog } from './catalog.js';
+import { ytPage } from './search.js';
 import * as saavn from './saavn.js';
 import { artistImages } from './artistimages.js';
 import { normalizeFilter, searchContinuation, searchPage, searchSuggestions, searchTypeahead } from './search.js';
 import { identify } from './identify.js';
-import { registerProxies, streamMedia } from './proxy.js';
+import { registerProxies, streamMedia, warmOpening } from './proxy.js';
 import { globalTopTracks, globalChartPlaylists } from './globalcharts.js';
 import { spotifyTrack } from './spotify.js';
 import { artistArt, trackMotionArt, trackMusicVideos, warmAppleCatalog, appleCuratedPlaylists, appleChartSongs, appleNewAlbums, appleAlbumPage, appleCatalogToken, appleCatalogGet } from './appleart.js';
@@ -75,6 +77,9 @@ process.on('uncaughtException', (err) => {
  */
 app.use('/api/*', async (c, next) => {
   c.header('Cache-Control', 'no-cache');
+  const json=c.json.bind(c);
+  if (/^\/api\/(?:search|suggest|album|artist|track|home|discovery|charts|radio|playlist|saavn\/search)(?:\/|$)/.test(c.req.path))
+    c.json=(payload,...args)=>json(musicDto(payload),...args);
   await next();
 });
 // Revalidation without re-sending: the browser asks "still this version?" and gets a 304 with no body.
@@ -109,8 +114,8 @@ const artistCache = new AsyncResolver(new TTLCache({ max: 300, ttl: 12 * 3600_00
 const albumCache = new AsyncResolver(new TTLCache({ max: 300, ttl: 12 * 3600_000 }), { ttl: 12 * 3600_000, staleFor: 7 * 24 * 3600_000 });
 const trackCache = new AsyncResolver(new TTLCache({ max: 500, ttl: 24 * 3600_000 }), { ttl: 24 * 3600_000, staleFor: 7 * 24 * 3600_000 });
 const artworkCache = new AsyncResolver(new TTLCache({ max: 600, ttl: 24 * 3600_000 }), { ttl: 24 * 3600_000 });
-// Stream URLs: googlevideo ~6h validity, saavn CDN long-lived — cache 45min.
-const streamCache = new AsyncResolver(new TTLCache({ max: 600, ttl: 45 * 60_000 }), { ttl: 45 * 60_000 });
+// Stream URLs: googlevideo ~6h validity, saavn CDN long-lived — cache 4 hours.
+const streamCache = new AsyncResolver(new TTLCache({ max: 600, ttl: 4 * 3600_000 }), { ttl: 4 * 3600_000 });
 
 /* ---------------- search ----------------
  * The Search tab's engine (search.js): YouTube Music's
@@ -164,12 +169,19 @@ app.get('/api/search/typeahead', async (c) => {
 app.get('/api/suggest', async (c) => {
   const q = String(c.req.query('q') || '').trim();
   if (!q) return c.json({ items: [] });
-  const items =
-    (await suggestCache.resolve(`sg:${q.toLowerCase()}`, async () => {
-      const found = await searchSuggestions(q);
-      return found.length ? found : null;
-    })) || [];
-  return c.json({ items });
+  const result=await suggestCache.resolve('sg:'+q.toLowerCase(),async()=>{
+    const catalogPage=searchCache.resolve('page:all:'+q.toLowerCase(),async()=>rowsOnly(await searchPage(q))).catch(()=>null);
+    const start=Date.now();
+    const suggestions=await withTimeout(searchSuggestions(q),1900,null);
+    if(suggestions?.rows?.length)return suggestions;
+    const items=suggestions?.items||[];
+    const budget=Math.max(1,2000-(Date.now()-start));
+    const page=await withTimeout(catalogPage,items.length?Math.min(budget,180):budget,null);
+    const rows=(page?.rows||[]).filter(r=>r.item?.kind!=='playlist').slice(0,4);
+    if(!items.length)items.push(...new Set(rows.map(r=>r.item?.title||r.track.title)));
+    return items.length||rows.length ? {items,rows} : null;
+  });
+  return c.json(result||{items:[],rows:[]});
 });
 
 /**
@@ -218,6 +230,21 @@ function officialSongMatches(tracks, title, artist, album, duration, isExplicit 
   });
 }
 
+app.get('/api/audio/warm/:id',async c=>{
+  const params=new URLSearchParams(new URL(c.req.url).search);
+  params.set('id',c.req.param('id'));
+  params.delete('refresh');
+  const path=params.get('source')==='saavn'?'/api/saavn/stream':'/api/stream';
+  const result=await app.request(path+'?'+params);
+  if(!result.ok)return result;
+  const stream=await result.json();
+  if(stream.proxy && stream.url) {
+    const start=warmOpening(stream,()=>app.request(stream.proxy,{headers:{Range:'bytes=0-262143'},signal:AbortSignal.timeout(6500)}));
+    await withTimeout(start.catch(()=>null),900,null);
+  }
+  return c.json(stream);
+});
+
 app.get('/api/stream', async (c) => {
   const id = String(c.req.query('id') || '').trim();
   const rawTitle = String(c.req.query('title') || '').trim();
@@ -230,6 +257,7 @@ app.get('/api/stream', async (c) => {
   const wrapper = String(c.req.query('wrapper') || 'auto');
   // The row is somebody's upload rather than the catalogue's own audio.
   const isUpload = c.req.query('upload') === '1';
+  const videoAudio = c.req.query('videoAudio')==='1' && /^[\w-]{11}$/.test(id);
   const expParam = c.req.query('explicit');
   const isExplicit = expParam === '1' || expParam === 'true' ? true : expParam === '0' || expParam === 'false' ? false : null;
 
@@ -256,7 +284,7 @@ app.get('/api/stream', async (c) => {
   }
   const streamSearchTitle = featArtist ? `${title} feat. ${featArtist}` : title;
 
-  const key = `st:${id}${isUpload ? ':u' : ''}${isExplicit === true ? ':e' : isExplicit === false ? ':c' : ''}${preferOpus ? ':opus' : ''}:${wrapper}`;
+  const key = `st:${id}${videoAudio?':video':''}${isUpload ? ':u' : ''}${isExplicit === true ? ':e' : isExplicit === false ? ':c' : ''}${preferOpus ? ':opus' : ''}:${wrapper}`;
   if (refresh) {
     streamCache.cache.delete(key);
     // Keep the shared browsing session alive during a single-track refresh.
@@ -277,8 +305,14 @@ app.get('/api/stream', async (c) => {
       return withProxy({ url: stream.url, source: 'yt', mime: stream.mime, bitrate: stream.bitrate, contentLength: stream.contentLength });
     };
 
+    // Live performances must start on the same timebase as their picture.
+    if(videoAudio) {
+      const direct=await tryVideo(id,{allowNonAtv:true});
+      if(direct)return direct;
+    }
+
     // 1) Direct Saavn track (instant ~40ms resolution)
-    if (c.req.query('source') === 'saavn' || (id && !/^[\w-]{11}$/.test(id))) {
+    if (c.req.query('source') === 'saavn' || (!id.includes(':') && !/^[\w-]{11}$/.test(id))) {
       const svTrack = await saavn.saavnDetails(id).catch(() => null);
       if (svTrack) {
         const media = await saavn.saavnStreamUrl(svTrack).catch(() => null);
@@ -746,50 +780,84 @@ app.get('/api/radio', async (c) => {
 app.get('/api/track', async (c) => {
   const id = String(c.req.query('id') || '');
   if (!id) return c.json({ error: 'id required' }, 400);
-  const t = await trackCache.resolve(`tk:${id}`, () => yt.getTrackCard(id));
+  const t = await trackCache.resolve(`tk:${id}`, () => /^(apple|dz):\d+$/.test(id)?catalogTrack(id):yt.getTrackCard(id));
   if (!t) return c.json({ error: 'not_found' }, 404);
   return c.json(t);
 });
 
 /* ---------------- artist / album / identity ---------------- */
 
-app.get('/api/artist', async (c) => {
-  const id = String(c.req.query('id') || '');
-  if (!id) return c.json({ error: 'id required' }, 400);
-  const key = `ar:${id}`;
-  const preview = c.req.query('preview') === '1';
-  // Never persist a partial catalogue. The two requests share the first browse.
-  const page = preview && !artistCache.cache.peek(key)
-    ? await yt.getArtistPage(id, { preview: true })
-    : await artistCache.resolve(key, () => yt.getArtistPage(id));
-  if (!page) return c.json({ error: 'artist_temporarily_unavailable' }, 503);
-  // Do not cache a transient empty InnerTube response or present a blank
-  // artist shell as a successful page; the client retries this 503.
-  if (!page.topSongs?.length && !page.discography?.length && !page.sections?.some((s) => s.items?.length)) {
-    artistCache.cache.delete(key);
-    return c.json({ error: 'artist_temporarily_unavailable' }, 503);
-  }
-  return c.json(page);
+const entities = new AsyncResolver(new TTLCache({max:500}),{ttl:3600000});
+async function resolveEntity(kind,name,artist='') {
+  return entities.resolve(JSON.stringify([kind,name,artist]),async()=>{
+    const page=await searchPage((name+' '+artist).trim(),kind+'s');
+    const matches=page?.rows.filter(r=>normKey(r.item?.title)===normKey(name)) || [];
+    return matches.find(r=>!artist || normKey(r.item.subtitle).includes(normKey(artist)))?.item || null;
+  });
+}
+for(const kind of ['album','artist']) app.get('/api/'+kind+'/resolve',async c=>{
+  const name=c.req.query(kind==='album'?'title':'name')?.trim();
+  if(!name) return c.json({error:'missing_name'},400);
+  const item=await resolveEntity(kind,name,c.req.query('artist'));
+  return item?c.json(item):c.json({error:'not_found'},404);
 });
 
-app.get('/api/album', async (c) => {
-  const rawId = String(c.req.query('id') || '');
-  let id = rawId;
-  try {
-    if (rawId.includes('%')) id = decodeURIComponent(rawId);
-  } catch {}
-  if (!id) return c.json({ error: 'id required' }, 400);
-  if (id.startsWith('apple_al:')) {
-    const key = `al:${id}`;
-    const page = await albumCache.resolve(key, () => appleAlbumPage(id));
-    if (!page) return c.json({ error: 'not_found' }, 404);
-    return c.json(page);
+async function artistPage(id,preview) {
+  const external=/^(dz|itunes):\d+$/.test(id);
+  const seed=external?await catalogArtist(id):null;
+  if(external && !seed) return null;
+  if(seed && preview) {
+    const cached=searchCache.cache.get('page:all:'+seed.name.toLowerCase());
+    if(!seed.topSongs.length && cached)seed.topSongs=cached.rows.flatMap(r=>r.track?[r.track]:[]);
+    return {...seed,preview:true};
   }
-  const key = `al:${id}`;
-  const page = await albumCache.resolve(key, () => yt.getAlbumPage(id));
-  if (!page) return c.json({ error: 'not_found' }, 404);
-  if (!page.tracks?.length) albumCache.cache.delete(key);
-  return c.json(page);
+  const channel=seed?await entities.resolve('channel:'+normKey(seed.name),async()=>{
+    const data=await ytPage(seed.name,'artists').catch(()=>null);
+    return data?.rows.find(r=>normKey(r.item?.title)===normKey(seed.name))?.item || null;
+  }):null;
+  const uc=seed?channel?.id:id;
+  const page=uc?await yt.getArtistPage(uc,{preview}):null;
+  if(!page && !seed) return null;
+  const result={...seed,...page,id};
+  result.listeners ||= channel?.subtitle?.match(/([\d,.]+\s*[KMB]?)\s*monthly audience/i)?.[1];
+  if(uc && !result.social) result.social={YouTube:'https://www.youtube.com/channel/'+uc};
+  if(seed && !page?.thumb) Object.assign(result,{thumb:seed.thumb,portrait:true});
+  if(seed && page?.thumb) result.portrait=false;
+  if(!result.preview) {
+    const extra=seed || (!page.topSongs.length || !page.thumb ? await resolveEntity('artist',page.name).then(a=>a?.id.includes(':')?catalogArtist(a.id):null) : null);
+    for(const key of ['topSongs','discography','similar','thumb']) if(!result[key]?.length && extra?.[key]) result[key]=extra[key];
+    if(!page && seed) result.description=await yt.wikipediaBio(seed.name);
+    if(result.name && (!result.topSongs?.length || !result.discography?.length)){
+      const catalogPage=await catalog(result.name).catch(()=>null);
+      if(!result.topSongs?.length)result.topSongs=catalogPage?.rows.flatMap(r=>r.track?[r.track]:[])||[];
+      if(!result.discography?.length)result.discography=catalogPage?.rows.flatMap(r=>r.item?.kind==='album'?[r.item]:[])||[];
+    }
+    result.genre ||= extra?.genre || result.topSongs?.find(t=>t.genre)?.genre;
+  }
+  return result;
+}
+app.get('/api/artist',async c=>{
+  const id=c.req.query('id');
+  if(!id) return c.json({error:'id required'},400);
+  const key='artist3:'+id;
+  const page=c.req.query('preview')==='1' && !artistCache.cache.peek(key)
+    ? await artistPage(id,true) : await artistCache.resolve(key,()=>artistPage(id,false),a=>a?.listeners && a?.sections?.length?undefined:60000);
+  return page?c.json(page):c.json({error:'not_found'},404);
+});
+
+app.get('/api/album',async c=>{
+  const id=c.req.query('id');
+  if(!id) return c.json({error:'id required'},400);
+  const page=await albumCache.resolve('album3:'+id,async()=>{
+    const a=/^(apple_al|dz):\d+$/.test(id)?await catalogAlbum(id) || (id.startsWith('apple_al:')?await appleAlbumPage(id):null):await yt.getAlbumPage(id);
+    if(!a) return null;
+    const artist=a.artists?.[0]?.name || a.tracks[0]?.artists[0] || '';
+    const title=a.title.replace(/\s*[[(](?:deluxe|explicit|clean|expanded).*$/i,'');
+    const [description,related]=await Promise.all([a.description || yt.wikipediaBio(title+' (album)'),catalog(title+' '+artist,'albums').catch(()=>null)]);
+    const versions=(related?.rows||[]).map(r=>r.item).filter(v=>v.id!==id && normKey(v.subtitle).includes(normKey(artist)) && normKey(v.title).startsWith(normKey(title)));
+    return {...a,description,versions,genre:a.genre || versions.find(v=>v.genre)?.genre};
+  });
+  return page?c.json(page):c.json({error:'not_found'},404);
 });
 
 // Resolve authentic official square studio album art (JioSaavn -> iTunes 1200x1200bb -> YouTube Music 1080x1080).

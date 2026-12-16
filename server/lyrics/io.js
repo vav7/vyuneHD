@@ -50,8 +50,8 @@ function markDomainCooldown(host, retryAfterSec = 12) {
 
 export function createIo() {
   /** { ok, status, text } or null. Same URL + headers → same request. */
-  async function get(url, { timeout = 5000, headers = {}, retryBusy = true } = {}) {
-    const key = `${url}\n${JSON.stringify(headers)}`;
+  async function get(url, { body, timeout = 5000, headers = {}, retryBusy = true } = {}) {
+    const key = `${url}\n${JSON.stringify(headers)}\n${body||""}`;
 
     // 1. Check global persistent cache first
     const cached = GLOBAL_HTTP_CACHE.get(key);
@@ -77,6 +77,7 @@ export function createIo() {
         while (attempts < maxAttempts) {
           attempts++;
           const res = await safeFetch(url, {
+            ...(body?{method:"POST",body}:{}),
             timeout,
             headers: {
               'User-Agent': UA,

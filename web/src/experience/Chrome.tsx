@@ -7,7 +7,6 @@ import {
   LayoutGrid,
   Search,
   Star,
-  List,
   Settings,
   AudioLines,
 } from "lucide-react";
@@ -30,7 +29,7 @@ const links = [
   { value: "/browse", label: "Browse", icon: <LayoutGrid /> },
   { value: "/search", label: "Search", icon: <Search /> },
   { value: "/favorites", label: "Favorites", icon: <Star /> },
-  { value: "/queue", label: "Queue", icon: <List /> },
+
 ];
 export interface ChromeProps {
   path: string;

@@ -2,18 +2,21 @@
 
 export interface Track {
   id: string;
-  source: 'yt' | 'saavn';
+  source: 'yt' | 'saavn' | 'apple' | 'deezer';
+  artistCredits?: {name:string;id:string|null}[];
+  isrc?:string; appleMusicId?:string; spotifyId?:string; durationSec?:number;
+  genre?:string; discNumber?:number; releaseYear?:number; mvVideoId?:string;
   title: string;
   artists: string[];
   artistIds?: string[];
-  album?: string | null;
+  album?: string | {title:string;id:string|null} | null;
   albumId?: string | null;
   duration: number; // seconds (0 = unknown; filled from audio metadata)
   thumb?: string | null;
   explicit?: boolean;
   trackNumber?: number;
   year?: number | null;
-  playCount?: number;
+  playCount?: number | string;
   language?: string | null;
   /** The channel that published the row (YouTube only). */
   channel?: string | null;
@@ -25,6 +28,8 @@ export interface Track {
   /** A music-video result from search (not a catalogue song). */
   isVideo?: boolean;
 }
+
+export function albumTitle(t:Track) { return typeof t.album==='string'?t.album:t.album?.title || ''; }
 
 export interface Card {
   id: string;
@@ -58,6 +63,7 @@ export interface DiscoItem extends Card {
 
 export interface ArtistPage {
   preview?: boolean;
+  social?: Record<string,string>; genre?:string; portrait?:boolean;
   id: string;
   name: string;
   description?: string | null;
@@ -121,6 +127,7 @@ export interface LyricsPrimary {
 }
 
 export interface LyricsResult {
+  ttml?:string;
   status: 'ok' | 'none';
   /** The server answered with its first sheet and is still hunting for word timing. */
   upgrading?: boolean;

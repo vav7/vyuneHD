@@ -11,7 +11,7 @@
  * Hard host allowlists — never an open proxy.
  */
 
-import { UA } from './cache.js';
+import { TTLCache,AsyncResolver,UA } from './cache.js';
 import { getYT } from './yt.js';
 
 /**
@@ -34,6 +34,7 @@ const IMG_HOSTS = new Set([
   'aac.saavncdn.com',
   'is1-ssl.mzstatic.com',
   'e-cdns-images.dzcdn.net',
+  'cdn-images.dzcdn.net',
   'music.youtube.com',
   'www.youtube.com',
   // The Cover Art Archive serves release art from archive.org's item hosts.
@@ -152,6 +153,19 @@ function cacheCompleteAudio(body, url, contentType, length) {
  * - 'Content-Disposition: inline' to prevent download manager (IDM) interception
  * - Upstream Google Video 403 header recovery + AbortSignal cleanup
  */
+const openings=new AsyncResolver(new TTLCache({max:16,ttl:14400000}),{ttl:14400000});
+export function warmOpening(stream,load) {
+  return openings.resolve(new URL(stream.url).href,async()=>{
+    const response=await load();
+    const match=response.headers.get('content-range')?.match(/^bytes 0-(\d+)\/(\d+)$/);
+    if(response.status!==206 || !match || Number(match[1])>=262144){
+      await response.body?.cancel();return null;
+    }
+    const buf=new Uint8Array(await response.arrayBuffer());
+    if(buf.length!==Number(match[1])+1)return null;
+    return {buf,total:Number(match[2]),mime:response.headers.get('content-type')};
+  });
+}
 export async function streamMedia(c, rawUrl, declaredSize = null) {
   const u = allowed(String(rawUrl || ''), 'media');
   if (!u) return c.json({ error: 'host not allowed' }, 403);
@@ -164,13 +178,22 @@ export async function streamMedia(c, rawUrl, declaredSize = null) {
 
     const sizeParam = Number(declaredSize ?? c.req.query('size'));
     const totalSize = Number.isSafeInteger(sizeParam) && sizeParam > 0 ? sizeParam : null;
-    const range = c.req.header('range');
+    const range = c.req.header('range') || 'bytes=0-';
     const requested = parseByteRange(range);
     if (range && !requested) return c.body(null, 416);
 
     const isAudioRequest = isSaavn || /mime=audio/i.test(u.href) || (totalSize !== null && totalSize <= MAX_CACHED_AUDIO_BYTES);
 
     // 1) Serve from whole-track RAM cache if already downloaded (0ms seek & zero mid-song stalls)
+    const opening=openings.cache.get(u.href);
+    if(opening && requested.start<opening.buf.length){
+      const end=Math.min(requested.end??Infinity,opening.buf.length-1);
+      return new Response(opening.buf.slice(requested.start,end+1),{status:206,headers:{
+        'Content-Type':opening.mime,'Content-Length':String(end-requested.start+1),
+        'Accept-Ranges':'bytes','Content-Range':'bytes '+requested.start+'-'+end+'/'+opening.total,
+        'Cache-Control':'no-store','Content-Disposition':'inline'
+      }});
+    }
     const cached = getCachedAudio(u.href);
     if (cached) {
       const total = cached.buf.byteLength;
@@ -305,11 +328,29 @@ export async function streamMedia(c, rawUrl, declaredSize = null) {
       out['Content-Range'] = `bytes ${youtubeRange.start}-${Math.min(end, youtubeRange.totalSize - 1)}/${youtubeRange.totalSize}`;
     }
 
+    if(up.status===200 && requested.start>0){await up.body?.cancel();return c.body(null,502)}
+    if(up.status===200 && Number(len)>0){
+      const end=Math.min(requested.end??Infinity,Number(len)-1);
+      out['Content-Range']='bytes 0-'+end+'/'+len;
+      out['Content-Length']=String(end+1);
+      if(end+1<Number(len)){
+        let left=end+1;
+        const limited=up.body.pipeThrough(new TransformStream({transform(chunk,controller){
+          const part=chunk.subarray(0,left);controller.enqueue(part);left-=part.length;if(!left)controller.terminate();
+        }}));
+        return new Response(limited,{status:206,headers:out});
+      }
+    }
+    const bounds=out['Content-Range']?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+    if(!bounds || +bounds[1]!==requested.start || +bounds[2]>=+bounds[3] || +bounds[2]<+bounds[1]){
+      await up.body?.cancel();return c.body(null,502);
+    }
+    out['Content-Length']=String(+bounds[2]-requested.start+1);
     const length = Number(len);
     const complete = up.status === 200 || cr === 'bytes 0-' + (length - 1) + '/' + length;
     const body = isAudioRequest && complete && up.body && length > 0 && length <= MAX_CACHED_AUDIO_BYTES
       ? cacheCompleteAudio(up.body, u.href, contentType, length) : up.body;
-    return new Response(body, { status: up.status, headers: out });
+    return new Response(body, { status: 206, headers: out });
   } catch (err) {
     if (signal?.aborted) return c.body(null, 499);
     return c.body(null, 502);

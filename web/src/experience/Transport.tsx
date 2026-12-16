@@ -11,26 +11,21 @@ import {
   Repeat1,
 } from "lucide-react";
 import { playerStore as player, subscribeProgress } from "@/store/player";
+import { More } from "./Options";
 import { usePanel } from "./panel";
-import { Art, ArtistLinks, go } from "./Music";
+import { Art, Credits, go } from "./Music";
 import { tap } from "./haptics";
 import { LyricsSymbol, TransportSymbol } from "./PlayerSymbols";
 
+import { albumLink } from "@/components/music/links";
+import { albumTitle } from "@/lib/types";
 function SongTitle({ track }: { track: Track }) {
-  const href = track.albumId
-    ? "/album/" + encodeURIComponent(track.albumId)
-    : "/search?q=" +
-      encodeURIComponent(
-        [track.album || track.title, track.artists[0]]
-          .filter(Boolean)
-          .join(" "),
-      ) +
-      "&filter=albums";
+  const href = albumLink(track);
   return (
     <a
       className="song-link"
       href={href}
-      title={track.album || track.title}
+      title={albumTitle(track) || track.title}
       onClick={(event) => {
         if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
           return;
@@ -151,7 +146,7 @@ export function Transport() {
         {player.fullscreen ? (
           <div className="stage-name">
             <strong>{t && <SongTitle track={t} />}</strong>
-            {t && <ArtistLinks names={t.artists} ids={t.artistIds} />}
+            {t && <Credits track={t} />}
           </div>
         ) : (
           <div className="mini-credit">
@@ -166,11 +161,7 @@ export function Transport() {
               </span>
             </button>
             <strong>{t ? <SongTitle track={t} /> : "Nothing playing"}</strong>
-            {t ? (
-              <ArtistLinks names={t.artists} ids={t.artistIds} />
-            ) : (
-              <small>Choose a song</small>
-            )}
+            {t ? <Credits track={t} /> : <small>Choose a song</small>}
           </div>
         )}
         <Timeline />
@@ -188,15 +179,26 @@ export function Transport() {
         >
           <Star fill={liked ? "currentColor" : "none"} />
         </button>
-        {!player.fullscreen && (
+        {t && (
+          <More
+            id={t.id}
+            fullscreen={player.fullscreen}
+            lyrics={player.fullscreen ? ui.lyrics : ui.sidePanel === "lyrics"}
+          />
+        )}
+        {
           <button
             aria-label="Lyrics"
-            aria-pressed={ui.sidePanel === "lyrics"}
+            aria-pressed={
+              player.fullscreen
+                ? ui.lyrics && ui.sidePanel !== "up-next"
+                : ui.sidePanel === "lyrics"
+            }
             onClick={() => ui.toggleSidePanel("lyrics")}
           >
             <LyricsSymbol />
           </button>
-        )}
+        }
         <button
           aria-label="Queue"
           aria-pressed={ui.sidePanel === "up-next"}

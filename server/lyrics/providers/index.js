@@ -2,14 +2,18 @@
  * providers/index.js — every timed provider, in priority order.
  *
  * The order is the tie-break when two sheets score alike and decides who is waited for: a source
- * ranked higher is given a short grace to overtake a sheet already in hand. Only direct, keyless,
- * TIMED sources are here.
+ * ranked higher is given a short grace to overtake a sheet already in hand. Musixmatch is optional and uses the configured API key.
  */
 
 import lyricsplus from './lyricsplus.js';
 import lrcred from './lrcred.js';
 import * as betterlyrics from './betterlyrics.js';
-import simpmusic from './simpmusic.js';
+import musixmatch from './musixmatch.js';
+import lrcmux from './lrcmux.js';
+import soda from './soda.js';
+import petitlyrics from './petitlyrics.js';
+import megalobiz from './megalobiz.js';
+import qq from './qq.js';
 import lrclib from './lrclib.js';
 import unison from './unison.js';
 import amll from './amll.js';
@@ -24,7 +28,12 @@ export const PROVIDERS = [
   betterlyrics.ttml,
   betterlyrics.qq,
   betterlyrics.kugou,
-  simpmusic,
+  musixmatch,
+  lrcmux,
+  soda,
+  petitlyrics,
+  megalobiz,
+  qq,
   lrclib,
   unison,
   amll,
@@ -48,8 +57,6 @@ const ALIASES = {
   'betterlyrics kugou': 'betterlyrics-kugou',
   'better lyrics kugou': 'betterlyrics-kugou',
   'betterlyrics-kugou': 'betterlyrics-kugou',
-  simpmusic: 'simpmusic',
-  'simp music': 'simpmusic',
   lrclib: 'lrclib',
   'lrc lib': 'lrclib',
   unison: 'unison',

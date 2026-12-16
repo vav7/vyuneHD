@@ -55,6 +55,10 @@ function Browse() {
   );
 }
 interface Detail {
+  genre?: string;
+  copyright?: string;
+  label?: string;
+  versions?: Card[];
   description?: string | null;
   year?: string | null;
   artists?: { name: string; id?: string | null }[];
@@ -163,6 +167,7 @@ function Collection({
     d.tracks.reduce((n, t) => n + (t.duration || 0), 0) / 60,
   );
   const meta = [
+    d.genre,
     d.year,
     d.tracks.length
       ? d.tracks.length + " song" + (d.tracks.length === 1 ? "" : "s")
@@ -210,7 +215,7 @@ function Collection({
           <small>{meta}</small>
           {d.description && (
             <details className="album-notes">
-              <summary>About this release</summary>
+              <summary>About this release · MORE</summary>
               <p>{d.description}</p>
             </details>
           )}
@@ -218,24 +223,55 @@ function Collection({
         </div>
       </header>
       <Tracks tracks={d.tracks} numbered={kind === "album"} />
-      {kind === "album" && artistId?.startsWith("UC") && (
-        <Related artistId={artistId} id={id} />
+      {(d.label || d.copyright) && (
+        <p>
+          {d.label} {d.copyright}
+        </p>
       )}
+      <Shelf title="Other Versions" items={d.versions || []} />
+      {kind === "album" && artistId && <Related artistId={artistId} id={id} />}
       {d.sections?.map((s, i) => (
         <Shelf key={i} title={s.title} items={s.items} />
       ))}
     </>
   );
 }
+function Resolve({ kind }: { kind: string }) {
+  const search = location.search;
+  const q = useQuery({
+    queryKey: ["resolve", kind, search],
+    queryFn: async () => {
+      const res = await fetch("/api/" + kind + "/resolve" + search);
+      if (!res.ok) throw Error("Unavailable");
+      return (await res.json()).id as string;
+    },
+    retry: false,
+  });
+  useEffect(() => {
+    if (q.data) {
+      history.replaceState(
+        history.state,
+        "",
+        "/" + kind + "/" + encodeURIComponent(q.data),
+      );
+      window.dispatchEvent(new Event("vy-route"));
+    }
+  }, [kind, q.data]);
+  return <Status error={q.isError} retry={q.refetch} />;
+}
+import { useEffect } from "react";
 export default function Library({ path }: { path: string }) {
   const [, kind, id = "", label = ""] = path.split("/");
+  if (id === "resolve" && ["album", "artist"].includes(kind))
+    return <Resolve kind={kind} />;
   if (kind === "search")
     return (
       <Search>
         <Browse />
       </Search>
     );
-  if (kind === "artist" && id) return <Artist key={id} id={decodeURIComponent(id)} />;
+  if (kind === "artist" && id)
+    return <Artist key={id} id={decodeURIComponent(id)} />;
   if (kind === "browse")
     return (
       <>

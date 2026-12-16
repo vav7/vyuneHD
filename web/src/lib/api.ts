@@ -1,5 +1,6 @@
 /* api.ts — typed API client (thin fetch layer; TanStack React Query owns caching) */
 
+import {albumTitle} from "@/lib/types";
 import type {
   AlbumPage, AppleArtistArt, AppleMotionArt, ArtistPage, Card, GenreCategory, LyricsResult, Playlist,
   SearchFilter, SearchPageResult, SearchResult, SearchRow, StreamResult, Track,
@@ -23,7 +24,7 @@ export const api = {
     getJSON<SearchResult>(`/api/search?q=${enc(q)}&type=${enc(type)}`, signal),
 
   suggest: (q: string, signal?: AbortSignal) =>
-    getJSON<{ items: string[] }>(`/api/suggest?q=${enc(q)}`, signal),
+    getJSON<{ items: string[]; rows?: SearchRow[] }>(`/api/suggest?q=${enc(q)}`, signal),
 
   /** The Search tab: one page of rows under a filter chip, in YouTube's order. */
   searchPage: (q: string, filter: SearchFilter, signal?: AbortSignal) =>
@@ -36,36 +37,39 @@ export const api = {
   saavnSearch: (q: string, signal?: AbortSignal) =>
     getJSON<{ results: Track[] }>(`/api/saavn/search?q=${enc(q)}`, signal),
 
-  stream: (track: Track, refresh = false, signal?: AbortSignal, wrapper = 'auto') => {
+  stream: (track: Track, refresh = false, signal?: AbortSignal, wrapper = 'auto', warm=false) => {
+    const warmPath='/api/audio/warm/'+enc(track.id);
     if (track.source === 'saavn') {
       const p = new URLSearchParams({
         id: track.id,
         title: track.title || '',
         artist: (track.artists || []).join(', '),
-        album: track.album || '',
+        album: albumTitle(track) || '',
         duration: track.duration ? String(track.duration) : '',
       });
       if (track.explicit === true) p.set('explicit', '1');
       if (supportsOpusMse()) p.set('codec', 'opus');
       if (refresh) p.set('refresh', '1');
       if (wrapper !== 'auto') p.set('wrapper', wrapper);
-      return getJSON<StreamResult>(`/api/saavn/stream?${p}`, signal);
+      p.set('source','saavn');
+      return getJSON<StreamResult>((warm?warmPath:'/api/saavn/stream')+'?'+p, signal);
     }
     const p = new URLSearchParams({
       id: track.id,
       title: track.title || '',
       artist: (track.artists || []).join(', '),
-      album: track.album || '',
+      album: albumTitle(track) || '',
       duration: track.duration ? String(track.duration) : '',
     });
     if (track.explicit === true) p.set('explicit', '1');
     if (supportsOpusMse()) p.set('codec', 'opus');
+    if(track.mvVideoId===track.id && track.isVideo)p.set('videoAudio','1');
     // An upload or video-still track is not a guaranteed studio recording:
     // resolve its official studio song recording before streaming.
     if (track.isUpload || track.isVideo || isVideoThumbnail(track.thumb)) p.set('upload', '1');
     if (refresh) p.set('refresh', '1');
     if (wrapper !== 'auto') p.set('wrapper', wrapper);
-    return getJSON<StreamResult>(`/api/stream?${p}`, signal);
+    return getJSON<StreamResult>((warm?warmPath:'/api/stream')+'?'+p, signal);
   },
 
   lyrics: (
@@ -76,10 +80,13 @@ export const api = {
     const p = new URLSearchParams({
       title: track.title || '',
       artist: (track.artists || []).join(', ') || '',
-      album: track.album || '',
+      album: albumTitle(track) || '',
       duration: track.duration ? String(track.duration) : '',
     });
     if (track.source === 'yt') p.set('videoId', track.id);
+    if(track.isrc) p.set('isrc',track.isrc);
+    if(track.appleMusicId) p.set('musicId',track.appleMusicId);
+    if(track.source==='deezer') p.set('catalogId',track.id);
     if (track.channel) p.set('channel', track.channel);
     const hint = (track as Track & { _q?: string })._q;
     if (hint) p.set('q', hint);
@@ -111,7 +118,7 @@ export const api = {
     const p = new URLSearchParams({
       title: track.title || '',
       artist: (track.artists || []).join(', '),
-      album: track.album || '',
+      album: albumTitle(track) || '',
       duration: track.duration ? String(track.duration) : '',
     });
     return getJSON<{ thumb: string | null; candidates?: { source: string; thumb: string; album?: string | null }[] }>(
@@ -125,7 +132,7 @@ export const api = {
       id: track.source === 'yt' ? track.id : '',
       title: track.title || '',
       artist: (track.artists || []).join(', '),
-      album: track.album || '',
+      album: albumTitle(track) || '',
       duration: track.duration ? String(track.duration) : '',
     });
     return getJSON<{ tracks: Track[] }>(`/api/radio?${p}`);
@@ -146,7 +153,7 @@ export const api = {
       title: track.title || '',
       artist: track.artists?.[0] || '',
       artists: (track.artists || []).join('|'),
-      album: track.album || '',
+      album: albumTitle(track) || '',
     });
     return getJSON<AppleMotionArt>(`/api/apple-motion?${p}`, signal);
   },
@@ -156,7 +163,7 @@ export const api = {
         id: track.id || '',
         title: track.title || '',
         artist: (track.artists || []).join(', '),
-        album: track.album || '',
+        album: albumTitle(track) || '',
         duration: track.duration ? String(track.duration) : '',
       });
       return await getJSON<{ videoId: string | null; title?: string; thumbnail?: string; available?: boolean }>(`/api/mv/resolve?${p}`, signal);

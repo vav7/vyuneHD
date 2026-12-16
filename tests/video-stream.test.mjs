@@ -7,18 +7,21 @@ let requests = 0;
 mock.module('../server/yt.js', () => ({
   getYT: async () => ({
     actions: {
-      execute: async () => {
+      execute: async (_, {videoId}) => {
         lookups++;
         return { data: { streamingData: { adaptiveFormats: [{
           url: 'https://fixture.invalid/video', mimeType: 'video/mp4',
-          height: 1080, contentLength: size, itag: 137,
+          height: 1080, contentLength: videoId===id?size:32*1024*1024, itag: 137,
         }] } } };
       },
     },
   }),
 }));
 mock.module('@distube/ytdl-core', () => ({
-  Ytdl: class { async getInfo() { return { formats: [] }; } },
+  Ytdl: class { async getInfo(url) {
+    const format={url:'https://fixture.invalid/video',hasVideo:true,container:'mp4',height:1080,contentLength:32*1024*1024};
+    return {formats:[{...format,itag:399},...(url.endsWith('sameformat1')?[{...format,height:720,itag:137}]:[])]};
+  } },
   createPoTokenProvider: async () => null,
 }));
 const { proxyVideoStream } = await import('../server/videoStream.js');
@@ -54,4 +57,16 @@ test('shared format lookup, bounded opening fragment, valid seek and suffix rang
   expect((await proxyVideoStream(id, 'bytes=100-1')).status).toBe(416);
   expect((await proxyVideoStream(id, 'bytes=2097152-')).status).toBe(416);
   expect((await proxyVideoStream(id, 'bytes=0-', 'GET', AbortSignal.abort())).status).toBe(499);
+});
+
+test('16 MiB handoff selects the IOS itag or requests a clean restart',async()=>{
+ const range='bytes=16777216-16777471';
+ const same=await proxyVideoStream('sameformat1',range);
+ expect(same.status).toBe(206);
+ expect((await same.arrayBuffer()).byteLength).toBe(256);
+ const changed=await proxyVideoStream('newformat12',range);
+ expect(changed.status).toBe(409);
+ expect(changed.headers.get('X-Vyune-Rendition-Changed')).toBe('1');
+ const restart=await proxyVideoStream('newformat12','bytes=0-1','GET',null,true);
+ expect(restart.status).toBe(206);
 });

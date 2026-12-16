@@ -23,6 +23,7 @@ async function sheet(dir, id, io) {
 }
 
 async function appleId(ctx, io) {
+  if(ctx.musicId)return ctx.musicId;
   const term = encodeURIComponent(`${ctx.title} ${ctx.artist || ''}`.trim());
   const data = await io.json(`https://itunes.apple.com/search?term=${term}&entity=song&limit=6`, { timeout: 4500 });
   const hit = (data?.results || []).find((x) =>

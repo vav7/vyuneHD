@@ -1,5 +1,5 @@
 html[data-vy-theme="dark"] {
-  --vy-base: #0b0b0b;
+  --vy-base: #06060b;
   --vy-tint: #171717d9;
   --sidebar: #131313;
   --vy-soft: #ffffffad;
@@ -466,36 +466,12 @@ html[data-vy-theme="light"] .route-content .ambient:after {
   background: linear-gradient(transparent 41%, #08051721 57%, #080513de);
 }
 
-.stage-film video {
-  opacity: 0;
-  transition: opacity 0.65s ease-out;
-}
-.stage-film video[data-ready] {
-  opacity: 1;
-}
 .stage-film {
   position: absolute;
   inset: 0;
   overflow: hidden;
   pointer-events: none;
   z-index: -1;
-}
-.stage-film video {
-  height: 100%;
-  width: 100%;
-  object-fit: cover;
-  filter: saturate(1.35);
-}
-.stage-film:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(105deg, #00000027, #00000080 72%),
-    linear-gradient(transparent 45%, #00000080);
-}
-.stage-film:not(:has(video[data-ready])):after {
-  display: none;
 }
 .vy-full .ambient:after {
   background: linear-gradient(130deg, #00000024, #0000006b 78%);
@@ -506,18 +482,6 @@ html[data-vy-theme="light"] .route-content .ambient:after {
 html[data-vy-theme="light"] .route-content:has(.vy-detail) .ambient:after {
   background: linear-gradient(125deg, #ffffff9e, #fff9 60%, #fffc);
 }
-.vy-full .vy-modes {
-  opacity: 0.9;
-  background: #100e19a1;
-  backdrop-filter: blur(15px);
-  font-size: 12px;
-}
-@media (prefers-reduced-motion: reduce) {
-  .stage-film video {
-    transition: none;
-  }
-}
-
 .route-content:has(.vy-spotlight) {
   position: relative;
   isolation: isolate;
@@ -526,20 +490,4 @@ html[data-vy-theme="light"] .route-content:has(.vy-detail) .ambient:after {
   height: 95dvh;
   opacity: 0.52;
   mask-image: linear-gradient(black, transparent);
-}
-.stage-film video[data-cinema] {
-  transform: scaleY(var(--cinema-y, 1));
-  transition:
-    transform 160ms ease-out,
-    opacity 180ms ease-out;
-}
-@media (orientation: landscape) {
-  .stage-film video[data-cinema] {
-    object-fit: fill;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .stage-film video[data-cinema] {
-    transition: none;
-  }
 }

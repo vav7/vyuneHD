@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
+import { change, useOptions } from "./Options";
 import { useCallback } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
@@ -7,7 +8,7 @@ import { ChevronDown, Maximize, Minimize } from "lucide-react";
 import { playerStore as p, thumbCandidates } from "@/store/player";
 import type { Track } from "@/lib/types";
 import { Ambient } from "./Ambient";
-import { Art, Tracks, TrackMenu } from "./Music";
+import { Art, Tracks } from "./Music";
 import { Transport } from "./Transport";
 import { Lyrics } from "./Lyrics";
 import { usePanel } from "./panel";
@@ -68,10 +69,6 @@ function useStageVisibility() {
     el.addEventListener("pointerdown", down);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
-    // A newly resolved view must stay reachable even on a slow connection.
-    const views = new MutationObserver(wake);
-    const toggle = el.querySelector(".view-toggle");
-    if (toggle) views.observe(toggle, { childList: true });
     document.addEventListener("fullscreenchange", wake);
     window.addEventListener("keydown", key);
     wake();
@@ -81,7 +78,7 @@ function useStageVisibility() {
       el.removeEventListener("pointerdown", down);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
-      views.disconnect();
+
       document.removeEventListener("fullscreenchange", wake);
       window.removeEventListener("keydown", key);
     };
@@ -127,42 +124,36 @@ function ScreenToggle() {
     </button>
   );
 }
-export default function PlayerStage({
-  track,
-  view,
-}: {
-  track: Track;
-  view: (enabled: boolean) => void;
-}) {
+export default function PlayerStage({ track }: { track: Track }) {
   const { lyrics, sidePanel: panel } = usePanel();
   const mv = useQuery({
     queryKey: ["mv-resolve-v9", track.id, track.title, track.artists.join("|")],
     queryFn: ({ signal }) => api.resolveMv(track, signal),
+    enabled: !track.mvVideoId,
 
     staleTime: (query) => (query.state.data?.videoId ? 6 * 3600_000 : 30_000),
   });
-  const [watch, setWatch] = useState<string | null>(null);
+  const { mv: watch } = useOptions();
   const [failed, setFailed] = useState(false);
-  const watching =
-    watch === track.id && !!mv.data?.videoId && !lyrics && panel !== "up-next";
+  const videoId = track.mvVideoId || mv.data?.videoId;
+  const watching = watch === track.id;
   const fail = useCallback(() => {
-    setWatch(null);
+    change({ mv: null });
     setFailed(true);
   }, []);
   useEffect(() => {
-    setWatch(null);
+    if (track.isVideo && track.mvVideoId) change({ mv: track.id });
     setFailed(false);
   }, [track.id]);
   useEffect(() => {
-    if (!failed) return;
-    const timer = window.setTimeout(() => setFailed(false), 3500);
-    return () => clearTimeout(timer);
+    if (watching && !videoId && !mv.isFetching) fail();
+  }, [watching, videoId, mv.isFetching, fail]);
+  useEffect(() => {
+    if (failed) {
+      const t = setTimeout(() => setFailed(false), 3500);
+      return () => clearTimeout(t);
+    }
   }, [failed]);
-  function select(mode: "art" | "lyrics" | "mv") {
-    setFailed(false);
-    setWatch(mode === "mv" ? track.id : null);
-    view(mode === "lyrics");
-  }
   const root = useStageVisibility();
   const [film, setFilm] = useState<HTMLDivElement | null>(null);
   return (
@@ -172,7 +163,7 @@ export default function PlayerStage({
       data-full-screen
       className="vy-full"
       data-view={
-        watching
+        watching && !lyrics && !panel
           ? "mv"
           : panel === "up-next"
             ? "queue"
@@ -185,7 +176,7 @@ export default function PlayerStage({
     >
       <Ambient src={thumbCandidates(track)[0]} />
       <div aria-hidden="true" className="stage-film" ref={setFilm} />
-      {(watching || failed) && (
+      {((watching && !videoId) || failed) && (
         <div className="film-status" role="status">
           {failed ? "Video unavailable" : "Loading video…"}
         </div>
@@ -197,40 +188,16 @@ export default function PlayerStage({
         >
           <ChevronDown />
         </button>
-        <div className="view-toggle" role="group" aria-label="Player view">
-          <button
-            aria-pressed={!watching && !lyrics && panel !== "up-next"}
-            onClick={() => select("art")}
-          >
-            Art
-          </button>
-          <button
-            aria-pressed={lyrics && panel !== "up-next"}
-            onClick={() => select("lyrics")}
-          >
-            Lyrics
-          </button>
-          {mv.data?.videoId && (
-            <button
-              aria-label="Watch music video"
-              aria-pressed={watching}
-              onClick={() => select("mv")}
-            >
-              MV
-            </button>
-          )}
-        </div>
         <div className="stage-tools">
           <ScreenToggle />
-          <TrackMenu track={track} />
         </div>
       </header>
-      <div className="vy-album">
+      <div className="vy-album" data-mv={watching}>
         <motion.div layout="position" className="vy-poster">
           <Suspense fallback={<Art item={track} size={900} />}>
             <MotionCover
               watching={watching}
-              videoId={mv.data?.videoId}
+              videoId={videoId}
               onFailure={fail}
               film={film}
               key={track.id}

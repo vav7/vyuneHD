@@ -198,8 +198,13 @@ test('Stage 4 regressions: MV picker rejects multi-keyword banned titles, teaser
       cleanArtist: 'Rahat Fateh Ali Khan, Shreya Ghoshal',
       album: 'Singh Is Kinng',
       targetDuration: 340,
-    })?.id,
-    'UxtkAJvkdfE',
+    }),
+    null, // 132 seconds is below the 65% minimum.
+  );
+  assert.equal(
+    pickBestMusicVideo([{...teriOreCut,duration:221}], {
+      cleanTitle:'Teri Ore',cleanArtist:'Rahat Fateh Ali Khan, Shreya Ghoshal',album:'Singh Is Kinng',targetDuration:340,
+    })?.id,'UxtkAJvkdfE',
   );
 
   // Verified artist channel with artist name in channel

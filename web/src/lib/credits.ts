@@ -1,3 +1,4 @@
+import {albumTitle} from "@/lib/types";
 import { api } from "./api";
 import type { Track } from "./types";
 
@@ -7,7 +8,7 @@ const normalize = (name?: string | null) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}]/gu, "") || "";
 export const needsCredits = (t: Track) =>
-  !t.albumId || t.artists.some((_, i) => !t.artistIds?.[i]?.startsWith("UC"));
+  !t.albumId || t.artists.some((_, i) => !t.artistIds?.[i]);
 
 function enrich(t: Track, source: Track) {
   return {
@@ -15,7 +16,7 @@ function enrich(t: Track, source: Track) {
     album: t.album || source.album,
     artistIds: t.artists.map((name, i) => {
       const id = t.artistIds?.[i];
-      if (id?.startsWith("UC")) return id;
+      if (id) return id;
       const position =
         source.artists?.findIndex((a) => normalize(a) === normalize(name)) ??
         -1;
@@ -50,7 +51,7 @@ export async function lookupCredits(track: Track, signal: AbortSignal) {
           (!track.duration ||
             !t.duration ||
             Math.abs(track.duration - t.duration) <= 3) &&
-          (!result.album || normalize(t.album) === normalize(result.album)),
+          (!result.album || normalize(albumTitle(t)) === normalize(albumTitle(result))),
       );
     if (hit) result = { ...result, ...enrich(result, hit) };
   }

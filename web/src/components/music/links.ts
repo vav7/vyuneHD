@@ -51,11 +51,13 @@ export function cardKind(card: Card): ItemKind {
   return 'playlist';
 }
 
+import {albumTitle} from '@/lib/types';
+export const albumLink=(t:Track)=>albumHref(t.albumId) || '/album/resolve?title='+encodeURIComponent(albumTitle(t)||t.title)+'&artist='+encodeURIComponent(t.artists[0]||'');
 export type { Card, Track };
 
 /** An artist's page when the id is known, otherwise a search for the name: every credit leads somewhere. */
 export function artistLink(id: string | null | undefined, name: string): string | null {
   if (id) return `/artist/${encodeURIComponent(id)}`;
   const clean = name.trim();
-  return clean && !/^(various artists|unknown)/i.test(clean) ? `/search?q=${encodeURIComponent(clean)}&filter=artists` : null;
+  return clean && !/^(various artists|unknown)/i.test(clean) ? `/artist/resolve?name=${encodeURIComponent(clean)}` : null;
 }

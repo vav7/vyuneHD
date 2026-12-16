@@ -13,7 +13,7 @@ const link = (text, browseId, pageType) => ({
 const sep = ' • ';
 const row = ({ videoId, browseId, pageType, title, byline, thumb = art(226, 226), explicit }) => ({
   musicResponsiveListItemRenderer: {
-    ...(videoId ? { playlistItemData: { videoId } } : {}),
+    ...(videoId ? { playlistItemData: { videoId }, musicVideoType: byline[0]==='Video'?'MUSIC_VIDEO_TYPE_OMV':'MUSIC_VIDEO_TYPE_ATV' } : {}),
     ...(browseId ? { navigationEndpoint: { browseEndpoint: { browseId, browseEndpointContextSupportedConfigs: { browseEndpointContextMusicConfig: { pageType } } } } } : {}),
     thumbnail: thumb,
     badges: explicit ? [{ musicInlineBadgeRenderer: { icon: { iconType: 'MUSIC_EXPLICIT_BADGE' } } }] : [],
@@ -31,7 +31,7 @@ const data = {
         title: runs('Blinding Lights'),
         subtitle: runs('Song', sep, link('The Weeknd', 'UCartist1', 'MUSIC_PAGE_TYPE_ARTIST'), sep, 'After Hours', sep, '3:22'),
         thumbnail: art(226, 226),
-        onTap: { watchEndpoint: { videoId: 'top1' } },
+        onTap: { watchEndpoint: { videoId: 'top1', musicVideoType:'MUSIC_VIDEO_TYPE_ATV' } },
       },
     },
     row({ videoId: 'song1', title: 'Save Your Tears', explicit: true, byline: ['Song', sep, link('The Weeknd', 'UCartist1', 'MUSIC_PAGE_TYPE_ARTIST'), sep, link('After Hours', 'MPREb_1', 'MUSIC_PAGE_TYPE_ALBUM'), sep, '3:35'] }),
@@ -47,6 +47,9 @@ const data = {
   ],
 };
 
+const untyped=row({videoId:'ugc',title:'Fan edit',byline:['Song',sep,'Fan']});
+delete untyped.musicResponsiveListItemRenderer.musicVideoType;
+assert.equal(parseSearchPage({contents:[untyped]}).rows.length,0);
 const all = parseSearchPage(data);
 const kinds = all.rows.map((r) => `${r.kind}:${r.track?.id || r.item?.id}`);
 assert.deepEqual(kinds, ['top:top1', 'track:song1', 'browse:MPREb_2', 'browse:UCartist1', 'browse:VLPL123'], kinds.join(','));

@@ -3,15 +3,14 @@ html[data-vy-theme],
   --web-navigation-width: 260px;
   --gutter: 40px;
   --gap: 20px;
-  --vy-base: #1f1f1f;
-  --vy-ink: #f5f5f7;
+  --vy-base: #06060b;
+  --vy-ink: #fafaff;
   --vy-soft: #ffffffa3;
   --vy-accent: #ff4966;
   --sidebar: #252525;
   --vy-tint: #282829c9;
   --vy-line: #ffffff1f;
-  --font-display:
-    -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+
   --control: 36px;
   --symbol: 17px;
   --tile-radius: 9px;
@@ -65,7 +64,7 @@ h2 {
   display: flex;
   align-items: center;
   gap: 5px;
-  font: 750 25px/36px var(--font-display);
+  font: 700 25px/36px var(--font-display);
   letter-spacing: -1px;
   padding-left: 14px;
 }

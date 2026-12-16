@@ -11,6 +11,20 @@ import { normWords, simWords } from '../text.js';
 import { sharesArtist } from '../../match.js';
 import { isThisSong } from '../verify.js';
 
+import {parse} from 'yaml';
+import {makeLine,syl,lineSynced} from '../model.js';
+import {splitArtists} from '../../normalize.js';
+export function lyricsfile(raw) {
+  try {
+    if(!raw || raw.length>1500000) return [];
+    const data=typeof raw==='string'?parse(raw,{maxAliasCount:0}):raw;
+    return data.lines.filter(l=>Number.isFinite(l.start_ms)).map((l,i)=>{
+      const text=l.words?.map(w=>syl(w.text,w.start_ms,w.end_ms,{part:true}));
+      const end=l.end_ms || text?.at(-1)?.endtime || data.lines[i+1]?.start_ms || l.start_ms+4000;
+      return text?.length?makeLine({text,timestamp:l.start_ms,endtime:end,isWordSynced:true}):lineSynced(l.text,l.start_ms,end);
+    });
+  } catch { return []; }
+}
 const BASE = 'https://lrclib.net/api';
 const HEADERS = { 'User-Agent': 'VYUNE/2.0 (lyrics lookup)' };
 const ask = (io, path) => io.json(`${BASE}${path}`, { timeout: 5000, headers: HEADERS, retryBusy: true });
@@ -19,6 +33,8 @@ const ask = (io, path) => io.json(`${BASE}${path}`, { timeout: 5000, headers: HE
 function fromRecord(record) {
   if (!record) return null;
   const meta = { title: record.trackName || record.name || null, artist: record.artistName || null };
+  const words=record.hasWordSync && lyricsfile(record.lyricsfile);
+  if(words?.some(l=>l.isWordSynced)) return {lines:words,synced:true,meta};
   const timed = record.syncedLyrics ? parseLrc(record.syncedLyrics) : [];
   if (timed.length) return { lines: timed, synced: true, meta };
   const plain = record.plainLyrics ? parsePlain(record.plainLyrics) : [];
@@ -27,10 +43,7 @@ function fromRecord(record) {
 
 async function candidates(ctx, io) {
   const { title, artist, album } = ctx;
-  const artists = String(artist || '')
-    .split(/\s*(?:,|&|\/|\bfeat\.?|\bft\.?|\bx\b|\bwith\b)\s*/i)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const artists = splitArtists(ctx.artist);
 
   const structured = new URLSearchParams({ track_name: title, artist_name: artist });
   if (album) structured.set('album_name', album);
@@ -60,10 +73,7 @@ async function candidates(ctx, io) {
 /** { lines, synced, meta } for this song, or null. */
 export async function lookupLrclib(ctx, io) {
   if (!ctx.title || !ctx.artist) return null;
-  const artists = String(ctx.artist)
-    .split(/\s*(?:,|&|\/|\bfeat\.?|\bft\.?|\bx\b|\bwith\b)\s*/i)
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const artists = splitArtists(ctx.artist);
 
   if (ctx.duration) {
     const dStr = String(Math.round(ctx.duration));

@@ -94,6 +94,7 @@ export function contextFrom(params) {
     artist,
     album,
     duration: params.duration || undefined,
+    musicId: params.musicId,
     isrc: params.isrc || undefined,
     videoId: params.videoId || undefined,
     channel: params.channel || undefined,
@@ -286,7 +287,7 @@ async function secondChance(ctx, io, env) {
     duration: ctx.duration || identity.canonical?.duration,
     isrc: ctx.isrc || identity.isrc || undefined,
   };
-  const families = ['lyricsplus', 'betterlyrics-ttml', 'betterlyrics-qq', 'lrc.red', 'simpmusic', 'lrclib', 'unison', 'amll', 'netease', 'kugou', 'betterlyrics-kugou', 'yt'];
+  const families = ['lyricsplus', 'betterlyrics-ttml', 'betterlyrics-qq', 'lrc.red', 'lrclib', 'unison', 'amll', 'netease', 'kugou', 'betterlyrics-kugou', 'yt'];
   const retry = await Promise.all(PROVIDERS.filter((p) => families.includes(p.id)).map((p) => runProvider(p, better, io, env)));
   return retry.filter(usable);
 }

@@ -1,3 +1,4 @@
+import {albumTitle} from "@/lib/types";
 import {lookupCredits, needsCredits} from "../lib/credits";
 import { engageIframeFallback, releaseIframeFallback } from '@/lib/iframeAudio';
 import { queryClient } from '@/lib/queryClient';
@@ -416,7 +417,7 @@ function updateNowPlaying(track: Track) {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title,
         artist: (track.artists || []).join(', '),
-        album: track.album || 'VYUNE',
+        album: albumTitle(track) || 'VYUNE',
         artwork: thumbCandidates(track).map((src, i) => ({
           src,
           sizes: i === 0 ? '480x480' : '320x180',
@@ -436,10 +437,10 @@ function updateNowPlaying(track: Track) {
 // Signed YouTube media URLs are resolved server-side. Keep their request
 // context consistent instead of waiting for a failed cross-origin playback.
 function playbackSource(stream: StreamResult) {
-  return stream.source === 'yt' && stream.proxy ? stream.proxy : stream.url || stream.proxy;
+  return stream.proxy || stream.url;
 }
 
-async function resolveStream(track: Track, refresh = false): Promise<StreamResult> {
+async function resolveStream(track: Track, refresh = false,warm=false): Promise<StreamResult> {
   if (!refresh) {
     const ready = prefetched.get(track.id);
     if (ready) {
@@ -455,7 +456,7 @@ async function resolveStream(track: Track, refresh = false): Promise<StreamResul
   // Share overlapping prefetch/play requests. A failed normal request is
   // allowed to fall through immediately; a forced refresh is reserved for
   // the audio element's actual playback-error recovery path.
-  const request = api.stream(track, refresh).finally(() => streamRequests.delete(key));
+  const request = api.stream(track, refresh,undefined,'auto',warm).finally(() => streamRequests.delete(key));
   streamRequests.set(key, request);
   return request;
 }
@@ -567,7 +568,7 @@ function drainPrefetchQueue() {
     const track = prefetchQueue.shift()!;
     if (snap().current?.id === track.id || prefetched.has(track.id) || streamRequests.has(track.id)) continue;
     prefetchesActive++;
-    void resolveStream(track)
+    void resolveStream(track,false,true)
       .then((stream) => {
         if (snap().current?.id === track.id) return;
         prefetched.set(track.id, stream);
@@ -787,10 +788,10 @@ function scheduleRadioTopUp() {
 
 function schedulePrefetch() {
   const { queue, current } = snap();
-  const ni = orderIndex(posInOrder() + 1);
-  const track = queue[ni];
-  if (!track || track.id === current?.id || prefetched.has(track.id)) return;
-  queuePrefetch(track, true);
+  for(const offset of [1,2]){
+    const track=queue[orderIndex(posInOrder()+offset)];
+    if(track && track.id!==current?.id)queuePrefetch(track,true);
+  }
 }
 
 /* --------- audio element events --------- */

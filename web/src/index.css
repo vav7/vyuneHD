@@ -13,3 +13,5 @@
 @import "./styles/rails.css";
 @import "./styles/menus.css";
 @custom-variant dark (&:where([data-vy-theme=dark], [data-vy-theme=dark] *));
+
+@import "./styles/polish.css";

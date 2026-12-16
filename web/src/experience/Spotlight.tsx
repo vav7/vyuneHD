@@ -6,7 +6,7 @@ import { Play } from "lucide-react";
 import { api } from "@/lib/api";
 import type { Track } from "@/lib/types";
 import { playerStore } from "@/store/player";
-import { ArtistLinks, Art } from "./Music";
+import { Credits,hoverWarm, Art } from "./Music";
 import { tap } from "./haptics";
 import { useArtworkColor } from "@/lib/artworkColor";
 
@@ -39,7 +39,7 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
     960,
   );
   return (
-    <div ref={node} className="vy-feature">
+    <div ref={node} className="vy-feature" {...hoverWarm(track)}>
       <button
         className="feature-action"
         aria-label={"Play " + track.title}
@@ -51,7 +51,7 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
       <span className="vy-eyebrow">Chart spotlight · No. {index + 1}</span>
       <strong>{track.title}</strong>
       <span className="vy-byline">
-        <ArtistLinks names={track.artists} ids={track.artistIds} />
+        <Credits track={track}/>
       </span>
       <span
         className="vy-scene"

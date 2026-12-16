@@ -14,16 +14,12 @@ import {
   ListStart,
   MicVocal,
   Radio,
-  Star,
 } from "lucide-react";
 import { playerStore as p } from "@/store/player";
 import type { Track } from "@/lib/types";
 import { go } from "./Music";
 export default function TrackMenu({ track: t }: { track: Track }) {
-  const artistUrl = artistLink(
-    t.artistIds?.[0]?.startsWith("UC") ? t.artistIds[0] : null,
-    t.artists[0] || "",
-  );
+  const artistUrl = artistLink(t.artistIds?.[0], t.artists[0] || "");
   return (
     <Menu tempo="quick" over="edge">
       <Trigger asChild>
@@ -50,13 +46,7 @@ export default function TrackMenu({ track: t }: { track: Track }) {
           Start radio
         </Item>
         <Separator />
-        <Item onSelect={() => p.toggleFavorite(t)}>
-          <Star
-            aria-hidden
-            fill={p.isFavorite(t.id) ? "currentColor" : "none"}
-          />
-          {p.isFavorite(t.id) ? "Remove from favorites" : "Add to favorites"}
-        </Item>
+
         {artistUrl && (
           <Item
             onSelect={() => {

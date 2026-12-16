@@ -1,15 +1,11 @@
 import { queryClient } from "@/lib/queryClient";
-import {
-  mergeSearchPages,
-  topMatches,
-} from "../../../server/search-quality.js";
-import { useMemo, useState, useEffect } from "react";
+import { useState, useEffect } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Search as Lens, X } from "lucide-react";
 import type { SearchFilter, SearchRow } from "@/lib/types";
 import { api } from "@/lib/api";
 import { playerStore as p } from "@/store/player";
-import { Art, ArtistLinks, go, Shelf, Tracks } from "./Music";
+import { Art, Credits, hoverWarm, go, Shelf, Tracks } from "./Music";
 import { hrefFor } from "@/components/music/links";
 
 const filters: SearchFilter[] = [
@@ -41,6 +37,7 @@ export function Search({ children }: { children: React.ReactNode }) {
     enabled: focused && draft.length > 1 && draft !== query,
     queryFn: ({ signal }) => api.suggest(draft, signal),
     retry: false,
+    refetchInterval:q=>focused && !q.state.data?.rows?.length && q.state.dataUpdateCount<3?900:false,
   });
   useEffect(() => {
     if (!focused || draft === query || draft.length < 3) return;
@@ -78,16 +75,23 @@ export function Search({ children }: { children: React.ReactNode }) {
         ? last.continuation
         : undefined,
   });
-  const rows = useMemo(
-    () =>
-      mergeSearchPages(
-        results.data?.pages.map((page) => page.rows) || [],
-        query,
-      ),
-    [results.data, query],
-  );
+  const rows = results.data?.pages.flatMap((page) => page.rows) || [];
+  const [active, setActive] = useState(-1);
+  const choices: (SearchRow | string)[] =
+    focused && draft === value.trim() && draft !== query
+      ? [
+          ...(suggestions.data?.rows || []),
+          ...(suggestions.data?.items || []).slice(0, 5),
+        ]
+      : [];
+  function choose(r: SearchRow | string) {
+    setFocused(false);
+    if (typeof r === "string") submit(r);
+    else if (r.kind === "browse") open(r);
+    else {p.playQueue([r.track]);if(r.track.isVideo && r.track.mvVideoId)p.setFullscreen(true);}
+  }
   const tracks = rows.flatMap((r) => (r.kind === "browse" ? [] : [r.track]));
-  const top = filter === "all" ? topMatches(rows) : [];
+  const top = filter === "all" ? rows.slice(0, 1) : [];
   const remaining = rows.filter((row) => !top.includes(row));
   const otherSongs = remaining.flatMap((row) =>
     row.kind === "browse" ? [] : [row.track],
@@ -120,11 +124,32 @@ export function Search({ children }: { children: React.ReactNode }) {
           value={value}
           onFocus={() => setFocused(true)}
           onChange={(e) => {
+            setActive(-1);
             setValue(e.target.value);
             setFocused(true);
           }}
           onKeyDown={(e) => {
-            if (e.key === "Escape") setFocused(false);
+            if (e.key === "Escape") {
+              e.preventDefault();
+              setFocused(false);
+              setActive(-1);
+            }
+            if (!choices.length) return;
+            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+              e.preventDefault();
+              setActive((i) =>
+                i < 0
+                  ? e.key === "ArrowUp"
+                    ? choices.length - 1
+                    : 0
+                  : (i + (e.key === "ArrowDown" ? 1 : -1) + choices.length) %
+                    choices.length,
+              );
+            }
+            if (e.key === "Enter" && choices[active]) {
+              e.preventDefault();
+              choose(choices[active]);
+            }
           }}
         />
         {value && (
@@ -139,19 +164,42 @@ export function Search({ children }: { children: React.ReactNode }) {
             <X size={16} />
           </button>
         )}
-        {focused &&
-          draft === value.trim() &&
-          draft !== query &&
-          !!suggestions.data?.items?.length && (
-            <div className="suggestions">
-              {suggestions.data.items.slice(0, 6).map((s) => (
-                <button type="button" key={s} onClick={() => submit(s)}>
-                  <Lens size={14} />
-                  {s}
+        {!!choices.length && (
+          <div className="suggestions vy-pane" role="listbox">
+            {choices.map((r, i) => {
+              const item =
+                typeof r === "string"
+                  ? null
+                  : r.kind === "browse"
+                    ? r.item
+                    : r.track;
+              return (
+                <button
+                  role="option"
+                  aria-selected={active === i}
+                  type="button"
+                  key={i}
+                  onClick={() => choose(r)}
+                >
+                  {item ? (
+                    <>
+                      <Art item={item} size={42} />
+                      {item.title}
+                      <small>
+                        {"artists" in item ? item.artists[0] : item.kind}
+                      </small>
+                    </>
+                  ) : (
+                    <>
+                      <Lens size={14} />
+                      {String(r)}
+                    </>
+                  )}
                 </button>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
+        )}
       </form>
       {!query ? (
         children
@@ -180,51 +228,66 @@ export function Search({ children }: { children: React.ReactNode }) {
             <>
               {filter === "all" && !!top.length && (
                 <>
-                  <h2>Top Results</h2>
-                  <div className="top-results">
-                    {top.map((r, i) => {
-                      const item = r.kind === "browse" ? r.item : r.track;
-                      return (
-                        <div className="result-cell" key={item.id + i}>
-                          <button
-                            className="open-result"
-                            aria-label={
-                              r.kind === "browse"
-                                ? item.title
-                                : "Play " + item.title
-                            }
-                            onPointerDown={() => {
-                              if (r.kind !== "browse") p.prefetch(r.track);
-                            }}
-                            onClick={() => open(r)}
-                          />
-                          <span
-                            className="result-art"
-                            data-round={
-                              r.kind === "browse" && r.item.kind === "artist"
-                            }
-                          >
-                            <Art item={item} size={140} />
-                          </span>
-                          <span>
-                            <strong>{item.title}</strong>
-                            <small>
-                              {r.kind === "browse" ? (
-                                r.item.kind
-                              ) : (
-                                <>
-                                  Song ·{" "}
-                                  <ArtistLinks
-                                    names={r.track.artists}
-                                    ids={r.track.artistIds}
-                                  />
-                                </>
-                              )}
-                            </small>
-                          </span>
-                        </div>
-                      );
-                    })}
+                  <div className="search-lead">
+                    <section>
+                      <h2>Top Result</h2>
+                      <div className="top-results">
+                        {top.map((r, i) => {
+                          const item = r.kind === "browse" ? r.item : r.track;
+                          return (
+                            <div
+                              className="result-cell"
+                              {...(r.kind === "browse"
+                                ? {}
+                                : hoverWarm(r.track))}
+                              key={item.id + i}
+                            >
+                              <button
+                                className="open-result"
+                                aria-label={
+                                  r.kind === "browse"
+                                    ? item.title
+                                    : "Play " + item.title
+                                }
+                                onPointerDown={() => {
+                                  if (r.kind !== "browse") p.prefetch(r.track);
+                                }}
+                                onClick={() => open(r)}
+                              />
+                              <span
+                                className="result-art"
+                                data-round={
+                                  r.kind === "browse" &&
+                                  r.item.kind === "artist"
+                                }
+                              >
+                                <Art item={item} size={140} />
+                              </span>
+                              <span>
+                                <strong>{item.title}</strong>
+                                <small>
+                                  {r.kind === "browse" ? (
+                                    r.item.kind
+                                  ) : (
+                                    <>
+                                      Song · <Credits track={r.track} />
+                                    </>
+                                  )}
+                                </small>
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                    <section>
+                      {!!otherSongs.length && (
+                        <>
+                          <h2>Songs</h2>
+                          <Tracks tracks={otherSongs.slice(0, 4)} />
+                        </>
+                      )}
+                    </section>
                   </div>
                 </>
               )}
@@ -235,10 +298,10 @@ export function Search({ children }: { children: React.ReactNode }) {
                   items={cards.filter((c) => c.kind === kind)}
                 />
               ))}
-              {!!otherSongs.length && (
+              {otherSongs.length > (top.length ? 4 : 0) && (
                 <>
                   <h2>{filter === "videos" ? "Videos" : "Songs"}</h2>
-                  <Tracks tracks={otherSongs} />
+                  <Tracks tracks={otherSongs.slice(top.length ? 4 : 0)} />
                 </>
               )}
               {results.hasNextPage && (

@@ -52,7 +52,7 @@ export function ArtistLinks({
     <span className="credit-links" title={names.join(", ")}>
       {names.map((name, i) => {
         const id = ids?.[i];
-        const href = artistLink(id?.startsWith("UC") ? id : null, name);
+        const href = artistLink(id, name);
         return (
           <Fragment key={i}>
             {i > 0 ? ", " : null}
@@ -85,6 +85,38 @@ export function ArtistLinks({
           </Fragment>
         );
       })}
+    </span>
+  );
+}
+import { albumLink } from "@/components/music/links";
+import { albumTitle } from "@/lib/types";
+export function Credits({ track: t }: { track: Track }) {
+  const credits = t.artistCredits;
+  return (
+    <span className="track-credits">
+      <ArtistLinks
+        names={credits?.map((c) => c.name) || t.artists}
+        ids={credits?.map((c, i) => c.id || t.artistIds?.[i]) || t.artistIds}
+      />
+      {albumTitle(t) && (
+        <>
+          {" "}
+          ·{" "}
+          <a
+            className="artist-link"
+            href={albumLink(t)}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (e.ctrlKey || e.metaKey) return;
+              e.preventDefault();
+              p.setFullscreen(false);
+              go(albumLink(t));
+            }}
+          >
+            {albumTitle(t)}
+          </a>
+        </>
+      )}
     </span>
   );
 }
@@ -131,6 +163,15 @@ export function TrackMenu({ track }: { track: Track }) {
     </Suspense>
   );
 }
+export function hoverWarm(track: Track) {
+  let timer = 0;
+  return {
+    onPointerEnter: () => {
+      timer = window.setTimeout(() => p.prefetch(track), 140);
+    },
+    onPointerLeave: () => clearTimeout(timer),
+  };
+}
 export function Tracks({
   tracks,
   queue = false,
@@ -141,10 +182,22 @@ export function Tracks({
   numbered?: boolean;
 }) {
   const list = useRef<HTMLDivElement>(null);
+  const count = (value: Track["playCount"]) =>
+    parseFloat(String(value || 0).replaceAll(",", "")) *
+    ({ k: 1e3, m: 1e6, b: 1e9 }[String(value).trim().slice(-1).toLowerCase()] ||
+      1);
+  const mostPlayed = numbered
+    ? tracks.reduce<Track["playCount"]>(
+        (best, t) => (count(t.playCount) > count(best) ? t.playCount : best),
+        0,
+      )
+    : 0;
   const row = (t: Track, i: number) => (
     <div
       key={t.id + "-" + i}
+      data-popular={numbered && !!t.playCount && t.playCount === mostPlayed}
       className="track-row"
+      {...hoverWarm(t)}
       data-current={queue ? p.index === i : p.current?.id === t.id}
     >
       <div className="vy-info">
@@ -159,19 +212,25 @@ export function Tracks({
             tap();
             if (queue) p.jump(i);
             else p.playQueue(tracks, i);
+            if(t.isVideo && t.mvVideoId)p.setFullscreen(true);
           }}
         />
         {numbered ? (
-          <span className="track-number">{i + 1}</span>
+          <span className="track-number">{t.trackNumber || i + 1}</span>
         ) : (
           <span className="vy-cover">
             <Art item={t} size={56} />
           </span>
         )}
         <span>
-          <strong>{t.title}</strong>
+          <strong>
+            {t.title} {t.explicit && <sup className="explicit">E</sup>}
+          </strong>
           <small>
-            <ArtistLinks names={t.artists} ids={t.artistIds} />
+            <Credits track={t} />{" "}
+            {t.playCount && (
+              <span className="plays"> · {t.playCount} plays</span>
+            )}
           </small>
         </span>
       </div>
@@ -237,17 +296,23 @@ export function Shelf({
   items: (Card | Track)[];
 }) {
   const list = useRef<HTMLDivElement>(null);
+  const [expanded,setExpanded]=useState(false);
   if (!items.length) return null;
   return (
     <section
-      className="music-shelf"
+      className="music-shelf" data-expanded={expanded}
+      data-video={items.some((i) => "mvVideoId" in i && !!i.mvVideoId)}
       data-artists={items.every((i) => "kind" in i && i.kind === "artist")}
     >
-      <h2>{title}</h2>
-      <RailControls rail={list} title={title} />
+      <h2><button className="song-disclosure" aria-expanded={expanded} onClick={()=>setExpanded(!expanded)}>{title} <span aria-hidden>{expanded?"⌄":"›"}</span></button></h2>
+      {!expanded && <RailControls rail={list} title={title} />}
       <div ref={list} className="vy-shelf">
         {items.map((item, i) => (
-          <div className="shelf-item" key={item.id + i}>
+          <div
+            className="shelf-item"
+            {...("artists" in item ? hoverWarm(item) : {})}
+            key={item.id + i}
+          >
             <button
               aria-label={item.title}
               onPointerDown={() => {
@@ -257,6 +322,7 @@ export function Shelf({
               onClick={() => {
                 if ("artists" in item) {
                   p.playQueue([item]);
+                  if (item.mvVideoId) p.setFullscreen(true);
                   return;
                 }
                 go(
@@ -274,11 +340,7 @@ export function Shelf({
               <strong>{item.title}</strong>
             </button>
             <small>
-              {"artists" in item ? (
-                <ArtistLinks names={item.artists} ids={item.artistIds} />
-              ) : (
-                item.subtitle
-              )}
+              {"artists" in item ? <Credits track={item} /> : item.subtitle}
             </small>
           </div>
         ))}

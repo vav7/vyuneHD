@@ -159,24 +159,8 @@ function rowTypeText(item) {
   return String(type).trim().toLowerCase();
 }
 
-const ARTIST_TYPE_WORDS = new Set(['song', 'video', 'episode', 'single', 'album', 'ep', 'playlist', 'artist', 'podcast', 'profile']);
-
-export const normKey = (s = '') => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
-
-export function isNotArtist(part) {
-  if (!part || typeof part !== 'string') return true;
-  const s = part.trim();
-  if (!s) return true;
-  if (ARTIST_TYPE_WORDS.has(s.toLowerCase())) return true;
-  if (/\b\d{1,2}(?::\d{2}){1,2}\b/.test(s)) return true;
-  if (/\b(?:plays?|views?|listeners?|subscribers?|streams?|monthly|audience|crore|cr|lakh)\b/i.test(s)) return true;
-  if (/^[\d.,\s]+[kmb]?$/i.test(s)) return true;
-  if (/^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{1,2},?\s*\d{4}$/i.test(s)) return true;
-  if (/^\d{4}$/.test(s)) return true;
-  if (/^[•·|,&/–—\s\-:]+$/.test(s)) return true;
-  return false;
-}
-
+import { normKey, isNotArtist, splitArtists } from './normalize.js';
+export { normKey, isNotArtist };
 /**
  * Clean and separate song title and artist.
  * Handles patterns like "Artist - Title", "Artist – Title", "Artist : Title".
@@ -247,6 +231,7 @@ export function mapTrack(item, fallbackArtist) {
     albumId: item.album?.id || null,
     duration: durSec || 0,
     thumb: pickThumb(item.thumbnails),
+    playCount:item.play_count?.text || item.views?.text || null,
     explicit: !!item.is_explicit,
     channel: typeof channel === 'string' ? channel : null,
     // No type column means the row is not a video — treat it as catalogue.
@@ -334,6 +319,7 @@ export async function searchSongs(query, limit = 25) {
       );
       const isStudio = (t) => !/(?:live|concert|tour|stage|performance|rehearsal|skit|dialogue|scene|reaction|cover)/i.test(t.title);
       const tracks = items
+        .filter(i=>(i.endpoint?.payload?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType || i.music_video_type)==='MUSIC_VIDEO_TYPE_ATV')
         .map(mapTrack)
         .filter((track) => track && !track.isUpload)
         .sort((a, b) => Number(isStudio(b)) - Number(isStudio(a)));
@@ -390,7 +376,7 @@ export async function rawSearchSongs(query, limit = 25) {
     for (const shelf of shelves) {
       for (const c of shelf.contents || []) {
         const row = c.musicResponsiveListItemRenderer;
-        if (!row) continue;
+        if (!row || !collectRenderers(row,'musicVideoType').includes('MUSIC_VIDEO_TYPE_ATV')) continue;
         const t = mapRawListItem(row);
         if (t && !t.isUpload) tracks.push(t);
         if (tracks.length >= limit) break;
@@ -408,7 +394,7 @@ export async function rawSearchSongs(query, limit = 25) {
       if (!more?.data) continue;
       for (const r of collectRenderers(more.data, 'musicResponsiveListItemRenderer')) {
         const t = mapRawListItem(r);
-        if (t && !t.isUpload) tracks.push(t);
+        if (t && !t.isUpload && collectRenderers(r,'musicVideoType').includes('MUSIC_VIDEO_TYPE_ATV')) tracks.push(t);
         if (tracks.length >= limit) break;
       }
     }
@@ -425,7 +411,7 @@ export async function rawSearchSongs(query, limit = 25) {
     if (!loose?.data) return { tracks: [], corrected, unavailable: true };
     const looseTracks = [];
     for (const r of collectRenderers(loose?.data, 'musicResponsiveListItemRenderer')) {
-      if (classifyRawRow(r) !== 'song') continue;
+      if (!collectRenderers(r,'musicVideoType').includes('MUSIC_VIDEO_TYPE_ATV')) continue;
       const t = mapRawListItem(r);
       if (t && !t.isUpload) looseTracks.push(t);
       if (looseTracks.length >= limit) break;
@@ -530,7 +516,7 @@ export function classifyRawRow(r) {
 function rawTwoRowId(r) {
   const nav = r?.title?.runs?.[0]?.navigationEndpoint || r?.navigationEndpoint || {};
   return nav.browseEndpoint?.browseId || nav.browseId || nav.watchPlaylistEndpoint?.playlistId ||
-    nav.watchEndpoint?.playlistId || nav.watchEndpoint?.videoId || null;
+    nav.watchEndpoint?.videoId || nav.watchEndpoint?.playlistId || null;
 }
 
 function rawTwoRowThumbnails(r) {
@@ -637,12 +623,11 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
       subscribers = sbCount ? String(sbCount).replace(/\s*subscribers?\s*$/i, '') : null;
     }
 
-    if (!desc) {
+    {
       const about = collectRenderers(data, 'musicDescriptionShelfRenderer')[0];
       desc =
         (about?.description?.runs || []).map((r) => r.text).join('') ||
-        about?.description?.text ||
-        null;
+        about?.description?.text || desc;
     }
 
     const page = {
@@ -760,7 +745,16 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
         continue;
       }
       if (/^albums?$|singles/.test(tl)) continue; // superseded by discography
-      if (/video|live|performance/.test(tl)) continue; // music-only surfaces
+      if (/video|live|performance/.test(tl)) {
+        const live=/live|performance/.test(tl);
+        const videos=(car.contents||[]).map(c=>c.musicTwoRowItemRenderer).filter(Boolean)
+          .filter(r=>live || collectRenderers(r,'musicVideoType').includes('MUSIC_VIDEO_TYPE_OMV'))
+          .map(r=>({id:rawTwoRowId(r),title:runsText(r.title),thumb:pickThumb(rawTwoRowThumbnails(r)),source:'yt',artists:[page.name],artistIds:[artistId],duration:0,isVideo:true,mvVideoId:rawTwoRowId(r)}))
+          .filter(t=>t.id && t.title);
+        if(videos.length) page.sections.push({title:live?'Live Performances':'Official Music Videos',items:videos});
+        continue;
+      }
+      if(/featured on/.test(tl)){page.sections.push({title:'Featured On',items});continue;}
       // Artist pages should lead with the catalogue's songs and releases.
       // User-made playlists and radio mixes belong in their own destinations.
       const artistItems = items.filter((item) => item.kind !== 'playlist' && item.kind !== 'radio');
@@ -841,7 +835,24 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
 
     await durations;
     page.description = await bio;
-    page.radioId = null;
+    page.radioId = collectRenderers(h,'playlistId').find(id=>id.startsWith('RD')) || h?.radioPlaylistId;
+    const about=await withTimeout(yt.actions.execute('/browse',{browseId:artistId,params:'EgVhYm91dA%3D%3D',client:'WEB',parse:false}),2000,null).catch(()=>null);
+    const social=new Map([['YouTube','https://www.youtube.com/channel/'+artistId]]);
+    for(const key of ['aboutChannelRenderer','channelAboutFullMetadataRenderer','aboutChannelViewModel']) {
+      for(const info of collectRenderers(about?.data,key)) {
+        for(const raw of collectRenderers(info.links || info.primaryLinks,'url')) {
+          try {
+            let u=new URL(raw);
+            if(u.hostname.endsWith('youtube.com') && u.pathname==='/redirect') u=new URL(u.searchParams.get('q'));
+            if(u.protocol!=='https:') continue;
+            const host=u.hostname.replace(/^www\./,'');
+            const label=({'instagram.com':'Instagram','x.com':'X','twitter.com':'X','tiktok.com':'TikTok','youtube.com':'YouTube'})[host] || 'Website';
+            if(!social.has(label)) social.set(label,u.href);
+          } catch {}
+        }
+      }
+    }
+    page.social=Object.fromEntries(social);
     return page;
   } catch (err) {
     console.error('[yt] artist page failed:', err.message);
@@ -850,7 +861,7 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
 }
 
 /** A short biography from Wikipedia when YouTube Music has none; only accepted if it is plainly a musician. */
-async function wikipediaBio(name) {
+export async function wikipediaBio(name) {
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 2500);
@@ -862,7 +873,7 @@ async function wikipediaBio(name) {
       if (!resp.ok) return null;
       const body = await resp.json();
       const text = String(body?.extract || '').trim();
-      const looksMusical = /\b(singer|musician|rapper|band|composer|songwriter|producer|dj|vocalist|guitarist|pianist|group|duo)\b/i.test(`${body?.description || ''} ${text.slice(0, 240)}`);
+      const looksMusical = /\b(album|singer|musician|rapper|band|composer|songwriter|producer|dj|vocalist|guitarist|pianist|group|duo)\b/i.test(`${body?.description || ''} ${text.slice(0, 240)}`);
       return text && looksMusical && body?.type !== 'disambiguation' ? text : null;
     } finally {
       clearTimeout(timer);
@@ -882,7 +893,13 @@ export async function getAlbumPage(albumId) {
       // new renderer variants. Treat that as a partial response and try raw
       // InnerTube JSON before the route turns a valid release into an empty
       // album page.
-      if (parsed?.tracks?.length) return parsed;
+      if (parsed?.tracks?.length) {
+        if(!parsed.description) {
+          const raw=await withTimeout(rawBrowse(albumId),2200,null).catch(()=>null);
+          parsed.description=runsText(collectRenderers(raw?.data,'musicDescriptionShelfRenderer')[0]?.description);
+        }
+        return parsed;
+      }
     }
 
     // The parsed album classes can reject newer InnerTube renderer nodes.
@@ -936,7 +953,7 @@ export async function getAlbumPage(albumId) {
       .filter(Boolean);
     if (!tracks.length) return null;
     const year = (subtitleText.match(/\b(?:19|20)\d{2}\b/) || [])[0] || null;
-    return { id: albumId, title, subtitle: subtitleText || `${tracks.length} tracks`, year, thumb, artists: authors, tracks };
+    return { id: albumId, description:runsText(collectRenderers(raw.data,"musicDescriptionShelfRenderer")[0]?.description), title, subtitle: subtitleText || `${tracks.length} tracks`, year, thumb, artists: authors, tracks };
   } catch (err) {
     console.error('[yt] album page failed:', err.message);
     return null;
@@ -1217,13 +1234,14 @@ function mapRawListItem(r) {
       id,
       source: 'yt',
       title,
+      playCount: flex.map(c=>runsText(c.musicResponsiveListItemFlexColumnRenderer?.text)).join(' ').match(/([\d.,]+\s*[KMB]?)\s*(?:plays|views)/i)?.[1],
       artists: artists.filter((a) => !isNotArtist(a)),
       artistIds,
       album,
       albumId,
       duration: parseDuration(effectiveDur),
       thumb: pickThumb(r.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails),
-      explicit: false,
+      explicit: collectRenderers(r,"iconType").includes("MUSIC_EXPLICIT_BADGE"),
       channel: subText && !isNotArtist(subText) ? subText : null,
       // An upload, or a row the catalogue filed without a credited artist —
       // either way it is not the release, so the stream resolver sends it
@@ -1780,6 +1798,7 @@ export async function resolveFastAudio(videoId, preferOpus = false) {
 
       const sorted = [...audioFormats].sort((a, b) => {
         if (preferOpus) {
+          if((a.itag===251)!==(b.itag===251))return a.itag===251?-1:1;
           const isOpusA = a.itag === 251 || /opus|webm/i.test(a.mimeType || '');
           const isOpusB = b.itag === 251 || /opus|webm/i.test(b.mimeType || '');
           if (isOpusA !== isOpusB) return isOpusA ? -1 : 1;
@@ -1846,6 +1865,7 @@ export async function resolveCatalogAudio(videoId, preferOpus = false) {
     if (!audioFormats.length) return null;
     const sorted = [...audioFormats].sort((a, b) => {
       if (preferOpus) {
+          if((a.itag===251)!==(b.itag===251))return a.itag===251?-1:1;
         const isOpusA = a.itag === 251 || /opus|webm/i.test(a.mimeType || '');
         const isOpusB = b.itag === 251 || /opus|webm/i.test(b.mimeType || '');
         if (isOpusA !== isOpusB) return isOpusA ? -1 : 1;
@@ -1979,7 +1999,7 @@ function sequelNumbers(s = '', cleanArtist = '') {
     .trim();
 
   if (cleanArtist) {
-    for (const part of cleanArtist.split(/[,;&/]|(?:\b(?:feat|ft|with|and)\b)/i)) {
+    for (const part of splitArtists(cleanArtist)) {
       const a = part.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
       if (a.length >= 2) norm = norm.split(a).join(' ');
     }
@@ -2041,10 +2061,7 @@ function isOfficialChannel(channel, cleanArtist, isVerifiedArtist = false) {
   const chAlpha = normAlpha(ch);
 
   // Split multi-artist strings (e.g. "Adele", "Arijit Singh, Pritam", "The Weeknd & Daft Punk")
-  const individualArtists = (cleanArtist || '')
-    .split(/[,;&/]|(?:\b(?:feat|ft|with|and)\b)/i)
-    .map((a) => a.trim())
-    .filter(Boolean);
+  const individualArtists = splitArtists(cleanArtist);
 
   for (const artist of individualArtists) {
     const artistAlpha = normAlpha(artist);
@@ -2080,14 +2097,14 @@ const ARTIST_STOPWORDS = new Set(['the', 'and', 'for', 'with', 'feat', 'ft', 'dj
 
 export function pickBestMusicVideo(candidates, { cleanTitle, cleanArtist, album = '', targetDuration = 0, returnAll = false }) {
   const titleWords = tokens(cleanTitle);
-  const primaryArtist = (cleanArtist || '').split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0].trim();
-  const primaryArtistWords = tokens(primaryArtist).filter((w) => w.length >= 3 && !ARTIST_STOPWORDS.has(w));
-  const artistWords = tokens(cleanArtist).filter((w) => w.length >= 3 && !ARTIST_STOPWORDS.has(w));
+  const primaryArtist = splitArtists(cleanArtist)[0] || '';
+  const primaryArtistWords = tokens(primaryArtist).filter((w) => w.length >= 2 && !ARTIST_STOPWORDS.has(w));
+  const artistWords = tokens(cleanArtist).filter((w) => w.length >= 2 && !ARTIST_STOPWORDS.has(w));
   const cleanAlbum = (album || '')
     .replace(/\((?:from|original motion picture|soundtrack)[^)]*\)/gi, (m) => m.replace(/\b(?:from|original|motion|picture|soundtrack)\b/gi, ' '))
     .replace(/\[.*?\]/g, ' ');
-  const albumWords = tokens(cleanAlbum).filter((w) => w.length >= 3 && !ARTIST_STOPWORDS.has(w) && w !== 'from' && !titleWords.includes(w));
-  const srcText = `${cleanTitle} ${album}`;
+  const albumWords = tokens(cleanAlbum).filter((w) => w.length >= 2 && !ARTIST_STOPWORDS.has(w) && w !== 'from' && !titleWords.includes(w));
+  const srcText = cleanTitle;
   const normCleanTitle = tokens(cleanTitle).join(' ');
   const normCleanArtist = tokens(cleanArtist).join(' ');
 
@@ -2125,10 +2142,10 @@ export function pickBestMusicVideo(candidates, { cleanTitle, cleanArtist, album 
 
     // B. Duration sanity (blocks shorts/teasers while allowing 2-min Bollywood video cuts & cinematic MV intros/outros)
     if (duration > 0) {
-      if (duration < 60 || duration > 720) continue;
+      if (!targetDuration && (duration < 60 || duration > 720)) continue;
       if (targetDuration > 0) {
-        const minDur = Math.max(90, Math.round(targetDuration * 0.35));
-        const maxDur = Math.min(720, Math.round(targetDuration * 1.65 + 110));
+        const minDur = targetDuration * 0.65;
+        const maxDur = Math.max(targetDuration+150,targetDuration*1.65);
         if (duration < minDur || duration > maxDur) continue;
       }
     }
@@ -2166,8 +2183,8 @@ export function pickBestMusicVideo(candidates, { cleanTitle, cleanArtist, album 
     const hasExactPhrase =
       (normCleanTitle.length >= 3 && candPhrase.includes(normCleanTitle)) ||
       (coreCleanTitle.length >= 3 && candPhrase.includes(coreCleanTitle));
-    // Reject only if there's NO exact title phrase AND it's NOT a YouTube Music OMV AND it has many unrelated words
-    if (!isYtMusicOmv && !hasExactPhrase && extraTokens.length > Math.max(3, titleWords.length)) continue;
+    const creditTokens=new Set(tokens([channel.replace(/vevo$/i,''),rawTitle,...(v.artists||[])].join(' ')));
+    if(!isYtMusicOmv && (!hasExactPhrase || !primaryArtistWords.length || (!primaryArtistWords.every(w=>creditTokens.has(w)) && normKey(channel.replace(/vevo$/i,"")).replaceAll(" ","")!==normKey(primaryArtist).replaceAll(" ",""))))continue;
 
     // E. Official channel ONLY (YouTube Music OMV, Vevo, artist's own/verified channel, or official labels)
     const isVerifiedArtist = Boolean(v?.author?.is_verified_artist || v?.author?.is_verified);
@@ -2300,7 +2317,7 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
         : Promise.resolve(null);
 
     // Tier 1: YouTube Music's Videos filter shelf (OMV) + Tier 2: Google-style YouTube official MV queries
-    const primaryArtist = cleanArtist.split(/,|&|\bfeat\.?\b|\bft\.?\b/i)[0].trim() || cleanArtist;
+    const primaryArtist = splitArtists(cleanArtist)[0] || '';
     const ytMusicPromise = searchVideos(`"${cleanTitle}" ${primaryArtist}`.trim(), 8).catch(() => []);
     // Credits, not a mention of the original artist in a cover title, establish identity.
     const targetArtist = tokens(primaryArtist).join(' ');
@@ -2311,9 +2328,7 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
       const hit = pickBestMusicVideo(official, { cleanTitle, cleanArtist, album, targetDuration });
       return hit ? videoResult(hit.id, hit.title) : null;
     });
-    const direct = await Promise.any([counterpartPromise, credited].map((source) =>
-      source.then((value) => value || Promise.reject(new Error('no_official_match'))),
-    )).catch(() => null);
+    const direct = await counterpartPromise || await credited;
     if (direct) return direct;
 
     const queries = [
@@ -2435,16 +2450,14 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
           : /\bfull\s*video(?:\s*song)?\b|\bvideo\s*song\b/i.test(realTitle)
             ? 18
             : 0;
-        const classicRemasterBonus =
-          /\bbollywood\s*classics\b/i.test(realChannel) && viewCount >= 100_000 ? 45 : 0;
         const score =
           (topCandidates.length - idx) * 2 +
           authBonus +
           qualityBonus +
           videoTagBonus +
-          classicRemasterBonus +
+
           livePenalty +
-          Math.round(Math.log10(Math.max(10, viewCount)) * 20);
+          Math.min(12,Math.round(Math.log10(Math.max(1,viewCount))*1.5));
         return {
           score,
           result: {

@@ -15,8 +15,7 @@ dialog[aria-label="Now Playing"] {
   outline: none;
 }
 .vy-full > header,
-.vy-full .stage-controls,
-.vy-full .vy-modes {
+.vy-full .stage-controls {
   transition:
     opacity 0.27s ease-out,
     translate 0.42s var(--stage-ease);
@@ -33,9 +32,7 @@ dialog[aria-label="Now Playing"] {
 .vy-full > header > * {
   pointer-events: auto;
 }
-.vy-full > header > button,
-.vy-full .view-toggle,
-.vy-full .vy-modes {
+.vy-full > header > button {
   background: rgba(16, 14, 14, 0.48);
   border: 1px solid #ffffff26;
   box-shadow:
@@ -43,13 +40,6 @@ dialog[aria-label="Now Playing"] {
     0 4px 14px #0001;
   backdrop-filter: blur(20px) saturate(155%);
   color: #fff;
-}
-.vy-full .view-toggle button {
-  color: #ffffffd6;
-}
-.vy-full .view-toggle button[aria-pressed="true"] {
-  background: #ffffff38;
-  color: white;
 }
 .vy-full > header > button:hover {
   background: #16161699;
@@ -75,13 +65,13 @@ dialog[aria-label="Now Playing"] {
   cursor: none;
 }
 .vy-full[data-idle="true"]:not([data-view="queue"])
-  :is(header, .stage-controls, .vy-modes) {
+  :is(header, .stage-controls) {
   opacity: 0;
   pointer-events: none;
   translate: 0 6px;
 }
 .vy-full[data-idle="true"]:not([data-view="queue"])
-  :is(header, .stage-controls, .vy-modes)
+  :is(header, .stage-controls)
   * {
   pointer-events: none;
 }
@@ -112,18 +102,6 @@ dialog[aria-label="Now Playing"] {
     padding: 38px 6vw max(16px, env(safe-area-inset-bottom));
     background: linear-gradient(transparent, #0009 36%, #000c);
   }
-  .vy-full[data-view="lyrics"] .vy-lyrics {
-    padding-block: 34dvh 62dvh;
-    mask-image: linear-gradient(
-      transparent 4%,
-      black 23%,
-      black 61%,
-      transparent 83%
-    );
-  }
-  .vy-full[data-idle="true"][data-view="lyrics"] .vy-lyrics {
-    mask-image: linear-gradient(transparent, black 19%, black 75%, transparent);
-  }
   .vy-full[data-view="queue"] > .vy-list {
     padding-bottom: 195px;
   }
@@ -143,37 +121,9 @@ dialog[aria-label="Now Playing"] {
   .vy-full .vy-album,
   .vy-full .vy-poster,
   .vy-full > header,
-  .vy-full .stage-controls,
-  .vy-full .vy-modes {
+  .vy-full .stage-controls {
     transition: none;
   }
-}
-.vy-full[data-view="mv"] .vy-album {
-  display: contents;
-}
-.vy-full[data-view="mv"] .vy-poster,
-.vy-full[data-view="mv"] .stage-film:after,
-.stage-film:has(video[data-ready]) + .film-status {
-  display: none;
-}
-.vy-full[data-view="mv"] .stage-film {
-  background: #000;
-}
-.vy-full[data-view="mv"] .stage-film video {
-  filter: none;
-}
-.vy-full[data-view="mv"] .stage-film video:not([data-cinema]) {
-  object-fit: contain;
-}
-.vy-full[data-view="mv"] .stage-controls {
-  position: absolute;
-  inset: auto 0 0;
-  width: 100%;
-  margin: 0;
-  z-index: 2;
-  padding: 48px max(5vw, calc((100vw - 580px) / 2))
-    max(22px, env(safe-area-inset-bottom));
-  background: linear-gradient(transparent, #0009 40%, #000c);
 }
 .film-status {
   position: absolute;
@@ -188,9 +138,6 @@ dialog[aria-label="Now Playing"] {
   top: 45%;
 }
 @media (max-width: 480px) {
-  .vy-full .view-toggle button {
-    width: clamp(48px, 15vw, 66px);
-  }
 }
 
 .stage-tools {

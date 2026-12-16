@@ -241,15 +241,6 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
   background: color-mix(in srgb, var(--vy-base) 69%, transparent);
   border-radius: 18px;
 }
-.vy-panel .vy-lyrics small {
-  color: var(--vy-soft);
-}
-.vy-panel .vy-lyrics button {
-  color: var(--vy-ink);
-}
-.vy-panel .vy-lyrics button[aria-current="true"] {
-  text-shadow: none;
-}
 .vy-volume-popup.vy-pane {
   color: var(--vy-ink);
   background: color-mix(in srgb, var(--vy-base) 68%, transparent);

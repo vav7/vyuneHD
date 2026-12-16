@@ -46,32 +46,12 @@ const runsText = (node) =>
 const DURATION = /^\d{1,2}(?::\d{2}){1,2}$/;
 const TALLY = /^[\d.,]+\s*[kmb]?\s*(?:views?|plays?|listeners?|subscribers?|monthly audience|streams?)\b/i;
 const VIDEO_WORD = /\bvideos?\b/i;
-const TYPE_WORDS = new Set(['song', 'video', 'episode', 'single', 'album', 'ep', 'playlist', 'artist', 'podcast', 'profile']);
-
-export function isNotArtist(part) {
-  if (!part || typeof part !== 'string') return true;
-  const s = part.trim();
-  if (!s) return true;
-  if (TYPE_WORDS.has(s.toLowerCase())) return true;
-  if (/\b\d{1,2}(?::\d{2}){1,2}\b/.test(s)) return true;
-  if (/\b(?:plays?|views?|listeners?|subscribers?|streams?|monthly|audience|crore|cr|lakh)\b/i.test(s)) return true;
-  if (/^[\d.,\s]+[kmb]$/i.test(s)) return true;
-  if (/^(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{1,2},?\s*\d{4}$/i.test(s)) return true;
-  if (/^[•·|,&/–—\s\-:]+$/.test(s)) return true;
-  return false;
-}
-
+import { TYPE_WORDS, isNotArtist } from './normalize.js';
+export { isNotArtist };
 const pageTypeOf = (endpoint) =>
   String(
     endpoint?.browseEndpointContextSupportedConfigs?.browseEndpointContextMusicConfig?.pageType || '',
   ).toUpperCase();
-
-/** A catalogue song's art is square; a music-video upload's is widescreen. */
-function isNotSquare(thumbs) {
-  const best = [...(thumbs || [])].sort((a, b) => (b.width || 0) - (a.width || 0))[0];
-  if (!best?.width || !best?.height) return false;
-  return Math.abs(best.width / best.height - 1) > 0.06;
-}
 
 function hasExplicitBadge(renderer) {
   const badges = [...(renderer?.badges || []), ...(renderer?.subtitleBadges || [])];
@@ -117,7 +97,7 @@ function splitByline(runs = []) {
   return { parts, rowType, plainArtist, duration };
 }
 
-function trackFrom({ id, title, byline, thumbs, fixedDuration, explicit, fallback }) {
+function trackFrom({ id, title, byline, thumbs, fixedDuration, explicit, fallback, videoType }) {
   const { rowType, plainArtist, duration } = splitByline(byline);
   if (rowType === 'episode' || rowType === 'podcast') return null;
   const linked = creditsOf(byline);
@@ -138,7 +118,8 @@ function trackFrom({ id, title, byline, thumbs, fixedDuration, explicit, fallbac
     : validFbArtist && fb.artistId
       ? [fb.artistId]
       : [];
-  const video = rowType === 'video' || isNotSquare(thumbs);
+  if (!videoType || !['MUSIC_VIDEO_TYPE_ATV','MUSIC_VIDEO_TYPE_OMV'].includes(videoType)) return null;
+  const video = videoType !== 'MUSIC_VIDEO_TYPE_ATV';
   return {
     id,
     source: 'yt',
@@ -155,6 +136,7 @@ function trackFrom({ id, title, byline, thumbs, fixedDuration, explicit, fallbac
     // through the catalogue matcher before playing it.
     isUpload: video,
     isVideo: video,
+    mvVideoId:video?id:null,
   };
 }
 
@@ -181,6 +163,7 @@ function parseTrackRow(renderer, fallback) {
     id,
     title,
     byline,
+    videoType: collectRenderers(renderer, "musicVideoType")[0],
     thumbs: renderer.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails,
     fixedDuration,
     explicit: hasExplicitBadge(renderer),
@@ -229,6 +212,7 @@ function parseCardSong(card) {
   return trackFrom({
     id,
     title,
+    videoType: collectRenderers(card, "musicVideoType")[0],
     byline: card.subtitle?.runs || [],
     thumbs: card.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails,
     explicit: hasExplicitBadge({ subtitleBadges: card.subtitleBadges }),
@@ -374,7 +358,7 @@ async function firstPageData(query, params) {
 }
 
 /** First page for `query` under `filter`. null means YouTube did not answer. */
-export async function searchPage(query, filter = 'all') {
+export async function ytPage(query, filter = 'all') {
   const name = normalizeFilter(filter);
   const data = await firstPageData(query, SEARCH_FILTERS[name]);
   if (!data) return null;
@@ -401,15 +385,16 @@ export async function searchSuggestions(input) {
     const yt = await getYT();
     const response = await withTimeout(
       yt.actions.execute('/music/get_search_suggestions', { input, client: 'YTMUSIC' }),
-      3500,
+      2000,
       null,
     ).catch(() => null);
     const items = response?.data ? parseSearchSuggestions(response.data) : [];
-    if (items.length) return items;
+    const rows=response?.data?parseSearchPage(response.data,{query:input}).rows.filter(r=>r.item?.kind!=='playlist').slice(0,4):[];
+    if(items.length || rows.length)return {items,rows};
   } catch {
     /* fall through to the public endpoint */
   }
-  return publicSuggestions(input);
+  return {items:await publicSuggestions(input),rows:[]};
 }
 
 /** YouTube's public type-ahead endpoint, for the days the InnerTube one is silent. */
@@ -436,4 +421,13 @@ async function publicSuggestions(query) {
 export async function searchTypeahead(input) {
   const page = await searchPage(input, 'all');
   return page ? page.rows : null;
+}
+
+import { catalog } from './catalog.js';
+export async function searchPage(query,filter='all') {
+  if (!['videos','playlists'].includes(filter)) {
+    const page=await catalog(query,filter).catch(()=>null);
+    if(page) return page;
+  }
+  return ytPage(query,filter);
 }

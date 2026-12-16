@@ -1,92 +1,84 @@
-.vy-lyrics button[data-distance] {
+am-lyrics {
   font-family:
-    -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
-    "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  font-optical-sizing: auto;
+    'MC SF Pro Display',
+    'SF Pro Rounded',
+    'SF Pro Display',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Inter Variable',
+    'Inter',
+    'Hind',
+    'Noto Sans Devanagari',
+    system-ui,
+    sans-serif;
   font-weight: 700;
-  letter-spacing: -0.029em;
-  line-height: 1.19;
-}
-.vy-lyrics [data-held] {
-  white-space: nowrap;
-}
-.vy-lyrics [data-held] > span {
-  display: inline-block;
-  transform-origin: center 75%;
-  padding-inline: 0.05em;
-  margin-inline: -0.05em;
-}
-.vy-lyrics button:not([aria-current="true"]) [data-held] > span {
-  transform: none !important;
-  text-shadow: none !important;
-}
-/* Only the current lyric paints the playback progress from the audio clock. */
-@supports (background-clip: text) or (-webkit-background-clip: text) {
-  .vy-lyrics
-    button[aria-current="true"]
-    :is([data-word]:not(:has([data-held])), [data-held] > span) {
-    background-image: linear-gradient(
-      var(--sing-direction, to right),
-      currentColor calc(var(--sung, 0%) - 0.16em),
-      color-mix(in srgb, currentColor 44%, transparent)
-        calc(var(--sung, 0%) + 0.16em)
-    );
-    -webkit-background-clip: text;
-    background-clip: text;
-    -webkit-text-fill-color: transparent;
-    text-shadow: none;
-  }
-  .vy-lyrics button:dir(rtl) {
-    --sing-direction: to left;
-  }
-}
-@media (forced-colors: active) {
-  .vy-lyrics
-    button[aria-current="true"]
-    :is([data-word]:not(:has([data-held])), [data-held] > span) {
-    background-image: none;
-    -webkit-text-fill-color: currentColor;
-  }
+  font-synthesis: none;
+  letter-spacing: -0.022em;
+  --am-lyrics-highlight-color: #ffffff;
+  /* Locked airy, fewer-lines Apple Music scale (big type + generous vertical breathing room) */
+  --lyplus-font-size-base: clamp(40px, 3.4vw, 48px);
+  --am-lyrics-wide-font-size: 48px;
+  --am-lyrics-compact-font-size: 28px;
+  --am-lyrics-line-height: 1.22;
+  --am-lyrics-line-spacing: 32px;
+  --am-lyrics-wide-line-spacing: 32px;
+  --am-lyrics-compact-line-spacing: 24px;
+  --lyrics-scroll-padding-top: 34%;
+  --am-lyrics-progression-feather: 30px;
+  --am-lyrics-glow-radius: 5px;
+  --am-lyrics-character-rise-peak: -1.5px;
+  --am-lyrics-blur-past: 2.5px;
+  --am-lyrics-blur-future-1: 1.3px;
+  --am-lyrics-blur-future-2: 2.2px;
+  --am-lyrics-blur-future-3: 3.4px;
+  --am-lyrics-inactive-scale: 0.96;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .vy-lyrics [data-held] > span {
-    transform: none !important;
-    text-shadow: none !important;
-  }
+.vy-lyrics {
+  --vy-size: clamp(40px, 3.4vw, 48px);
+  --vy-spacing: 32px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
-.vy-lyrics button[data-distance] {
-  padding-block: 0.42em;
-  word-spacing: 0.015em;
-  line-height: 1.22;
-  text-wrap: pretty;
+.vy-panel .vy-lyrics {
+  --vy-size: 28px;
+  --vy-spacing: 24px;
 }
-.vy-lyrics button[data-duet="true"] {
-  text-align: end;
-  transform-origin: right center;
+.vy-panel .vy-lyrics,
+.vy-full[data-view] .vy-lyrics {
+  padding-block: 0 !important;
+  overflow: hidden;
+  mask-image: none;
 }
-.vy-lyrics .lyric-harmony {
-  font-size: 0.68em;
-  font-weight: 600;
+.vy-lyrics am-lyrics,
+.plain-lyrics {
+  flex: 1;
+  min-height: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
 }
-.vy-lyrics button[aria-current="true"] [data-word]:not(:has([data-held])) {
-  text-shadow: 0 0 0.28em
-    color-mix(in srgb, currentColor calc(var(--energy, 0) * 35%), transparent);
+.plain-lyrics {
+  overflow: auto;
+  padding-block: 34%;
 }
-.vy-lyrics button[aria-current="true"] [data-held] > span {
-  position: relative;
+.plain-lyrics p {
+  font: 700 var(--vy-size) / 1.22 var(--font-family);
+  letter-spacing: -0.022em;
+  margin-bottom: var(--vy-spacing);
+  font-synthesis: none;
 }
-.vy-lyrics button[data-distance="1"] {
-  opacity: 0.56;
-  filter: blur(1.15px);
+.vy-lyrics .lyric-source {
+  order: 2;
+  font: 400 12px var(--font-family);
+  padding: 6px 16px;
+  color: var(--vy-soft);
 }
-.vy-lyrics button:focus-visible,
-.vy-lyrics button:hover {
-  opacity: 1;
-  filter: none;
-}
-@media (prefers-reduced-motion: reduce) {
-  .vy-lyrics button[data-distance="1"] {
-    filter: none;
+@media (max-width: 720px) {
+  .vy-full[data-view] .vy-lyrics {
+    --vy-size: 28px;
+    --vy-spacing: 24px;
+    padding: 62px 0 174px !important;
   }
 }

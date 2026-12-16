@@ -2,7 +2,14 @@ import { sizedBanner } from "@/lib/artwork";
 import { BannerFilm } from "./BannerFilm";
 import { useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Info, Play, Shuffle, ChevronLeft } from "lucide-react";
+import {
+  ChevronDown,
+  Star,
+  Play,
+  Radio,
+  ChevronLeft,
+  Globe,
+} from "lucide-react";
 import { api, proxiedImg } from "@/lib/api";
 
 import { Art, go, Shelf, Tracks } from "./Music";
@@ -56,13 +63,15 @@ export function Artist({ id }: { id: string }) {
   });
   const photo = art.data;
   const [failed, setFailed] = useState<string[]>([]);
-  const [info, setInfo] = useState(false);
+  const [favorite, setFavorite] = useState(
+    () => localStorage.getItem("artist:" + id) === "1",
+  );
   const [expanded, setExpanded] = useState(false);
-  const width =
-    window.innerWidth <= 720 ? 960 : window.innerWidth <= 1600 ? 1440 : 1920;
+  const width = 1920;
   const src = [
     // Some motion previews include white pillarboxing. Prefer the uncropped photo.
     photo?.wide,
+    !a?.portrait ? a?.thumb : undefined,
     photo?.banner,
     photo?.hero,
     a?.thumb,
@@ -90,7 +99,7 @@ export function Artist({ id }: { id: string }) {
   const about =
     a.description ||
     [
-      a.listeners && a.listeners + " listeners",
+      a.listeners && a.listeners + " monthly audience",
       a.subscribers && a.subscribers + " subscribers",
     ]
       .filter(Boolean)
@@ -100,7 +109,13 @@ export function Artist({ id }: { id: string }) {
       <div className="artist-wash" aria-hidden="true">
         <canvas key={id} ref={wash} width={96} height={64} />
       </div>
-      <header className="artist-banner">
+      <header
+        className="artist-banner"
+        data-portrait={
+          !photo?.wide && !photo?.wideMotion && (a.portrait || !a.thumb) &&
+          (photo?.bannerAspect || photo?.heroAspect || 1)<1.4
+        }
+      >
         {src && (
           <img
             fetchPriority="high"
@@ -127,55 +142,80 @@ export function Artist({ id }: { id: string }) {
         </button>
         <div className="artist-title">
           <div className="artist-credit">
-            <h1>{a.name}</h1>
+            {photo?.logo && !failed.includes(photo.logo) ? (
+              <img
+                className="signature"
+                src={photo.logo}
+                alt={a.name}
+                onError={() => setFailed((old) => [...old, photo.logo!])}
+              />
+            ) : (
+              <h1>{a.name}</h1>
+            )}
             {(a.listeners || a.subscribers) && (
               <small>
                 {a.listeners
-                  ? a.listeners + " listeners"
+                  ? a.listeners + " monthly audience"
                   : a.subscribers + " subscribers"}
               </small>
             )}
           </div>
           <div className="artist-actions">
-            {about && (
-              <button
-                aria-label="Artist information"
-                aria-expanded={info}
-                onClick={() => setInfo(!info)}
-              >
-                <Info />
-              </button>
-            )}
             {!!songs.length && (
               <>
                 <button
-                  className="artist-play"
-                  aria-label="Play artist"
+                  className="vy-pane"
                   onClick={() => {
                     tap();
                     playerStore.playQueue(songs);
                   }}
                 >
-                  <Play fill="currentColor" />
+                  <Play fill="currentColor" /> Play
                 </button>
                 <button
-                  aria-label="Shuffle artist"
-                  onClick={() =>
-                    playerStore.playQueue(
-                      songs,
-                      Math.floor(Math.random() * songs.length),
-                      { shuffle: true },
-                    )
-                  }
+                  className="vy-pane"
+                  onClick={async () => {
+                    if (a.radioId) {
+                      const radio = await api
+                        .playlist(a.radioId)
+                        .catch(() => null);
+                      if (radio?.tracks.length) {
+                        playerStore.playQueue(radio.tracks);
+                        return;
+                      }
+                    }
+                    void playerStore.startRadio(songs[0]);
+                  }}
                 >
-                  <Shuffle />
+                  <Radio /> Radio
                 </button>
               </>
             )}
+            <button
+              className="vy-pane"
+              aria-pressed={favorite}
+              onClick={() => {
+                localStorage.setItem("artist:" + id, favorite ? "0" : "1");
+                setFavorite(!favorite);
+              }}
+            >
+              <Star fill={favorite ? "currentColor" : "none"} /> Favorite
+            </button>
+            {Object.entries(a.social || {}).map(([label, url]) => (
+              <a
+                className="vy-pane"
+                key={label}
+                href={url}
+                title={label}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Globe size={15} /> {label}
+              </a>
+            ))}
           </div>
         </div>
       </header>
-      {info && <p className="artist-bio">{about}</p>}
       <div className="artist-first" data-split={!!newest && !!songs.length}>
         {newest && (
           <section>
@@ -214,15 +254,45 @@ export function Artist({ id }: { id: string }) {
           </section>
         )}
       </div>
+      <Shelf
+        title="Essential Albums"
+        items={a.sections?.find((s) => /essential/i.test(s.title))?.items || []}
+      />
       <Shelf title="Albums" items={albums} />
       <Shelf title="Singles & EPs" items={singles} />
       {a.sections
-        ?.filter((s) => !releases.length || !/^albums|^singles/i.test(s.title))
+        ?.filter((s) => !/^essential|^albums|^singles/i.test(s.title))
+        .sort(
+          (a, b) =>
+            [
+              "Featured On",
+              "Live Performances",
+              "Official Music Videos",
+            ].indexOf(b.title) -
+            [
+              "Featured On",
+              "Live Performances",
+              "Official Music Videos",
+            ].indexOf(a.title),
+        )
         .map((s, i) => (
           <Shelf key={i} title={s.title} items={s.items} />
         ))}
+      {about && (
+        <section className="editorial vy-pane">
+          <h2>About {a.name}</h2>
+          {a.genre && <small>{a.genre}</small>}
+          <details>
+            <summary>
+              {about.slice(0, 180)}
+              {about.length > 180 ? "… MORE" : ""}
+            </summary>
+            <p>{about}</p>
+          </details>
+        </section>
+      )}
       <Shelf
-        title="Similar Artists"
+        title="Fans Might Also Like"
         items={(a.similar || []).map((t) => ({ ...t, kind: "artist" }))}
       />
     </article>

@@ -157,7 +157,7 @@ export default function App() {
         >
           {full && (
             <Suspense fallback={null}>
-              <PlayerStage track={track} view={view} />
+              <PlayerStage track={track} />
             </Suspense>
           )}
         </dialog>

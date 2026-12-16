@@ -7,6 +7,8 @@
  * The wire format is the client's contract (web/src/lib/types.ts: LyricsResult).
  */
 
+import { toTtml } from './toTtml.js';
+import { recordingCode } from '../catalog.js';
 import { withTimeout } from '../cache.js';
 import { answers, book, BUDGET, fetchLyrics } from './engine.js';
 
@@ -27,7 +29,8 @@ export function registerLyricsRoutes(app) {
       duration: seconds > 0 ? seconds : undefined,
       videoId: videoId || undefined,
       channel: text(c, 'channel') || undefined,
-      isrc: text(c, 'isrc') || undefined,
+      musicId:/^\d+$/.test(text(c,'musicId'))?text(c,'musicId'):undefined,
+      isrc: text(c,'isrc') || await withTimeout(recordingCode(text(c,'catalogId')),700,null) || undefined,
       q: text(c, 'q') || undefined,
     };
     try {
@@ -38,6 +41,11 @@ export function registerLyricsRoutes(app) {
       );
       // A named provider with nothing for this song is not the same as no provider having anything:
       // the panel says so and offers the engine's best answer instead of an empty column.
+      if(text(c,'format')==='ttml'){
+        if(!out?.primary) return c.body(null,204);
+        return c.body(toTtml(out.primary),200,{'Content-Type':'application/ttml+xml; charset=utf-8'});
+      }
+      if(out?.primary?.isWordSynced) return c.json({...out,ttml:toTtml(out.primary)});
       return c.json(out || (source ? { status: 'none', alternates: [], negative: true, reason: 'source', source } : { status: 'none', alternates: [], negative: true }));
     } catch (err) {
       console.error('[lyrics] route error:', err.message);
