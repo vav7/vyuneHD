@@ -1,3 +1,4 @@
+import { lyricsQuery } from '@/lib/lyricsQuery';
 import {albumTitle} from "@/lib/types";
 import {lookupCredits, needsCredits} from "../lib/credits";
 import { engageIframeFallback, releaseIframeFallback } from '@/lib/iframeAudio';
@@ -605,6 +606,9 @@ async function loadTrack(index: number, autoplay = true) {
   setPlayerStore({ index, current: track, loading: true, playing: autoplay });
   // Put audio ahead of the artwork and album lookups on the browser connection pool.
   const streamRequest = resolveStream(track);
+  void queryClient.prefetchQuery(lyricsQuery(track));
+  const upcoming = playerStore.nextTrack();
+  if (upcoming) void queryClient.prefetchQuery(lyricsQuery(upcoming));
   prewarmArtworkColor(track.thumb);
   updateNowPlaying(track);
 

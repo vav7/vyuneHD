@@ -65,17 +65,6 @@
     grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
   }
 }
-.artist-page .artist-banner {
-  height: 380px;
-}
-.artist-banner:before {
-  content: "";
-  position: absolute;
-  inset: 45% 0 0;
-  backdrop-filter: blur(18px);
-  mask-image: linear-gradient(transparent, #000);
-  background: linear-gradient(transparent, var(--vy-base));
-}
 .artist-banner .artist-title {
   align-items: flex-start;
   flex-direction: column;
@@ -92,16 +81,8 @@
   mask-image: none;
 }
 .artist-title .artist-credit h1 {
-  font: 700 40px/1.08 var(--font-display);
+  font: 700 clamp(40px, 6vw, 88px)/1.08 var(--font-display);
   letter-spacing: -0.03em;
-}
-.artist-banner[data-portrait="true"] > img {
-  inset: 18px auto auto 50%;
-  transform: translateX(-50%);
-  width: 188px;
-  height: 188px;
-  border-radius: 50%;
-  mask-image: none;
 }
 .artist-banner[data-portrait="true"] .artist-title {
   align-items: center;
@@ -229,14 +210,14 @@
   grid-template-columns: 1fr;
 }
 .vy-full[data-view] .vy-album[data-mv="true"] {
-  width: min(640px, 46vw);
+  width: min(760px, 54vw, 106.66vh);
   max-width: 100%;
   display: block;
 }
 .vy-full[data-view] .vy-album[data-mv="true"] .vy-poster {
   display: block;
   aspect-ratio: 16/9;
-  max-height: 54vh;
+  max-height: 60vh;
   width: 100%;
 }
 .vy-album[data-mv="true"] video {
@@ -262,7 +243,7 @@
 
 @media (max-width: 720px) {
   .vy-full[data-view] .vy-album[data-mv="true"] {
-    width: 92vw;
+    width: min(92vw, 106.66vh);
     transform: none;
   }
   .vy-full[data-view="lyrics"]:has([data-mv="true"]) {
@@ -318,14 +299,6 @@
 .music-shelf[data-expanded="true"] .shelf-item {
   width: 100%;
 }
-.artist-banner[data-portrait="true"] video {
-  inset: 18px auto auto 50%;
-  transform: translateX(-50%);
-  width: 188px;
-  height: 188px;
-  border-radius: 50%;
-  mask-image: none;
-}
 .view-toggle {
   display: flex;
   padding: 3px;
@@ -356,8 +329,12 @@
   z-index: -1;
 }
 .vy-actions .player-options button.source-pill {
-  width: auto;
-  padding: 0 9px;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  backdrop-filter: blur(16px) saturate(160%);
+  padding: 0;
   font-size: 12px;
   border-radius: 999px;
   background: #ffffff21;
@@ -368,10 +345,7 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  cursor: zoom-in;
-}
-.vy-full[data-cinema="true"] .vy-album[data-mv="true"] .expand-mv {
-  cursor: zoom-out;
+  cursor: pointer;
 }
 .vy-full[data-cinema="true"][data-view="mv"] .vy-album[data-mv="true"] {
   position: absolute;
@@ -417,22 +391,4 @@
       transform: translateY(8px);
     }
   }
-}
-
-.source-pill svg {
-  display: none;
-}
-@media (max-width: 540px) {
-  .source-pill span {
-    display: none;
-  }
-  .source-pill svg {
-    display: block;
-  }
-  .vy-actions .player-options button.source-pill {
-    padding: 0 6px;
-  }
-}
-.vy-full[data-idle="true"] .expand-mv {
-  cursor: none !important;
 }

@@ -9,7 +9,8 @@ import {
   useState,
   type ComponentRef,
 } from "react";
-import { api } from "@/lib/api";
+import { lyricsQuery } from "@/lib/lyricsQuery";
+import { AnimatePresence, motion } from "motion/react";
 import { albumTitle, type Track } from "@/lib/types";
 import { audio, playerStore as p } from "@/store/player";
 import { ensureIndicFonts } from "@/lib/fonts";
@@ -23,20 +24,7 @@ export function Lyrics({ track }: { track: Track }) {
 }
 function LyricsView({ track }: { track: Track }) {
   const prefs = useOptions();
-  const q = useQuery({
-    queryKey: [
-      "waterfall-v3",
-      prefs.source,
-      track.source,
-      track.id,
-      track.duration,
-    ],
-    queryFn: ({ signal }) =>
-      api.lyrics(track, { source: prefs.source }, signal),
-    refetchInterval: (q) =>
-      q.state.data?.upgrading && q.state.dataUpdateCount < 22 ? 1200 : false,
-    retry: false,
-  });
+  const q = useQuery(lyricsQuery(track, prefs.source));
   const [fallback, setFallback] = useState(false);
   const ref = useRef<ComponentRef<typeof AmLyrics>>(null);
   // The Lit element starts its lookup on connection. Attach it only after
@@ -156,4 +144,44 @@ function LyricsView({ track }: { track: Track }) {
       )}
     </div>
   );
+}
+
+export function LyricStrip({ track }: { track: Track }) {
+  const {source, offset} = useOptions();
+  const sheet = useQuery(lyricsQuery(track, source)).data?.primary;
+  const lines = sheet?.isSynced && !sheet.estimated ? sheet.lines : undefined;
+  const [index, setIndex] = useState(-1);
+  const active = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!lines) return;
+    let frame = 0;
+    function tick() {
+      const time = audio.currentTime * 1000 + offset;
+      if (!lines) return;
+      const i = lines.findLastIndex(l => !l.background && !l.section && l.timestamp <= time);
+      const line = lines[i];
+      const next = line && (line.endtime <= line.timestamp || time < line.endtime) ? i : -1;
+      if (next !== index) setIndex(next);
+      if (line && next === index && active.current && line.isWordSynced) {
+        line.text.forEach((word, j) => {
+          const progress = (time - word.timestamp) / Math.max(1, word.endtime - word.timestamp);
+          (active.current?.children[j] as HTMLElement)?.style.setProperty("--fill", Math.min(100, Math.max(0, progress * 100)) + "%");
+        });
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    tick();
+    return () => cancelAnimationFrame(frame);
+  }, [lines, offset, index]);
+  if (!lines) return null;
+  const line = lines[index];
+  return <div className="lyric-strip">
+    <AnimatePresence>
+      {line && <motion.div key={index} ref={active} dir="auto"
+        initial={{opacity:0,y:7}} animate={{opacity:1,y:0}} exit={{opacity:0,y:-7}}
+        transition={{duration:0.25}}>
+        {line.text.map((word,j) => <span key={j} data-sweep={line.isWordSynced}>{word.text}</span>)}
+      </motion.div>}
+    </AnimatePresence>
+  </div>;
 }

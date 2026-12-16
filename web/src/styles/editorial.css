@@ -55,7 +55,7 @@
   );
   z-index: -1;
 }
-.vy-full .ambient-field {
+:is(.vy-full, .artist-page) .ambient-field {
   inset: -5%;
   width: 110%;
   height: 110%;
@@ -70,7 +70,7 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .vy-full .ambient-field {
+  :is(.vy-full, .artist-page) .ambient-field {
     animation: none;
   }
   .song-disclosure svg {

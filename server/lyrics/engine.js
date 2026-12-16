@@ -6,8 +6,7 @@
  *                that can ask by recording do, and cannot return the wrong edit.
  *   3. RACE      every provider starts at once, each with its own 7.5 s budget.
  *   4. PICK      progressively, not in arrival order and not waiting for the slowest:
- *                  word-synced  wins once every better-placed provider has answered, or after 0.7 s;
- *                  line-synced  is answered after 2.2 s, and the hunt for word timing CONTINUES;
+ *                  return the first synced sheet and keep racing for upgrades;
  *                  words only   is the floor.
  *   5. UPGRADE   the answer goes out at once (`upgrading: true`); a background hunt writes any better
  *                sheet into the cache under the same key and the client picks it up by polling.
@@ -36,8 +35,6 @@ export const BUDGET = {
   response: 11_000, // the route's hard ceiling
   source: 7_500, // each provider's own
   isrc: 2_000, // how long identification may hold the recording-aware providers back
-  wordGrace: 700, // a word sheet in hand: how long a better-placed provider may still beat it
-  lineGrace: 2_200, // a line sheet in hand: give word timing up to 2.2s before settling for line timing
 };
 
 const DAY = 24 * 3600_000;
@@ -193,35 +190,15 @@ class Race {
     return this.entries.filter((e) => e.sheet).map((e) => e.sheet).sort((a, b) => sheetScore(b) - sheetScore(a));
   }
 
-  /** Is any provider ranked above `entry` still out? */
-  betterPending(entry) {
-    return this.entries.some((e) => !e.settled && e.i < entry.i);
-  }
-
-  /**
-   * Wait for the first answer worth giving:
-   *   → { sheet }               a word-synced sheet (wins once nobody better-placed is pending, or after the grace)
-   *   → { sheet, upgrade: true } a line-synced sheet, after its grace: the hunt for word timing goes on
-   *   → { sheet: null }          nothing usable before the deadline
-   */
   async pick(deadline) {
-    let wordAt = 0;
-    let lineAt = 0;
     for (;;) {
-      const now = Date.now();
       const word = this.best(hasWordSync);
-      if (word) {
-        wordAt ||= now;
-        if (!this.betterPending(word) || now - wordAt >= BUDGET.wordGrace) return { sheet: word.sheet, upgrade: !this.allSettled };
-      } else {
-        const line = this.best(hasLineSync);
-        if (line) {
-          lineAt ||= now;
-          if (now - lineAt >= BUDGET.lineGrace) return { sheet: line.sheet, upgrade: true };
-        }
-      }
-      if (this.allSettled || now >= deadline) return { sheet: this.heard()[0] || null, upgrade: !!this.heard()[0] };
-      await this.wait(Math.min(deadline, wordAt ? wordAt + BUDGET.wordGrace : Infinity, !wordAt && lineAt ? lineAt + BUDGET.lineGrace : Infinity) - now);
+      if (word) return { sheet: word.sheet, upgrade: !this.allSettled };
+      const line = this.best(hasLineSync);
+      if (line) return { sheet: line.sheet, upgrade: true };
+      const left = deadline - Date.now();
+      if (this.allSettled || left <= 0) return { sheet: null };
+      await this.wait(left);
     }
   }
 
@@ -346,7 +323,7 @@ async function lookup(params, forceSource, cacheKey) {
 
   if (forceSource) return forced(forceSource, params, ctx, bk, started, io, watchMetaP);
 
-  if (weak(ctx)) ctx = withWatchMeta(ctx, await withTimeout(watchMetaP, Math.min(1_200, left()), null));
+  if (weak(ctx)) ctx = withWatchMeta(ctx, await withTimeout(watchMetaP, Math.min(300, left()), null));
 
   // 1. Identify canonical metadata concurrently from the start (iTunes / Deezer ISRC)
   const identityP = ctx.isrc

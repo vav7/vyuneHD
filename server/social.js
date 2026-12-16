@@ -55,10 +55,9 @@ export function socialLinks(urls) {
 
 export async function wikiSocial(name, request = fetch) {
   if (!name) return {};
-  const signal = AbortSignal.timeout(3500);
   async function json(url) {
     const res = await request(url, {
-      signal,
+      signal: AbortSignal.timeout(2000),
       headers: { "User-Agent": "VyuneHD/2.0 (artist metadata)" },
     });
     if (!res.ok) throw new Error(String(res.status));
@@ -66,36 +65,13 @@ export async function wikiSocial(name, request = fetch) {
   }
   try {
     const params = new URLSearchParams({
-      action: "query",
-      format: "json",
-      formatversion: "2",
-      redirects: "1",
-      prop: "pageprops|extracts",
-      exintro: "1",
-      explaintext: "1",
-      exsentences: "2",
-      titles: [
-        name,
-        ...["singer", "rapper", "band", "musician", "DJ"].map(
-          (role) => name + " (" + role + ")",
-        ),
-      ].join("|"),
+      action: "wbsearchentities", search: name, language: "en",
+      format: "json", type: "item", limit: "5",
     });
-    const { query } = await json(
-      "https://en.wikipedia.org/w/api.php?" + params,
-    );
-    const matches = query.pages.filter(
-      (p) =>
-        p.pageprops?.wikibase_item &&
-        !("disambiguation" in p.pageprops) &&
-        /\b(singer|songwriter|rapper|band|musician|composer|record producer|DJ|vocalist|music duo|musical group)\b/i.test(
-          p.extract,
-        ),
-    );
-    const page =
-      matches.find((p) => p.title.toLowerCase() === name.toLowerCase()) ||
-      (matches.length === 1 && matches[0]);
-    const id = page?.pageprops.wikibase_item;
+    const { search } = await json("https://www.wikidata.org/w/api.php?" + params);
+    const matches = search.filter(item =>
+      /\b(singer|songwriter|rapper|band|musician|composer|record producer|DJ|vocalist|music duo|musical group)\b/i.test(item.description));
+    const id = (matches.find(item => item.label?.toLowerCase() === name.toLowerCase()) || matches[0])?.id;
     if (!/^Q\d+$/.test(id)) return {};
     const data = await json(
       "https://www.wikidata.org/wiki/Special:EntityData/" + id + ".json",

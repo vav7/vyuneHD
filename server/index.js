@@ -803,6 +803,8 @@ for(const kind of ['album','artist']) app.get('/api/'+kind+'/resolve',async c=>{
   return item?c.json(item):c.json({error:'not_found'},404);
 });
 
+const wikiHandles = new AsyncResolver(new TTLCache({max:500}), {ttl:86400000});
+const handlesFor = name => wikiHandles.resolve(name, () => wikiSocial(name), links => Object.keys(links).length ? 86400000 : 60000);
 async function artistPage(id,preview) {
   const external=/^(dz|itunes):\d+$/.test(id);
   const seed=external?await catalogArtist(id):null;
@@ -812,16 +814,21 @@ async function artistPage(id,preview) {
     if(!seed.topSongs.length && cached)seed.topSongs=cached.rows.flatMap(r=>r.track?[r.track]:[]);
     return {...seed,preview:true};
   }
+  const handles=seed && handlesFor(seed.name);
   const channel=seed?await entities.resolve('channel:'+normKey(seed.name),async()=>{
     const data=await ytPage(seed.name,'artists').catch(()=>null);
     return data?.rows.find(r=>normKey(r.item?.title)===normKey(seed.name))?.item || null;
   }):null;
   const uc=seed?channel?.id:id;
   const page=uc?await yt.getArtistPage(uc,{preview}):null;
+  if (page?.preview) {
+    if (page.name && page.name !== 'Artist') void handlesFor(page.name);
+    return page;
+  }
   if(!page && !seed) return null;
   const result={...seed,...page,id};
   result.listeners ||= channel?.subtitle?.match(/([\d,.]+\s*[KMB]?)\s*monthly audience/i)?.[1];
-  if (!result.preview && !Object.keys(result.social || {}).length) result.social = await wikiSocial(result.name);
+  const social = handles || handlesFor(result.name);
   if(seed && !page?.thumb) Object.assign(result,{thumb:seed.thumb,portrait:true});
   if(seed && page?.thumb) result.portrait=false;
   if(!result.preview) {
@@ -833,6 +840,7 @@ async function artistPage(id,preview) {
       if(!result.topSongs?.length)result.topSongs=catalogPage?.rows.flatMap(r=>r.track?[r.track]:[])||[];
       if(!result.discography?.length)result.discography=catalogPage?.rows.flatMap(r=>r.item?.kind==='album'?[r.item]:[])||[];
     }
+    result.social = {...await social, ...page?.social};
     result.genre ||= extra?.genre || result.topSongs?.find(t=>t.genre)?.genre;
   }
   return result;
@@ -840,7 +848,7 @@ async function artistPage(id,preview) {
 app.get('/api/artist',async c=>{
   const id=c.req.query('id');
   if(!id) return c.json({error:'id required'},400);
-  const key='artist4:'+id;
+  const key='artist5:'+id;
   const page=c.req.query('preview')==='1' && !artistCache.cache.peek(key)
     ? await artistPage(id,true) : await artistCache.resolve(key,()=>artistPage(id,false),a=>a?.listeners && a?.sections?.length?undefined:60000);
   return page?c.json(page):c.json({error:'not_found'},404);

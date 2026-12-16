@@ -25,28 +25,16 @@ test("channel links only accept profile URLs on the five social networks", () =>
   });
 });
 
-test("Wikipedia resolves the musician and Wikidata skips deprecated handles", async () => {
+test("Wikidata resolves the musician and Wikidata skips deprecated handles", async () => {
   const claim = (value, rank = "normal") => ({
     rank,
     mainsnak: { datavalue: { value } },
   });
   const links = await wikiSocial("Artist", async (url) => {
-    if (url.includes("wikipedia.org"))
-      return Response.json({
-        query: {
-          pages: [
-            {
-              title: "Artist",
-              pageprops: { wikibase_item: "Q1", disambiguation: "" },
-            },
-            {
-              title: "Artist (singer)",
-              extract: "A singer",
-              pageprops: { wikibase_item: "Q2" },
-            },
-          ],
-        },
-      });
+    if (url.includes("action=wbsearchentities")) return Response.json({search:[
+      {id:"Q1",label:"Artist",description:"a painter"},
+      {id:"Q2",label:"Artist",description:"a singer"},
+    ]});
     if (!url.endsWith("/Q2.json")) throw Error("Unexpected item");
     return Response.json({
       entities: {

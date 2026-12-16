@@ -1,5 +1,5 @@
 import { useSyncExternalStore, useRef, useState, useEffect } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
 type Options = {
@@ -69,13 +69,12 @@ export function LyricsSource() {
     >
       <button
         title="Lyrics Source"
-        aria-label="Lyrics Source"
+        aria-label="Lyrics options"
         className="source-pill"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <span>Source</span>
-        <SlidersHorizontal size={16} />
+        <Ellipsis size={20} />
       </button>
 
       <AnimatePresence>

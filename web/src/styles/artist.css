@@ -1,41 +1,15 @@
 .route-content:has(.artist-page) {
-  padding-top: 0;
+  padding-block: 0;
 }
 .artist-page {
-  --hero-height: clamp(340px, min(47vw, 66dvh), 760px);
+  --hero-height: clamp(540px, 78vh, 800px);
   margin-inline: calc(-1 * var(--gutter));
-  padding: 0 var(--gutter) 50px;
+  padding: 0 var(--gutter) calc(104px + env(safe-area-inset-bottom));
   position: relative;
   isolation: isolate;
   background: var(--vy-base);
 }
-.artist-wash {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  overflow: hidden;
-  background: var(--vy-base);
-  pointer-events: none;
-}
-.artist-wash canvas {
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  transition: opacity 0.45s ease-out;
-  mask-image: linear-gradient(#000 0%, #000a 45%, #0005);
-}
-.artist-wash canvas[data-ready] {
-  opacity: 0.82;
-}
-.artist-wash:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(155deg, #08070955, #060505a6 38%, #080709c7);
-}
-html[data-vy-theme="light"] .artist-wash:after {
-  background: linear-gradient(145deg, #fffb, #fffc 48%, #fffe);
-}
+.artist-page > .ambient:after { content: none; }
 .artist-banner {
   position: relative;
   margin-inline: calc(-1 * var(--gutter));
@@ -43,8 +17,7 @@ html[data-vy-theme="light"] .artist-wash:after {
   isolation: isolate;
   color: white;
 }
-.artist-banner :is(img, video),
-.artist-banner:after {
+.artist-banner :is(img, video) {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -66,17 +39,7 @@ html[data-vy-theme="light"] .artist-wash:after {
 .artist-banner video[data-ready] {
   opacity: 1;
 }
-.artist-banner:after {
-  content: "";
-  z-index: -1;
-  background: linear-gradient(
-    transparent 42%,
-    #0002 63%,
-    #0008 86%,
-    #0006 93%,
-    transparent
-  );
-}
+
 .artist-title {
   display: flex;
   align-items: center;
@@ -220,9 +183,6 @@ html[data-vy-theme="light"] .artist-wash:after {
   }
 }
 @media (max-width: 720px) {
-  .artist-page {
-    --hero-height: clamp(330px, 49dvh, 535px);
-  }
   .artist-title {
     align-items: flex-start;
     flex-direction: column;
@@ -242,8 +202,11 @@ html[data-vy-theme="light"] .artist-wash:after {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .artist-wash canvas,
   .artist-banner :is(img, video) {
     transition: none;
   }
 }
+
+.bio-socials { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px }
+.bio-socials:empty {display:none}
+.bio-socials a {display:inline-flex; align-items:center; gap:8px; border-radius:999px; padding:10px 14px; color:inherit; text-decoration:none; font-size:14px}

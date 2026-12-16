@@ -321,7 +321,7 @@ export function parseSearchSuggestions(data) {
 /* Network                                                              */
 /* ------------------------------------------------------------------ */
 
-async function rawSearch(query, params, ms = 4000) {
+async function rawSearch(query, params, ms = 2000) {
   const yt = await getYT().catch(() => null);
   if (!yt) return null;
   const response = await withTimeout(
@@ -360,7 +360,7 @@ async function firstPageData(query, params) {
 /** First page for `query` under `filter`. null means YouTube did not answer. */
 export async function ytPage(query, filter = 'all') {
   const name = normalizeFilter(filter);
-  const data = await firstPageData(query, SEARCH_FILTERS[name]);
+  const data = await withTimeout(firstPageData(query, SEARCH_FILTERS[name]), 2200, null);
   if (!data) return null;
   return filterPage(parseSearchPage(data, { includeVideos: name === 'videos', query }), name);
 }
@@ -371,7 +371,7 @@ export async function searchContinuation(token, filter = 'all') {
   if (!yt) return null;
   const response = await withTimeout(
     yt.actions.execute('/search', { token, client: 'YTMUSIC' }),
-    6000,
+    2000,
     null,
   ).catch(() => null);
   if (!response?.data) return null;
@@ -401,7 +401,7 @@ export async function searchSuggestions(input) {
 async function publicSuggestions(query) {
   try {
     const url = `https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&hl=en&q=${encodeURIComponent(query)}`;
-    const response = await safeFetch(url, { timeout: 2500, headers: { 'user-agent': UA } });
+    const response = await safeFetch(url, { signal: AbortSignal.timeout(1800), headers: { 'user-agent': UA } });
     if (!response?.ok) return [];
     const text = await response.text();
     const start = text.indexOf('[');

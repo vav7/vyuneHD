@@ -5,7 +5,7 @@ import { Search as Lens, X } from "lucide-react";
 import type { SearchFilter, SearchRow } from "@/lib/types";
 import { api } from "@/lib/api";
 import { playerStore as p } from "@/store/player";
-import { Art, Credits, hoverWarm, go, Shelf, Tracks } from "./Music";
+import { artistHover, Art, Credits, hoverWarm, go, Shelf, Tracks } from "./Music";
 import { hrefFor } from "@/components/music/links";
 
 const filters: SearchFilter[] = [
@@ -175,6 +175,7 @@ export function Search({ children }: { children: React.ReactNode }) {
                     : r.track;
               return (
                 <button
+                  {...(item && "kind" in item && item.kind === "artist" ? artistHover(item.id) : {})}
                   role="option"
                   aria-selected={active === i}
                   type="button"
@@ -238,7 +239,7 @@ export function Search({ children }: { children: React.ReactNode }) {
                             <div
                               className="result-cell"
                               {...(r.kind === "browse"
-                                ? {}
+                                ? (r.item.kind === "artist" ? artistHover(r.item.id) : {})
                                 : hoverWarm(r.track))}
                               key={item.id + i}
                             >

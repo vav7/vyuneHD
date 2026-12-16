@@ -582,14 +582,16 @@ async function fillMissingDurations(tracks) {
 
 // Reuse the same InnerTube browse for the first paint and deep catalogue.
 // Keep raw renderer trees only during the handoff; the public DTO is cached separately.
+const aboutCache = new AsyncResolver(new TTLCache({max:500}), {ttl:86400000});
 const artistBrowse = new AsyncResolver(new TTLCache({ max: 12 }), { ttl: 45_000 });
 
 export async function getArtistPage(artistId, { preview = false } = {}) {
   // RAW renderer walk on purpose: youtubei.js' runtime class generator throws on
   // YouTube's newest node types; hand-mapping keeps artist pages crash-proof.
   try {
-    const yt = await getYT();
-    const resp = await artistBrowse.resolve(artistId, () => rawBrowse(artistId));
+    const yt = await withTimeout(getYT(), 2000, null);
+    if (!yt) return null;
+    const resp = await artistBrowse.resolve(artistId, () => rawBrowse(artistId, undefined, 2100));
     // rawBrowse intentionally returns null when InnerTube times out. A failed
     // fetch is a recoverable miss, not a malformed artist response.
     if (!resp?.data) return null;
@@ -644,6 +646,16 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
       discography: [],
     };
 
+    const socials = preview ? null : aboutCache.resolve(artistId, async () => {
+      const about = await withTimeout(yt.actions.execute('/browse', {
+        browseId: artistId, params: 'EgVhYm91dPIGBAoCEgA%3D', client: 'WEB', parse: false,
+      }), 2000, null);
+      if (!about?.data) return null;
+      const links = collectRenderers(about.data, 'channelExternalLinkViewModel');
+      return socialLinks(links.flatMap(link => collectRenderers(link, 'url')));
+    }).catch(() => null);
+    const bio = !preview && !page.description && page.name !== 'Artist' ? wikipediaBio(page.name) : page.description;
+
     const discoEndpoints = {};
     const discoSeed = []; // visible carousel rows (fallback + merge source)
 
@@ -680,7 +692,7 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
         for (let pageNo = 0; token && pageNo < 3 && page.topSongs.length < 25; pageNo++) {
           const more = await withTimeout(
             yt.actions.execute('/browse', { continuation: token, client: 'YTMUSIC', parse: false }),
-            4500,
+            2000,
             null,
           );
           if (!more?.data) break;
@@ -764,12 +776,10 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
 
     // Return real songs and release shelves before following any continuation.
     // Sparse channels with no visible music still need the MPAD fallback.
-    if (preview && (page.topSongs.length || discoSeed.length || page.sections.length)) {
+    if (preview) {
       page.discography = dedupById(discoSeed).sort((a, b) => (b.year || 0) - (a.year || 0));
       return { ...page, preview: true };
     }
-    const bio = !page.description && page.name !== 'Artist' ? wikipediaBio(page.name) : page.description;
-
     /* Full discography via MPAD browse. The params are universal across
        artists, so when a header carries no endpoint (Dr. Dre etc.) we
        synthesize MPAD<artistId> ourselves. Plus one continuation page. */
@@ -795,13 +805,13 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
         // long catalogue must not stop at its first dozen releases.
         let r2 = await withTimeout(
           yt.actions.execute('/browse', { browseId: payload.browseId, params: payload.params, client: 'YTMUSIC', parse: false }),
-          9000,
+          2000,
           null,
         );
         if (!r2) {
           r2 = await withTimeout(
             yt.actions.execute('/browse', { browseId: payload.browseId, params: payload.params, client: 'YTMUSIC', parse: false }),
-            7000,
+            2000,
             null,
           );
         }
@@ -811,7 +821,7 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
         for (let pageNo = 0; token && pageNo < 6 && rows.length < 150; pageNo++) {
           const more = await withTimeout(
             yt.actions.execute('/browse', { continuation: token, client: 'YTMUSIC', parse: false }),
-            6000,
+            2000,
             null,
           );
           if (!more) break;
@@ -834,13 +844,10 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
       page.discography = discoSeed.filter((c) => (seen.has(c.id) ? false : seen.add(c.id)));
     }
 
-    await durations;
-    page.description = await bio;
+    await withTimeout(Promise.resolve(durations), 2000, null);
+    page.description = await withTimeout(Promise.resolve(bio), 2000, null);
     page.radioId = collectRenderers(h,'playlistId').find(id=>id.startsWith('RD')) || h?.radioPlaylistId;
-    const about=await withTimeout(yt.actions.execute('/browse',{browseId:artistId,params:'EgVhYm91dPIGBAoCEgA%3D',client:'WEB',parse:false}),2000,null).catch(()=>null);
-    const urls = collectRenderers(about?.data,"aboutChannelViewModel").flatMap(info =>
-      collectRenderers(info.links,"channelExternalLinkViewModel").flatMap(link=>collectRenderers(link,"url")));
-    page.social = socialLinks(urls);
+    page.social = await socials;
     return page;
   } catch (err) {
     console.error('[yt] artist page failed:', err.message);
@@ -852,7 +859,7 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
 export async function wikipediaBio(name) {
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2500);
+    const timer = setTimeout(() => controller.abort(), 2000);
     try {
       const resp = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(name.replace(/\s+/g, '_'))}`, {
         signal: controller.signal,
@@ -1001,14 +1008,14 @@ function mapAlbumPage(alb, albumId) {
 /* Genres / Moods (official YouTube Music categories)                  */
 /* ------------------------------------------------------------------ */
 
-async function rawBrowse(browseId, params) {
+async function rawBrowse(browseId, params, timeout = 8000) {
   const yt = await getYT();
   return withTimeout(yt.actions.execute('/browse', {
     browseId,
     ...(params ? { params } : {}),
     client: 'YTMUSIC',
     parse: false,
-  }), 8000, null);
+  }), timeout, null);
 }
 
 /** Collect every renderer of a type from a raw InnerTube response. */

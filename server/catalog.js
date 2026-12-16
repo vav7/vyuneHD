@@ -5,7 +5,7 @@ const cache = new AsyncResolver(new TTLCache({ max: 350 }), { ttl: 600000 });
 async function request(path) {
   return cache
     .resolve(path, async () => {
-      const response = await safeFetch(path, { timeout: 9500 });
+      const response = await safeFetch(path, { signal: AbortSignal.timeout(2000) });
       return response?.ok ? response.json() : null;
     })
     .catch(() => null);
@@ -131,7 +131,7 @@ export async function catalog(query, filter = 'all') {
     );
   const top =
     filter !== 'artists' && filter !== 'albums' && exact?.id.startsWith('dz:')
-      ? (await withTimeout(dz('artist/' + exact.id.slice(3) + '/top?limit=15'), it.some(t=>t.kind==='song') ? 900 : 9000, null))?.data
+      ? (await withTimeout(dz('artist/' + exact.id.slice(3) + '/top?limit=15'), 900, null))?.data
       : [];
   const tracks = mergeCatalog(
     [

@@ -10,7 +10,7 @@ import type { Track } from "@/lib/types";
 import { Ambient } from "./Ambient";
 import { Art, Tracks } from "./Music";
 import { Transport } from "./Transport";
-import { Lyrics } from "./Lyrics";
+import { Lyrics, LyricStrip } from "./Lyrics";
 import { usePanel } from "./panel";
 const MotionCover = lazy(() => import("./MotionCover"));
 
@@ -264,6 +264,7 @@ export default function PlayerStage({ track }: { track: Track }) {
             />
           )}
         </motion.div>
+        {!lyrics && !watching && !panel && <LyricStrip key={track.id} track={track} />}
         <Transport stage />
       </div>
       {panel === "up-next" ? (

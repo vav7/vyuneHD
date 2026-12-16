@@ -6,12 +6,9 @@ import { playerStore } from "@/store/player";
 
 export function BannerFilm({
   src,
-  onFrame,
 }: {
   src: string;
-  onFrame: (frame: HTMLVideoElement) => void;
 }) {
-  const previous = useRef(0);
   const ref = useRef<HTMLVideoElement>(null);
   const reduced = useReducedMotion();
   const inactive = playerStore.fullscreen || reduced || currentTier() === "low";
@@ -65,13 +62,6 @@ export function BannerFilm({
       loop
       playsInline
       aria-hidden="true"
-      onTimeUpdate={({ currentTarget: el }) => {
-        const now = performance.now();
-        if (!el.paused && el.readyState >= 2 && now - previous.current >= 750) {
-          previous.current = now;
-          onFrame(el);
-        }
-      }}
       onPlaying={(e) => (e.currentTarget.dataset.ready = "true")}
       onError={(e) => delete e.currentTarget.dataset.ready}
     />

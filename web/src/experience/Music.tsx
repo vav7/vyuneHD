@@ -34,12 +34,30 @@ export function go(url: string) {
 }
 
 function warmArtist(id?: string | null) {
-  if (id?.startsWith("UC"))
+  if (id)
     void queryClient.prefetchQuery({
       queryKey: ["artist", id, "preview"],
       queryFn: ({ signal }) => api.artistPreview(id, signal),
       retry: false,
     });
+}
+export function artistHover(id?: string) {
+  if (!id) return {};
+  let timer: number;
+  return {
+    onPointerEnter: (event: React.PointerEvent) => {
+      const target = event.currentTarget;
+      timer = window.setTimeout(() => {
+        if (!target.isConnected || !target.matches(":hover")) return;
+        void queryClient.prefetchQuery({
+          queryKey: ["artist", id],
+          queryFn: ({signal}) => api.artist(id, signal),
+          retry: false,
+        });
+      }, 120);
+    },
+    onPointerLeave: () => clearTimeout(timer),
+  };
 }
 export function ArtistLinks({
   names,
@@ -314,6 +332,7 @@ export function Shelf({
             key={item.id + i}
           >
             <button
+              {...("kind" in item && item.kind === "artist" ? artistHover(item.id) : {})}
               aria-label={item.title}
               onPointerDown={() => {
                 if ("artists" in item) p.prefetch(item);
