@@ -1,3 +1,4 @@
+import { socialLinks } from './social.js';
 /**
  * yt.js — YouTube.js (InnerTube) wrapper.
  *
@@ -836,23 +837,10 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
     await durations;
     page.description = await bio;
     page.radioId = collectRenderers(h,'playlistId').find(id=>id.startsWith('RD')) || h?.radioPlaylistId;
-    const about=await withTimeout(yt.actions.execute('/browse',{browseId:artistId,params:'EgVhYm91dA%3D%3D',client:'WEB',parse:false}),2000,null).catch(()=>null);
-    const social=new Map([['YouTube','https://www.youtube.com/channel/'+artistId]]);
-    for(const key of ['aboutChannelRenderer','channelAboutFullMetadataRenderer','aboutChannelViewModel']) {
-      for(const info of collectRenderers(about?.data,key)) {
-        for(const raw of collectRenderers(info.links || info.primaryLinks,'url')) {
-          try {
-            let u=new URL(raw);
-            if(u.hostname.endsWith('youtube.com') && u.pathname==='/redirect') u=new URL(u.searchParams.get('q'));
-            if(u.protocol!=='https:') continue;
-            const host=u.hostname.replace(/^www\./,'');
-            const label=({'instagram.com':'Instagram','x.com':'X','twitter.com':'X','tiktok.com':'TikTok','youtube.com':'YouTube'})[host] || 'Website';
-            if(!social.has(label)) social.set(label,u.href);
-          } catch {}
-        }
-      }
-    }
-    page.social=Object.fromEntries(social);
+    const about=await withTimeout(yt.actions.execute('/browse',{browseId:artistId,params:'EgVhYm91dPIGBAoCEgA%3D',client:'WEB',parse:false}),2000,null).catch(()=>null);
+    const urls = collectRenderers(about?.data,"aboutChannelViewModel").flatMap(info =>
+      collectRenderers(info.links,"channelExternalLinkViewModel").flatMap(link=>collectRenderers(link,"url")));
+    page.social = socialLinks(urls);
     return page;
   } catch (err) {
     console.error('[yt] artist page failed:', err.message);

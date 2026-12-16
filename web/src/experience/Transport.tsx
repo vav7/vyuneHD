@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from "motion/react";
 import type { Track } from "@/lib/types";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -11,7 +12,7 @@ import {
   Repeat1,
 } from "lucide-react";
 import { playerStore as player, subscribeProgress } from "@/store/player";
-import { More } from "./Options";
+import { LyricsSource } from "./Options";
 import { usePanel } from "./panel";
 import { Art, Credits, go } from "./Music";
 import { tap } from "./haptics";
@@ -95,7 +96,7 @@ function Timeline() {
     </div>
   );
 }
-export function Transport() {
+export function Transport({ stage = false }: { stage?: boolean }) {
   const ui = usePanel();
   const t = player.current;
   const liked = t && player.isFavorite(t.id);
@@ -103,10 +104,8 @@ export function Transport() {
   return (
     <section
       aria-label="Now playing"
-      data-player-pill={!player.fullscreen || undefined}
-      className={
-        player.fullscreen ? "stage-controls" : "vy-player mc-col-chrome"
-      }
+      data-player-pill={!stage || undefined}
+      className={stage ? "stage-controls" : "vy-player mc-col-chrome"}
       data-playing-track={!!t}
     >
       <div className="vy-actions vy-transport">
@@ -143,7 +142,7 @@ export function Transport() {
         </button>
       </div>
       <div className="vy-now">
-        {player.fullscreen ? (
+        {stage ? (
           <div className="stage-name">
             <strong>{t && <SongTitle track={t} />}</strong>
             {t && <Credits track={t} />}
@@ -179,18 +178,14 @@ export function Transport() {
         >
           <Star fill={liked ? "currentColor" : "none"} />
         </button>
-        {t && (
-          <More
-            id={t.id}
-            fullscreen={player.fullscreen}
-            lyrics={player.fullscreen ? ui.lyrics : ui.sidePanel === "lyrics"}
-          />
+        {(stage ? ui.lyrics && !ui.sidePanel : ui.sidePanel === "lyrics") && (
+          <LyricsSource />
         )}
         {
           <button
             aria-label="Lyrics"
             aria-pressed={
-              player.fullscreen
+              stage
                 ? ui.lyrics && ui.sidePanel !== "up-next"
                 : ui.sidePanel === "lyrics"
             }
@@ -213,6 +208,7 @@ export function Transport() {
           }}
           onKeyDown={(e) => {
             if (e.key === "Escape") {
+              e.preventDefault();
               e.stopPropagation();
               setVolume(false);
             }
@@ -225,22 +221,30 @@ export function Transport() {
           >
             {player.muted ? <VolumeX /> : <Volume2 />}
           </button>
-          {volume && (
-            <div className="vy-volume-popup vy-pane">
-              <button aria-label="Mute" onClick={player.toggleMute}>
-                {player.muted ? <VolumeX /> : <Volume2 />}
-              </button>
-              <input
-                type="range"
-                aria-label="Volume level"
-                min="0"
-                max="1"
-                step=".01"
-                value={player.muted ? 0 : player.volume}
-                onChange={(e) => player.setVolume(e.target.valueAsNumber)}
-              />
-            </div>
-          )}
+          <AnimatePresence>
+            {volume && (
+              <motion.div
+                className="vy-volume-popup vy-pane"
+                initial={{ opacity: 0, y: 6, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 6, scale: 0.96 }}
+                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+              >
+                <button aria-label="Mute" onClick={player.toggleMute}>
+                  {player.muted ? <VolumeX /> : <Volume2 />}
+                </button>
+                <input
+                  type="range"
+                  aria-label="Volume level"
+                  min="0"
+                  max="1"
+                  step=".01"
+                  value={player.muted ? 0 : player.volume}
+                  onChange={(e) => player.setVolume(e.target.valueAsNumber)}
+                />
+              </motion.div>
+            )}
+          </AnimatePresence>
         </div>
       </div>
     </section>

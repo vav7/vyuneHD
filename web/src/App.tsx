@@ -27,10 +27,10 @@ export default function App() {
   const [lyrics, setLyrics] = useState(
     () => localStorage.getItem("vy-view") !== "art",
   );
-  function view(enabled: boolean) {
+  function view(enabled: boolean, remember = true) {
     setPanel(null);
     setLyrics(enabled);
-    localStorage.setItem("vy-view", enabled ? "lyrics" : "art");
+    if (remember) localStorage.setItem("vy-view", enabled ? "lyrics" : "art");
   }
   const path = url.split("?")[0];
   const full = !!track && p.fullscreen;
@@ -49,8 +49,10 @@ export default function App() {
         !e.defaultPrevented &&
         !document.querySelector("[role=menu],.vy-dialog")
       ) {
-        if (p.fullscreen) p.setFullscreen(false);
-        else setPanel(null);
+        if (p.fullscreen) {
+          e.preventDefault();
+          p.setFullscreen(false);
+        } else setPanel(null);
       }
       if ((e.metaKey || e.ctrlKey) && e.key === "k") {
         e.preventDefault();
@@ -79,16 +81,17 @@ export default function App() {
         view(true);
       }
       dialog.current?.showModal();
-    } else dialog.current?.close();
+    }
   }, [full]);
 
   return (
     <MotionConfig
       reducedMotion="user"
-      transition={{ type: "spring", stiffness: 310, damping: 31 }}
+      transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
     >
       <PanelContext.Provider
         value={{
+          view,
           lyrics,
           sidePanel: panel,
           toggleSidePanel: (next) =>
@@ -108,15 +111,18 @@ export default function App() {
             <Chrome path={path} go={go} />
           </Suspense>
           <main id="scrollable-page" ref={main} className="mc-col-page">
-            <motion.div
-              className="route-content"
-              key={url}
-              initial={{ opacity: 0.25, y: 5 }}
-              transition={{ type: "spring", stiffness: 400, damping: 36 }}
-              animate={{ opacity: 1, y: 0 }}
-            >
-              <Catalog path={path} />
-            </motion.div>
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.div
+                exit={{ opacity: 0, y: -5 }}
+                className="route-content"
+                key={url}
+                initial={{ opacity: 0.25, y: 5 }}
+                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+                animate={{ opacity: 1, y: 0 }}
+              >
+                <Catalog path={path} />
+              </motion.div>
+            </AnimatePresence>
           </main>
           <AnimatePresence>
             {panel && !full && (
@@ -155,11 +161,17 @@ export default function App() {
           aria-label="Now Playing"
           onCancel={() => p.setFullscreen(false)}
         >
-          {full && (
-            <Suspense fallback={null}>
-              <PlayerStage track={track} />
-            </Suspense>
-          )}
+          <AnimatePresence
+            onExitComplete={() => {
+              if (!full) dialog.current?.close();
+            }}
+          >
+            {full && (
+              <Suspense fallback={null}>
+                <PlayerStage track={track} />
+              </Suspense>
+            )}
+          </AnimatePresence>
         </dialog>
       </PanelContext.Provider>
     </MotionConfig>

@@ -78,8 +78,8 @@ function deepTone(r: number, g: number, b: number): string {
     hue *= 60;
   }
   const rawSat = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * l - 1));
-  const sat = rawSat < 0.12 ? rawSat : Math.min(1,rawSat*1.28);
-  const light = rawSat<.12 ? l : Math.min(.58, Math.max(.28,l));
+  const sat = Math.min(0.9, rawSat * 1.2 + 0.12);
+  const light = Math.min(0.34, Math.max(0.16, l * 0.7));
   const c = (1 - Math.abs(2 * light - 1)) * sat;
   const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
   const m = light - c / 2;
@@ -180,10 +180,10 @@ async function measure(url: string): Promise<ArtworkColor> {
   }
   const rawSat = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * lightness - 1));
   // Greys stay grey; colours gain a touch so a deep tone still reads as the poster's.
-  const sat = rawSat < 0.12 ? rawSat : Math.min(1,rawSat*1.28);
+  const sat = rawSat < 0.06 ? rawSat : Math.min(0.88, rawSat * 1.15 + 0.08);
   // Deep but alive: a colourful poster keeps its hue at a rich mid-dark; a pale
   // one is brought down to the same depth rather than left to glare.
-  const light = rawSat<.12 ? lightness : Math.min(.58,Math.max(.28,lightness));
+  const light = Math.min(0.3, Math.max(0.13, lightness * 0.62));
   const c = (1 - Math.abs(2 * light - 1)) * sat;
   const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
   const m = light - c / 2;

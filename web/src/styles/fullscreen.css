@@ -11,7 +11,7 @@ dialog[aria-label="Now Playing"] {
   color: var(--vy-ink);
 }
 .vy-full {
-  --stage-ease: cubic-bezier(0.22, 0.8, 0.18, 1);
+  --stage-ease: cubic-bezier(.32,.72,0,1);
   outline: none;
 }
 .vy-full > header,

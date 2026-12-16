@@ -107,7 +107,6 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
 .vy-time input {
   touch-action: pan-y;
   transition:
-    border-width 0.18s var(--vy-spring),
     opacity 0.2s ease;
 }
 .vy-time input:active {

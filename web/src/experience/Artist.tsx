@@ -8,7 +8,8 @@ import {
   Play,
   Radio,
   ChevronLeft,
-  Globe,
+  AtSign,
+  Camera,
 } from "lucide-react";
 import { api, proxiedImg } from "@/lib/api";
 
@@ -112,8 +113,10 @@ export function Artist({ id }: { id: string }) {
       <header
         className="artist-banner"
         data-portrait={
-          !photo?.wide && !photo?.wideMotion && (a.portrait || !a.thumb) &&
-          (photo?.bannerAspect || photo?.heroAspect || 1)<1.4
+          !photo?.wide &&
+          !photo?.wideMotion &&
+          (a.portrait || !a.thumb) &&
+          (photo?.bannerAspect || photo?.heroAspect || 1) < 1.4
         }
       >
         {src && (
@@ -201,18 +204,24 @@ export function Artist({ id }: { id: string }) {
             >
               <Star fill={favorite ? "currentColor" : "none"} /> Favorite
             </button>
-            {Object.entries(a.social || {}).map(([label, url]) => (
-              <a
-                className="vy-pane"
-                key={label}
-                href={url}
-                title={label}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <Globe size={15} /> {label}
-              </a>
-            ))}
+            {Object.entries(a.social || {})
+              .filter(
+                ([label, url]) =>
+                  Object.hasOwn(socialHosts, label) &&
+                  url.startsWith("https://" + socialHosts[label] + "/"),
+              )
+              .map(([label, url]) => (
+                <a
+                  className="vy-pane"
+                  key={label}
+                  href={url}
+                  title={label}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <SocialIcon label={label} /> {label}
+                </a>
+              ))}
           </div>
         </div>
       </header>
@@ -296,5 +305,36 @@ export function Artist({ id }: { id: string }) {
         items={(a.similar || []).map((t) => ({ ...t, kind: "artist" }))}
       />
     </article>
+  );
+}
+
+const socialHosts: Record<string, string> = {
+  Instagram: "instagram.com",
+  X: "x.com",
+  Threads: "threads.net",
+  Facebook: "facebook.com",
+  TikTok: "tiktok.com",
+};
+function SocialIcon({ label }: { label: string }) {
+  if (label === "Threads") return <AtSign size={15} />;
+  if (label === "Instagram") return <Camera size={15} />;
+  const path =
+    label === "X"
+      ? "M3 3h5l13 18h-5z M21 3l-7 8M10 14l-7 7"
+      : label === "Facebook"
+        ? "M14 22V14h3l1-4h-4V7q0-2 2-2h2V2h-3q-5 0-5 5v3H7v4h3v8Z"
+        : "M13 3h3q1 5 6 5v3q-4 0-6-2v7a6.5 6.5 0 1 1-8-6v3.5a3.2 3.2 0 1 0 5 2.5Z";
+  return (
+    <svg
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill={label === "X" ? "none" : "currentColor"}
+      stroke="currentColor"
+      strokeWidth="1.6"
+      aria-hidden
+    >
+      <path d={path} />
+    </svg>
   );
 }

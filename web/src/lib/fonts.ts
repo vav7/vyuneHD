@@ -7,8 +7,7 @@
  */
 
 const INDIC =
-  'https://fonts.googleapis.com/css2?family=Hind:wght@400;500;600;700' +
-  '&family=Noto+Sans+Devanagari:wght@500;600;700&family=Noto+Sans+Gurmukhi:wght@500;600;700' +
+  'https://fonts.googleapis.com/css2?family=Noto+Sans+Gurmukhi:wght@500;600;700' +
   '&family=Noto+Sans+Bengali:wght@500;600;700&family=Noto+Sans+Tamil:wght@500;600;700' +
   '&family=Noto+Sans+Telugu:wght@500;600;700&family=Noto+Sans+Gujarati:wght@500;600;700' +
   '&family=Noto+Sans+Kannada:wght@500;600;700&family=Noto+Sans+Malayalam:wght@500;600;700&display=swap';

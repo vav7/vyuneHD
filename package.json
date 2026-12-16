@@ -10,7 +10,7 @@
     "dev:node": "node --watch server/index.js",
     "dev:web": "bun run --filter=web dev",
     "build": "bun run --filter=web build",
-    "test": "bun tests/catalog.test.mjs && bun tests/match.test.mjs && bun tests/search.test.mjs && bun tests/browse-kind.test.mjs && bun tests/lyrics.test.mjs && bun tests/audio-stream.test.mjs && bun test tests/video-stream.test.mjs && bun tests/boot.test.mjs",
+    "test": "bun tests/catalog.test.mjs && bun tests/match.test.mjs && bun tests/search.test.mjs && bun tests/browse-kind.test.mjs && bun tests/lyrics.test.mjs && bun tests/audio-stream.test.mjs && bun test tests/video-stream.test.mjs tests/social.test.mjs && bun tests/boot.test.mjs",
     "test:lyrics": "bun tests/lyrics.test.mjs",
     "test:e2e": "bun tests/run.mjs",
     "test:boot": "bun tests/boot.test.mjs"

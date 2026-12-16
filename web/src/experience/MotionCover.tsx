@@ -7,7 +7,7 @@ import { api, videoStreamUrl } from "@/lib/api";
 import { attachHlsClip, type ClipHandle } from "@/lib/hlsClip";
 import type { Track } from "@/lib/types";
 import { currentTier } from "@/lib/perf";
-import { audio, playerStore } from "@/store/player";
+import { audio, playerStore, usePlayer } from "@/store/player";
 import { Art } from "./Music";
 
 export default function MotionCover({
@@ -83,6 +83,8 @@ export default function MotionCover({
     };
   }, [videoId, enabled, watching]);
   const mode = watching ? "video" : "motion";
+  const { playing } = usePlayer();
+  useEffect(() => setStill(false), [mode, data?.url]);
   const src = watching ? musicVideo : enabled && !still ? data?.url : null;
   useEffect(() => {
     if (!watching) {
@@ -108,7 +110,7 @@ export default function MotionCover({
   }, [film, src, watching]);
   useEffect(() => {
     const el = video.current;
-    if (!el || !src || !film) return;
+    if (!el || !src) return;
     const fail = () => {
       if (!watching) setStill(true);
       else if (videoId && retry !== videoId) setRetry(videoId);
@@ -201,13 +203,13 @@ export default function MotionCover({
       audio.removeEventListener("playing", resume);
       audio.removeEventListener("seeked", sync);
     };
-  }, [src, mode, videoId, film, watching, onFailure, retry]);
+  }, [src, mode, videoId, watching, onFailure, retry]);
   useEffect(() => {
     const el = video.current;
     if (!el) return;
-    if (playerStore.playing) void el.play().catch(() => {});
+    if (playing) void el.play().catch(() => {});
     else el.pause();
-  }, [src, playerStore.playing, film]);
+  }, [playing, src]);
   return (
     <>
       <Art item={track} size={900} />

@@ -45,7 +45,7 @@ export function registerLyricsRoutes(app) {
         if(!out?.primary) return c.body(null,204);
         return c.body(toTtml(out.primary),200,{'Content-Type':'application/ttml+xml; charset=utf-8'});
       }
-      if(out?.primary?.isWordSynced) return c.json({...out,ttml:toTtml(out.primary)});
+      if(out?.primary?.isWordSynced || (source && out?.primary?.isSynced)) return c.json({...out,ttml:toTtml(out.primary)});
       return c.json(out || (source ? { status: 'none', alternates: [], negative: true, reason: 'source', source } : { status: 'none', alternates: [], negative: true }));
     } catch (err) {
       console.error('[lyrics] route error:', err.message);

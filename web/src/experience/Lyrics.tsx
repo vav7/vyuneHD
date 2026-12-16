@@ -16,16 +16,27 @@ import { ensureIndicFonts } from "@/lib/fonts";
 import { useOptions } from "./Options";
 
 const font =
-  "'MC SF Pro Display', 'SF Pro Rounded', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Inter', 'Hind', 'Noto Sans Devanagari', system-ui, sans-serif";
+  "'MC SF Pro Display', 'SF Pro Rounded', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Inter', system-ui, sans-serif";
 export function Lyrics({ track }: { track: Track }) {
+  const prefs = useOptions();
+  return <LyricsView key={prefs.source} track={track} />;
+}
+function LyricsView({ track }: { track: Track }) {
+  const prefs = useOptions();
   const q = useQuery({
-    queryKey: ["waterfall-v3", track.source, track.id, track.duration],
-    queryFn: ({ signal }) => api.lyrics(track, {}, signal),
+    queryKey: [
+      "waterfall-v3",
+      prefs.source,
+      track.source,
+      track.id,
+      track.duration,
+    ],
+    queryFn: ({ signal }) =>
+      api.lyrics(track, { source: prefs.source }, signal),
     refetchInterval: (q) =>
       q.state.data?.upgrading && q.state.dataUpdateCount < 22 ? 1200 : false,
     retry: false,
   });
-  const prefs = useOptions();
   const [fallback, setFallback] = useState(false);
   const ref = useRef<ComponentRef<typeof AmLyrics>>(null);
   // The Lit element starts its lookup on connection. Attach it only after
@@ -66,7 +77,7 @@ export function Lyrics({ track }: { track: Track }) {
     // Lock the Lit container itself so resizing the column cannot switch presets.
     const styles = document.createElement("style");
     styles.textContent =
-      '.lyrics-container{--lyplus-font-size-base:var(--vy-size)!important;--am-lyrics-line-spacing:var(--vy-spacing)!important;--am-lyrics-line-height:1.22!important}.lyrics-line:not(.lyrics-footer),.lyrics-line-container p,.lyrics-footer b{font-weight:700!important;font-synthesis:none;letter-spacing:-.022em}button[aria-label="Toggle translation"],button[aria-label="Toggle romanization"]{display:none!important}';
+      '.lyrics-footer{opacity:var(--credit-opacity,1)!important;pointer-events:var(--credit-events,auto)!important;transition:opacity 280ms ease!important}.lyrics-container{--lyplus-font-size-base:var(--vy-size)!important;--am-lyrics-line-spacing:var(--vy-spacing)!important;--am-lyrics-line-height:1.22!important}.lyrics-line:not(.lyrics-footer),.lyrics-line-container p,.lyrics-footer b{font-weight:700!important;font-synthesis:none;letter-spacing:-.022em}button[aria-label="Toggle translation"],button[aria-label="Toggle romanization"]{display:none!important}';
     root.append(styles);
     const nodeLoading = () => !!root.querySelector(".skeleton-line");
     const check = () => {
@@ -86,6 +97,8 @@ export function Lyrics({ track }: { track: Track }) {
     };
   }, [q.isPending, ttml, sheet]);
   if (q.isPending) return <p role="status">Finding lyrics…</p>;
+  if (prefs.source && !sheet && !ttml)
+    return <p role="status">No lyrics from this source. Try Automatic.</p>;
   const artist = track.artists.join(", ");
   const input = ttml
     ? { ttml }
@@ -101,7 +114,7 @@ export function Lyrics({ track }: { track: Track }) {
       };
   return (
     <div className="vy-lyrics" ref={host}>
-      {fallback && !ttml ? (
+      {(fallback || prefs.source) && !ttml ? (
         <div className="plain-lyrics">
           {sheet?.lines.map((line, i) => (
             <p
@@ -138,7 +151,7 @@ export function Lyrics({ track }: { track: Track }) {
           mount,
         )
       )}
-      {(ttml || fallback) && sheet && (
+      {(ttml || fallback || prefs.source) && sheet && (
         <small className="lyric-source">{sheet.source}</small>
       )}
     </div>

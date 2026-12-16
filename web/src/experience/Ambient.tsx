@@ -13,19 +13,28 @@ function CoverWash({ src }: { src: string }) {
     const image = new Image();
     image.decoding = "async";
     image.onload = () => {
-      const tiny = document.createElement("canvas");
-      tiny.width = 12;
-      tiny.height = 8;
-      const layer = tiny.getContext("2d");
+      const scale = 512 / Math.min(image.naturalWidth, image.naturalHeight);
+      const w = image.naturalWidth * scale,
+        h = image.naturalHeight * scale;
+      const buffer = document.createElement("canvas");
+      buffer.width = buffer.height = 512;
+      const layer = buffer.getContext("2d");
       if (!layer) return;
-      layer.drawImage(image, 0, 0, 12, 8);
+      layer.drawImage(image, (512 - w) / 2, (512 - h) / 2, w, h);
+      // A multi-resolution pass gives Safari the same soft falloff without canvas filters.
+      for (const edge of [128, 32, 12, 32, 128, 256]) {
+        const temp = document.createElement("canvas");
+        temp.width = temp.height = edge;
+        const surface = temp.getContext("2d");
+        if (!surface) return;
+        surface.imageSmoothingQuality = "high";
+        surface.drawImage(buffer, 0, 0, edge, edge);
+        buffer.width = buffer.height = edge;
+        layer.drawImage(temp, 0, 0);
+      }
       ctx.imageSmoothingQuality = "high";
-      ctx.filter = "blur(7px)";
-      ctx.drawImage(tiny, -16, -12, 128, 88);
-      ctx.filter = "none";
-      ctx.fillStyle = "#ffffff04";
-      for (let i = 0; i < 1450; i++)
-        ctx.fillRect(Math.random() * 96, Math.random() * 64, 1, 1);
+      ctx.filter = "blur(36px) saturate(195%) contrast(108%)";
+      ctx.drawImage(buffer, -130, -130, 772, 772);
       node.dataset.ready = "true";
     };
     const sources = artworkSources(src, 100);
@@ -41,7 +50,7 @@ function CoverWash({ src }: { src: string }) {
       image.onerror = null;
     };
   }, [src]);
-  return <canvas width={96} height={64} ref={canvas} />;
+  return <canvas width={512} height={512} ref={canvas} />;
 }
 export function Ambient({ src }: { src?: string | null }) {
   const palette = useArtworkColor(src);
@@ -50,19 +59,19 @@ export function Ambient({ src }: { src?: string | null }) {
     <div
       className="ambient"
       aria-hidden="true"
-      style={{ backgroundColor: palette?.background || "#101014" }}
+      style={{ backgroundColor: palette?.background || "#20090c" }}
     >
       <div
         className="ambient-field"
         style={{
           backgroundImage:
             "radial-gradient(ellipse at 18% 90%, " +
-            (a || "#28282b") +
+            (a || "#95132c") +
             ", transparent 70%), radial-gradient(ellipse at 72% 15%, " +
-            (b || "#37373a") +
+            (b || "#cc451d") +
             ", transparent 67%),linear-gradient(130deg," +
-            (c || "#252528") +
-            ",#09090d)",
+            (c || "#42100e") +
+            ",#100605)",
         }}
       >
         {src && <CoverWash key={src} src={src} />}

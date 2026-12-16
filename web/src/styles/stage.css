@@ -6,7 +6,6 @@
   z-index: -1;
   overflow: hidden;
   isolation: isolate;
-  transition: background-color 0.65s ease;
 }
 .ambient-field,
 .ambient-field canvas {

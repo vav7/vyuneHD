@@ -47,16 +47,7 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.028em; }
   --vy-line: #ffffff24;
   --vy-accent: #ff6586;
   --vy-soft: #ffffffa8;
-  --vy-spring: linear(
-    0,
-    0.18 8%,
-    0.59 21%,
-    0.91 35%,
-    1.035 51%,
-    1.02 68%,
-    0.998 87%,
-    1
-  );
+  --vy-spring: cubic-bezier(.22,1,.36,1);
 }
 html[data-vy-theme="light"] {
   color-scheme: light;
@@ -151,9 +142,7 @@ html .mc-frame {
 }
 html .track-row {
   border-radius: 14px;
-  transition:
-    background-color 0.32s var(--vy-spring),
-    scale 0.36s var(--vy-spring);
+  transition: scale 0.36s var(--vy-spring);
 }
 html .track-row:hover {
   background: #8882;
@@ -167,4 +156,11 @@ html .track-row:hover {
   .track-row {
     transition: none !important;
   }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(.mc-frame, .vy-full) :where(button, a) {
+    transition: scale .24s var(--vy-spring), opacity .24s var(--vy-spring);
+  }
+  :where(.mc-frame, .vy-full) a:active { scale: .96; }
 }

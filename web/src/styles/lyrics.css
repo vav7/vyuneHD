@@ -7,8 +7,6 @@ am-lyrics {
     BlinkMacSystemFont,
     'Inter Variable',
     'Inter',
-    'Hind',
-    'Noto Sans Devanagari',
     system-ui,
     sans-serif;
   font-weight: 700;
@@ -82,3 +80,7 @@ am-lyrics {
     padding: 62px 0 174px !important;
   }
 }
+
+.lyric-source {transition:opacity 280ms ease}
+.vy-full[data-idle="true"] .vy-lyrics {--credit-opacity:0;--credit-events:none}
+.vy-full[data-idle="true"] .lyric-source {opacity:0;pointer-events:none}

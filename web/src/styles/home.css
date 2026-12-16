@@ -85,7 +85,6 @@
   background: transparent;
   border-radius: 0;
   padding: 0;
-  transition: color 0.24s var(--vy-spring);
   outline-offset: -2px;
 }
 .discovery .choices button[aria-pressed="true"],

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { change, useOptions } from "./Options";
-import { useCallback } from "react";
+import { useCallback, useLayoutEffect } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ChevronDown, Maximize, Minimize } from "lucide-react";
@@ -125,7 +125,7 @@ function ScreenToggle() {
   );
 }
 export default function PlayerStage({ track }: { track: Track }) {
-  const { lyrics, sidePanel: panel } = usePanel();
+  const { view, lyrics, sidePanel: panel } = usePanel();
   const mv = useQuery({
     queryKey: ["mv-resolve-v9", track.id, track.title, track.artists.join("|")],
     queryFn: ({ signal }) => api.resolveMv(track, signal),
@@ -137,14 +137,40 @@ export default function PlayerStage({ track }: { track: Track }) {
   const [failed, setFailed] = useState(false);
   const videoId = track.mvVideoId || mv.data?.videoId;
   const watching = watch === track.id;
+  const [expanded, setExpanded] = useState(false);
+  const cinema = watching && expanded && !lyrics && !panel;
+  useEffect(() => {
+    if (!cinema) return;
+    const collapse = (e: KeyboardEvent) => {
+      if (
+        e.key !== "Escape" ||
+        document.querySelector(".more-sheet,.vy-volume-popup")
+      )
+        return;
+      e.preventDefault();
+      e.stopPropagation();
+      setExpanded(false);
+    };
+    window.addEventListener("keydown", collapse, true);
+    return () => window.removeEventListener("keydown", collapse, true);
+  }, [cinema]);
+  function selectMode(mode: string) {
+    setExpanded(false);
+    change({ mv: mode === "MV" ? track.id : null });
+    view(mode === "Lyrics", mode !== "MV");
+  }
   const fail = useCallback(() => {
     change({ mv: null });
     setFailed(true);
   }, []);
-  useEffect(() => {
-    if (track.isVideo && track.mvVideoId) change({ mv: track.id });
+  useLayoutEffect(() => {
+    setExpanded(!!track.mvVideoId);
+    if (track.mvVideoId) {
+      change({ mv: track.id });
+      view(false, false);
+    }
     setFailed(false);
-  }, [track.id]);
+  }, [track.id, track.mvVideoId]);
   useEffect(() => {
     if (watching && !videoId && !mv.isFetching) fail();
   }, [watching, videoId, mv.isFetching, fail]);
@@ -160,6 +186,7 @@ export default function PlayerStage({ track }: { track: Track }) {
     <motion.div
       ref={root}
       tabIndex={-1}
+      data-cinema={cinema}
       data-full-screen
       className="vy-full"
       data-view={
@@ -171,7 +198,9 @@ export default function PlayerStage({ track }: { track: Track }) {
               ? "lyrics"
               : "art"
       }
-      initial={{ opacity: 0 }}
+      initial={{ opacity: 0, y: "8%" }}
+      exit={{ opacity: 0, y: "8%" }}
+      transition={{ duration: 0.38, ease: [0.32, 0.72, 0, 1] }}
       animate={{ y: 0, opacity: 1 }}
     >
       <Ambient src={thumbCandidates(track)[0]} />
@@ -188,12 +217,32 @@ export default function PlayerStage({ track }: { track: Track }) {
         >
           <ChevronDown />
         </button>
+        <div className="view-toggle" role="group" aria-label="Player mode">
+          {["Art", "Lyrics", "MV"].map((mode) => {
+            const active =
+              !panel && mode === (lyrics ? "Lyrics" : watching ? "MV" : "Art");
+            return (
+              <button
+                key={mode}
+                aria-pressed={active}
+                onClick={() => selectMode(mode)}
+              >
+                {active && <motion.span layoutId="stage-mode" />}
+                {mode}
+              </button>
+            );
+          })}
+        </div>
         <div className="stage-tools">
           <ScreenToggle />
         </div>
       </header>
       <div className="vy-album" data-mv={watching}>
-        <motion.div layout="position" className="vy-poster">
+        <motion.div
+          layout
+          transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
+          className="vy-poster"
+        >
           <Suspense fallback={<Art item={track} size={900} />}>
             <MotionCover
               watching={watching}
@@ -204,8 +253,18 @@ export default function PlayerStage({ track }: { track: Track }) {
               track={track}
             />
           </Suspense>
+          {watching && (
+            <button
+              className="expand-mv"
+              aria-label={cinema ? "Collapse video" : "Expand video"}
+              onClick={() => {
+                if (!cinema) view(false, false);
+                setExpanded(!cinema);
+              }}
+            />
+          )}
         </motion.div>
-        <Transport />
+        <Transport stage />
       </div>
       {panel === "up-next" ? (
         <Tracks tracks={p.queue} queue />

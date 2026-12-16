@@ -34,6 +34,7 @@ import { spotifyTrack } from './spotify.js';
 import { artistArt, trackMotionArt, trackMusicVideos, warmAppleCatalog, appleCuratedPlaylists, appleChartSongs, appleNewAlbums, appleAlbumPage, appleCatalogToken, appleCatalogGet } from './appleart.js';
 import { ranked as rankRecordings, score as scoreRecording, toMatchCandidate } from './match.js';
 import { saavnPlaylist } from './feeds.js';
+import { wikiSocial } from './social.js';
 import { cleanTitle } from './lyrics/text.js';
 import { proxyVideoStream } from './videoStream.js';
 
@@ -820,7 +821,7 @@ async function artistPage(id,preview) {
   if(!page && !seed) return null;
   const result={...seed,...page,id};
   result.listeners ||= channel?.subtitle?.match(/([\d,.]+\s*[KMB]?)\s*monthly audience/i)?.[1];
-  if(uc && !result.social) result.social={YouTube:'https://www.youtube.com/channel/'+uc};
+  if (!result.preview && !Object.keys(result.social || {}).length) result.social = await wikiSocial(result.name);
   if(seed && !page?.thumb) Object.assign(result,{thumb:seed.thumb,portrait:true});
   if(seed && page?.thumb) result.portrait=false;
   if(!result.preview) {
@@ -839,7 +840,7 @@ async function artistPage(id,preview) {
 app.get('/api/artist',async c=>{
   const id=c.req.query('id');
   if(!id) return c.json({error:'id required'},400);
-  const key='artist3:'+id;
+  const key='artist4:'+id;
   const page=c.req.query('preview')==='1' && !artistCache.cache.peek(key)
     ? await artistPage(id,true) : await artistCache.resolve(key,()=>artistPage(id,false),a=>a?.listeners && a?.sections?.length?undefined:60000);
   return page?c.json(page):c.json({error:'not_found'},404);
