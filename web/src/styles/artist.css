@@ -27,7 +27,7 @@
 .artist-banner :is(img, video) {
   object-fit: cover;
   object-position: center 32%;
-  mask-image: linear-gradient(black 50%, #000e 64%, #0008 81%, transparent);
+  mask-image: linear-gradient(black 62%, #000f 72%, #000a 86%, transparent);
 }
 .artist-banner :is(img, video) {
   transition: opacity 0.45s ease-out;

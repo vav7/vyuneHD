@@ -337,8 +337,8 @@ async function lookup(params, forceSource, cacheKey) {
     let env = {};
     if (provider.needsRecording || ['lyricsplus', 'amll', 'betterlyrics-ttml', 'betterlyrics-qq', 'netease', 'kugou', 'lrc.red'].includes(provider.id)) {
       const [recording, identity] = await Promise.all([
-        withTimeout(recordingP, 700, { isrc: null, hit: null }),
-        withTimeout(identityP, 700, null),
+        withTimeout(recordingP, ctx.isrc ? 0 : 120, { isrc: null, hit: null }),
+        withTimeout(identityP, 120, null),
       ]);
       env = { recording };
       if (identity?.canonical) {
@@ -357,14 +357,14 @@ async function lookup(params, forceSource, cacheKey) {
     if (res && usable(res)) remember(bk, [res]);
     return res;
   });
-  const env = { recording: await withTimeout(recordingP, 50, { isrc: null, hit: null }) };
+
 
   const { sheet: first, upgrade } = await race.pick(deadline);
 
   if (!first) {
     // Nothing from the first pass: canonical names are the best hope, then the words-only fallback.
     let winner = null;
-    for (const sheet of await secondChance(ctx, io, env)) if (!winner || sheetScore(sheet) > sheetScore(winner)) winner = sheet;
+    for (const sheet of await secondChance(ctx, io, {recording:await recordingP})) if (!winner || sheetScore(sheet) > sheetScore(winner)) winner = sheet;
     winner ||= await withTimeout(plainFallback(ctx, io).catch(() => null), 4_000, null);
     return winner ? answerFor(bk, winner, [winner, ...race.heard()], false) : null;
   }
@@ -410,6 +410,15 @@ async function lookup(params, forceSource, cacheKey) {
  *   null when nothing was found (the resolver negative-caches that for 30 s)
  */
 export function fetchLyrics(params, { refresh = false, forceSource = null } = {}) {
+  if (params.isLive || /\b(live|concert|unplugged|tiny desk|acoustic session)\b/i.test(params.title)) {
+    if (!params.videoId) return Promise.resolve(null);
+    const key = 'live:' + params.videoId;
+    if (refresh) answers.cache.delete(key);
+    return answers.resolve(key, async () => {
+      const hit = await runProvider(PROVIDERS.find(p => p.id === 'yt'), {...params,isLive:true}, createIo(), {});
+      return hit && hasLineSync(hit) ? {status:'ok',primary:present(hit),alternates:[]} : null;
+    },answerTtl);
+  }
   const key = `ly3:${params.isrc || params.videoId || ""}|${normKey(cleanTitle(params.title || '') || params.title)}|${normKey(params.artist)}|${normKey(params.q || '')}|${Math.round(params.duration || 0)}|${forceSource || ''}`;
   if (refresh) answers.cache.delete(key);
   return answers.resolve(key, () => lookup(params, forceSource, key), answerTtl);

@@ -25,7 +25,6 @@ export default function MotionCover({
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [still, setStill] = useState(false);
-  const [waiting, setWaiting] = useState(false);
   const reduced = useReducedMotion();
   const enabled = !reduced && currentTier() !== "low";
   const { data } = useQuery({
@@ -43,7 +42,7 @@ export default function MotionCover({
   const [retry, setRetry] = useState<string | null>(null);
   const musicVideo = videoId
     ? videoStreamUrl(videoId) + (retry === videoId ? "?refresh=1" : "")
-    : data?.mv?.url;
+    : undefined;
   // Limit speculative work to the 256 KiB opening range on desktop.
   useEffect(() => {
     if (!videoId || !enabled || watching) return;
@@ -175,12 +174,10 @@ export default function MotionCover({
     let timeout = 0;
     const ready = () => {
       clearTimeout(timeout);
-      setWaiting(false);
     };
     const buffer = () => {
       if (!watching) return;
       clearTimeout(timeout);
-      setWaiting(true);
       timeout = window.setTimeout(() => {
         if (live && el.readyState < 2) fail();
       }, 12000);
@@ -220,14 +217,10 @@ export default function MotionCover({
           muted
           playsInline
           loop
-          onLoadedData={(e) => (e.currentTarget.dataset.ready = "true")}
+          preload="auto"
         />
       )}
-      {watching && waiting && (
-        <span role="status" className="vy-pane buffering">
-          Buffering…
-        </span>
-      )}
+
     </>
   );
 }

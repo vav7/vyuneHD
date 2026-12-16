@@ -1,3 +1,4 @@
+import {liveTrack} from "./types";
 /* api.ts — typed API client (thin fetch layer; TanStack React Query owns caching) */
 
 import {albumTitle} from "@/lib/types";
@@ -39,21 +40,6 @@ export const api = {
 
   stream: (track: Track, refresh = false, signal?: AbortSignal, wrapper = 'auto', warm=false) => {
     const warmPath='/api/audio/warm/'+enc(track.id);
-    if (track.source === 'saavn') {
-      const p = new URLSearchParams({
-        id: track.id,
-        title: track.title || '',
-        artist: (track.artists || []).join(', '),
-        album: albumTitle(track) || '',
-        duration: track.duration ? String(track.duration) : '',
-      });
-      if (track.explicit === true) p.set('explicit', '1');
-      if (supportsOpusMse()) p.set('codec', 'opus');
-      if (refresh) p.set('refresh', '1');
-      if (wrapper !== 'auto') p.set('wrapper', wrapper);
-      p.set('source','saavn');
-      return getJSON<StreamResult>((warm?warmPath:'/api/saavn/stream')+'?'+p, signal);
-    }
     const p = new URLSearchParams({
       id: track.id,
       title: track.title || '',
@@ -63,7 +49,8 @@ export const api = {
     });
     if (track.explicit === true) p.set('explicit', '1');
     if (supportsOpusMse()) p.set('codec', 'opus');
-    if(track.mvVideoId===track.id && track.isVideo)p.set('videoAudio','1');
+    if(track.isrc)p.set('isrc',track.isrc);
+    if(liveTrack(track) && track.source==='yt')p.set('videoAudio','1');
     // An upload or video-still track is not a guaranteed studio recording:
     // resolve its official studio song recording before streaming.
     if (track.isUpload || track.isVideo || isVideoThumbnail(track.thumb)) p.set('upload', '1');
@@ -83,6 +70,7 @@ export const api = {
       album: albumTitle(track) || '',
       duration: track.duration ? String(track.duration) : '',
     });
+    if(liveTrack(track)) p.set('live','1');
     if (track.source === 'yt') p.set('videoId', track.id);
     if(track.isrc) p.set('isrc',track.isrc);
     if(track.appleMusicId) p.set('musicId',track.appleMusicId);
@@ -166,6 +154,8 @@ export const api = {
         album: albumTitle(track) || '',
         duration: track.duration ? String(track.duration) : '',
       });
+      if(track.isrc)p.set('isrc',track.isrc);
+      if(track.isUpload || track.isVideo)p.set('upload','1');
       return await getJSON<{ videoId: string | null; title?: string; thumbnail?: string; available?: boolean }>(`/api/mv/resolve?${p}`, signal);
     } catch {
       return { videoId: null, available: false };

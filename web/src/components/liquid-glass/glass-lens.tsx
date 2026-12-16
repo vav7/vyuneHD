@@ -449,7 +449,7 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
       const b = el.getBoundingClientRect()
       if (b.width < 2 || b.height < 2) return null
       const c = engine.resolveColor(getComputedStyle(hl).backgroundColor)
-      color = [c[0], c[1], c[2]]
+      color = [c[0]*c[3], c[1]*c[3], c[2]*c[3]]
       const s = engine.resolveColor(surfaceColorOf(root.parentElement))
       surface = [s[0], s[1], s[2]]
       const t = engine.resolveColor(getComputedStyle(root).backgroundColor)

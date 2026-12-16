@@ -112,9 +112,6 @@
   margin-top: 32px;
   line-height: 1.55;
 }
-.editorial summary {
-  cursor: pointer;
-}
 .track-credits {
   display: inline-block;
   max-width: 100%;
@@ -139,13 +136,6 @@
 .track-row .vy-info small {
   display: flex;
   align-items: center;
-}
-.editorial details[open] summary {
-  font-size: 0;
-}
-.editorial details[open] summary:after {
-  content: "Less";
-  font-size: 14px;
 }
 .editorial small {
   padding: 4px 12px;
@@ -200,36 +190,25 @@
 .vy-full .vy-poster video {
   position: absolute;
   inset: 0;
-  opacity: 0;
-  transition: opacity 0.3s;
-}
-.vy-full .vy-poster video[data-ready] {
+
   opacity: 1;
 }
 .vy-full[data-view="mv"] {
   grid-template-columns: 1fr;
 }
 .vy-full[data-view] .vy-album[data-mv="true"] {
-  width: min(760px, 54vw, 106.66vh);
+  width: min(840px, 60vw, 114vh);
   max-width: 100%;
   display: block;
 }
 .vy-full[data-view] .vy-album[data-mv="true"] .vy-poster {
   display: block;
   aspect-ratio: 16/9;
-  max-height: 60vh;
+  max-height: 64vh;
   width: 100%;
 }
 .vy-album[data-mv="true"] video {
-  object-fit: contain;
-  background: black;
-}
-.vy-album .buffering {
-  position: absolute;
-  bottom: 12px;
-  left: 14px;
-  padding: 6px 12px;
-  font-size: 13px;
+  object-fit: cover;
 }
 .stage-film canvas {
   position: absolute;
@@ -391,4 +370,173 @@
       transform: translateY(8px);
     }
   }
+}
+
+#scrollable-page.mc-col-page {
+  scrollbar-gutter: stable;
+}
+.lyric-strip .instrumental {
+  color: rgba(255, 255, 255, 0.58);
+  font-weight: 500;
+}
+.instrumental i {
+  display: inline-block;
+  font-style: normal;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .instrumental i {
+    animation: note-breathe 1.8s ease-in-out infinite alternate;
+  }
+  @keyframes note-breathe {
+    from {
+      opacity: 0.55;
+      scale: 0.94;
+    }
+    to {
+      opacity: 1;
+      scale: 1.06;
+    }
+  }
+}
+html[data-vy-theme]
+  :is(
+    .song-menu[data-glass-popup],
+    .song-menu[data-glass-off],
+    .more-sheet,
+    .suggestions,
+    .vy-volume-popup,
+    .source-list
+  ) {
+  background: rgba(22, 22, 28, 0.56);
+  backdrop-filter: blur(36px) saturate(210%) brightness(1.08);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow:
+    0 20px 50px rgba(0, 0, 0, 0.45),
+    inset 0 0.75px 0 rgba(255, 255, 255, 0.28);
+  border-radius: 16px;
+  color: white;
+}
+.source-list {
+  max-height: 30dvh;
+  overflow: auto;
+}
+.vy-actions .more-sheet .source-list button {
+  padding-inline: 14px;
+  justify-content: space-between;
+  border-radius: 0;
+}
+.source-list button + button {
+  border-top: 0.5px solid #ffffff22;
+}
+.source-list button:hover {
+  background: #ffffff14;
+}
+.artist-actions button.vy-pane {
+  background: #ffffff20;
+  backdrop-filter: blur(24px) saturate(180%);
+  transition: scale 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
+}
+.artist-actions button.vy-pane:first-child:not([aria-pressed]) {
+  background: #fa2d48;
+}
+.artist-actions button.vy-pane[aria-pressed] {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+  border-radius: 50%;
+}
+.artist-actions button[aria-pressed="true"] svg {
+  color: #fa2d48;
+}
+.artist-actions button svg {
+  width: 18px;
+  height: 18px;
+}
+.artist-page .editorial.vy-pane {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+  padding: 24px;
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 0.5px solid rgba(255, 255, 255, 0.15);
+  box-shadow: inset 0 0.75px 0 rgba(255, 255, 255, 0.24);
+}
+.editorial > img {
+  width: clamp(140px, 14vw, 168px);
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 14px;
+}
+.editorial > div:only-child {
+  grid-column: 1/-1;
+}
+.editorial .bio-toggle {
+  display: block;
+  width: 100%;
+  height: auto;
+  text-align: left;
+  line-height: 24px;
+  font-size: 16px;
+  color: inherit;
+  white-space: normal;
+  opacity: 1;
+}
+.bio-toggle > span {
+  display: block;
+  overflow: hidden;
+  transition: max-height 0.35s var(--vy-spring);
+}
+.bio-toggle > span > span {
+  display: block;
+}
+.bio-toggle[aria-expanded="false"] > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+.bio-toggle strong {
+  font-size: 13px;
+  color: var(--vy-soft);
+}
+@media (max-width: 560px) {
+  .artist-page .editorial.vy-pane {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+}
+.vy-volume-popup:after {
+  content: "";
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 24px;
+}
+.vy-volume-popup input[type="range"] {
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(white, white) left center no-repeat
+    rgba(255, 255, 255, 0.18);
+  transition: height 0.22s cubic-bezier(0.2, 1.5, 0.35, 1);
+  cursor: pointer;
+  padding-block: 9px;
+  background-clip: content-box;
+  background-origin: content-box;
+  box-sizing: content-box;
+}
+.vy-volume-popup input[type="range"]:is(:hover, :active, :focus-visible) {
+  height: 7px;
+}
+.vy-volume-popup input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1px;
+  height: 1px;
+  background: transparent;
+}
+.vy-volume-popup input::-moz-range-thumb {
+  width: 1px;
+  height: 1px;
+  background: transparent;
+  border: none;
 }

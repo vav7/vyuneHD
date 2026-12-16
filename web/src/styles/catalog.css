@@ -96,11 +96,7 @@ form.vy-query input {
   top: 48px;
   left: 0;
   right: 0;
-  background: var(--vy-base);
-  border: 1px solid var(--vy-line);
-  border-radius: 12px;
   padding: 6px;
-  box-shadow: 0 14px 38px #0003;
 }
 .suggestions button {
   display: flex;

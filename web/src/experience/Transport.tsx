@@ -3,6 +3,8 @@ import type { Track } from "@/lib/types";
 import { useEffect, useRef, useState } from "react";
 import {
   Star,
+  Volume,
+  Volume1,
   Volume2,
   VolumeX,
   List,
@@ -203,6 +205,11 @@ export function Transport({ stage = false }: { stage?: boolean }) {
         </button>
         <div
           className="vy-volume"
+          onMouseEnter={() => setVolume(true)}
+          onFocus={() => setVolume(true)}
+          onMouseLeave={(e) => {
+            if (!e.currentTarget.matches(":focus-within")) setVolume(false);
+          }}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget)) setVolume(false);
           }}
@@ -217,9 +224,17 @@ export function Transport({ stage = false }: { stage?: boolean }) {
           <button
             aria-label="Volume"
             aria-expanded={volume}
-            onClick={() => setVolume(!volume)}
+            onClick={player.toggleMute}
           >
-            {player.muted ? <VolumeX /> : <Volume2 />}
+            {player.muted || !player.volume ? (
+              <VolumeX />
+            ) : player.volume < 0.33 ? (
+              <Volume />
+            ) : player.volume < 0.67 ? (
+              <Volume1 />
+            ) : (
+              <Volume2 />
+            )}
           </button>
           <AnimatePresence>
             {volume && (
@@ -231,10 +246,22 @@ export function Transport({ stage = false }: { stage?: boolean }) {
                 transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
               >
                 <button aria-label="Mute" onClick={player.toggleMute}>
-                  {player.muted ? <VolumeX /> : <Volume2 />}
+                  {player.muted || !player.volume ? (
+                    <VolumeX />
+                  ) : player.volume < 0.33 ? (
+                    <Volume />
+                  ) : player.volume < 0.67 ? (
+                    <Volume1 />
+                  ) : (
+                    <Volume2 />
+                  )}
                 </button>
                 <input
                   type="range"
+                  style={{
+                    backgroundSize:
+                      (player.muted ? 0 : player.volume * 100) + "% 100%",
+                  }}
                   aria-label="Volume level"
                   min="0"
                   max="1"

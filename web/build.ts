@@ -15,7 +15,7 @@ async function runTailwind(watch = false) {
       path.join(WEB, 'src/index.css'),
       '-o',
       path.join(ASSETS, 'index.css'),
-      ...(watch ? ['--watch'] : []),
+      ...(watch ? ['--watch'] : ['--minify']),
     ],
     { cwd: ROOT, stdout: 'inherit', stderr: 'inherit' },
   );

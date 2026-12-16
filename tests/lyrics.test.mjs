@@ -126,6 +126,21 @@ try {
   assert.equal(upgraded.primary.source, 'Complete');
   assert.equal(upgraded.primary.isWordSynced, true);
   assert.ok(!upgraded.upgrading);
+
+  const calls = [];
+  PROVIDERS.splice(0, PROVIDERS.length,
+    { id: 'studio', label: 'Studio', run: () => { calls.push('studio'); return sheet; } },
+    { id: 'yt', label: 'Captions', run: ctx => {
+      calls.push([ctx.videoId, ctx.isLive]);
+      return ctx.videoId === 'performance' ? sheet : null;
+    } },
+  );
+  const live = await fetchLyrics({...request, title:'Tiny Desk', videoId:'performance'}, {forceSource:'studio'});
+  assert.equal(live.primary.source, 'Captions');
+  assert.deepEqual(live.alternates, []);
+  assert.equal(await fetchLyrics({...request, isLive:true, videoId:'another'}), null);
+  assert.equal(await fetchLyrics({...request, title:'Concert', videoId:null}), null);
+  assert.deepEqual(calls, [['performance',true], ['another',true]]);
 } finally {
   PROVIDERS.splice(0, PROVIDERS.length, ...saved);
 }

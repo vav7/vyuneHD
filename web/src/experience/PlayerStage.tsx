@@ -1,3 +1,4 @@
+import {liveTrack} from "@/lib/types";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { change, useOptions } from "./Options";
@@ -127,15 +128,15 @@ function ScreenToggle() {
 export default function PlayerStage({ track }: { track: Track }) {
   const { view, lyrics, sidePanel: panel } = usePanel();
   const mv = useQuery({
-    queryKey: ["mv-resolve-v9", track.id, track.title, track.artists.join("|")],
+    queryKey: ["mv-resolve-v10", track.id, track.title, track.artists.join("|")],
     queryFn: ({ signal }) => api.resolveMv(track, signal),
-    enabled: !track.mvVideoId,
+    enabled: !liveTrack(track),
 
     staleTime: (query) => (query.state.data?.videoId ? 6 * 3600_000 : 30_000),
   });
   const { mv: watch } = useOptions();
   const [failed, setFailed] = useState(false);
-  const videoId = track.mvVideoId || mv.data?.videoId;
+  const videoId = liveTrack(track) ? (track.source==="yt" ? track.id : undefined) : mv.data?.videoId;
   const watching = watch === track.id;
   const [expanded, setExpanded] = useState(false);
   const cinema = watching && expanded && !lyrics && !panel;
@@ -198,9 +199,9 @@ export default function PlayerStage({ track }: { track: Track }) {
               ? "lyrics"
               : "art"
       }
-      initial={{ opacity: 0, y: "8%" }}
-      exit={{ opacity: 0, y: "8%" }}
-      transition={{ duration: 0.38, ease: [0.32, 0.72, 0, 1] }}
+      initial={{ opacity: 0.92, y: "100%" }}
+      exit={{ opacity: 0.85, y: "100%" }}
+      transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
       animate={{ y: 0, opacity: 1 }}
     >
       <Ambient src={thumbCandidates(track)[0]} />

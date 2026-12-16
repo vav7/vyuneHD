@@ -113,12 +113,12 @@ export default function App() {
           <main id="scrollable-page" ref={main} className="mc-col-page">
             <AnimatePresence mode="popLayout" initial={false}>
               <motion.div
-                exit={{ opacity: 0, y: -5 }}
+                exit={{ opacity: 0 }}
                 className="route-content"
                 key={url}
-                initial={{ opacity: 0.25, y: 5 }}
-                transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-                animate={{ opacity: 1, y: 0 }}
+                initial={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+                animate={{ opacity: 1 }}
               >
                 <Catalog path={path} />
               </motion.div>
@@ -159,19 +159,20 @@ export default function App() {
         <dialog
           ref={dialog}
           aria-label="Now Playing"
-          onCancel={() => p.setFullscreen(false)}
+          onCancel={(e) => {
+            e.preventDefault();
+            p.setFullscreen(false);
+          }}
         >
-          <AnimatePresence
-            onExitComplete={() => {
-              if (!full) dialog.current?.close();
-            }}
-          >
-            {full && (
-              <Suspense fallback={null}>
-                <PlayerStage track={track} />
-              </Suspense>
-            )}
-          </AnimatePresence>
+          <Suspense fallback={null}>
+            <AnimatePresence
+              onExitComplete={() => {
+                if (!full) dialog.current?.close();
+              }}
+            >
+              {full && <PlayerStage key="player-stage" track={track} />}
+            </AnimatePresence>
+          </Suspense>
         </dialog>
       </PanelContext.Provider>
     </MotionConfig>

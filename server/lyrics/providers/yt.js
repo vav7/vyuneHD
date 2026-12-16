@@ -197,6 +197,12 @@ export default {
     try {
       const yt = await getYT();
       let videoId = ctx.videoId;
+      if (ctx.isLive) {
+        if (!videoId) return null;
+        const url = pickBestCaptionTrack(await getCaptionTracks(yt, videoId));
+        const lines = url && await parseCaptionTrack(url, io);
+        return lines ? { lines } : null;
+      }
 
       // If no videoId provided, search for official track
       if (!videoId && ctx.title) {

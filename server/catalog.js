@@ -1,5 +1,5 @@
 import { AsyncResolver, TTLCache, safeFetch, withTimeout } from './cache.js';
-import { normKey, splitArtists } from './normalize.js';
+import { normKey, normalizeTrack, splitArtists } from './normalize.js';
 
 const cache = new AsyncResolver(new TTLCache({ max: 350 }), { ttl: 600000 });
 async function request(path) {
@@ -230,4 +230,23 @@ export async function catalogTrack(id) {
 export async function recordingCode(id) {
   if (!/^dz:\d+$/.test(id)) return null;
   return (await dz('track/' + id.slice(3)))?.isrc;
+}
+
+const versions = /\b(?:slowed|reverb|8d|nightcore|sped[ -]+up|mashup|cover|remix|fan[ -]*made|status|shorts|karaoke|lyrical)\b/gi;
+export function allowedVersion(candidate, requested) {
+  const terms = text => (String(text).toLowerCase().match(versions)||[]).map(t=>t.replace(/[ -]/g,''));
+  const allowed = new Set(terms(requested));
+  return terms(candidate).every(term=>allowed.has(term));
+}
+
+export async function playbackIdentity({id,title,artist,duration,isrc,upload}) {
+  const code=String(isrc||'').replace(/-/g,'').toUpperCase();
+  const raw=/^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(code)
+    ? await withTimeout(dz('track/isrc:'+code).catch(()=>null),650,null) : null;
+  const official=raw?.artist?.id && raw.title ? track(raw) : null;
+  const untrusted=!official && !/^(apple|dz):\d+$/.test(id) && (upload || !isrc);
+  const strip=untrusted && !allowedVersion(title,'');
+  const base=strip ? title.replace(/\s*[\[(][^\])]*[\])]/g, part=>allowedVersion(part,'')?part:' ').replace(versions,' ').replace(/[\[\]()|+]/g,' ').replace(/[-–—\s]+$/,'').replace(/\s+/g,' ').trim() : title;
+  const t=normalizeTrack(official || {title:base,artists:[artist],duration:strip?0:duration,isrc:code});
+  return {title:t.title.trim(),primaryArtist:t.artists[0]||artist,durationSec:t.durationSec,isrc:t.isrc};
 }

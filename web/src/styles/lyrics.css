@@ -88,7 +88,11 @@ am-lyrics {
 .lyric-strip {
   position: relative;
   height: 38px;
-  font: 700 clamp(16px, 2vw, 22px)/38px "MC SF Pro Display", sans-serif;
+  font: 650 clamp(16px, 2vw, 22px)/38px 'SF Pro Rounded','Inter Variable','Inter',-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  font-optical-sizing:auto;
+  font-feature-settings:"cv02","cv03","cv04","cv11";
+  letter-spacing:-.014em;
+  -webkit-font-smoothing:antialiased;
   font-synthesis: none;
   text-align: center;
   color: white;

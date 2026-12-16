@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mergeCatalog, catalog } from '../server/catalog.js';
+import { mergeCatalog, catalog, playbackIdentity, allowedVersion } from '../server/catalog.js';
 import { normalizeTrack, splitArtists } from '../server/normalize.js';
 import { lyricsfile } from '../server/lyrics/providers/lrclib.js';
 import { PROVIDERS } from '../server/lyrics/providers/index.js';
@@ -96,3 +96,11 @@ try {
   globalThis.fetch = original;
 }
 console.log('Catalog, linked credits, lyric formats and opening cache passed');
+
+const upload = await playbackIdentity({id:'01234567890', title:'Song (Slowed + Reverb)',artist:'Singer',duration:250,upload:true});
+assert.equal(upload.title,'Song');
+assert.equal(upload.durationSec,0);
+for (const term of ['slowed','reverb','8d','nightcore','sped up','mashup','cover','remix','fan made','status','shorts','karaoke','lyrical']) {
+  assert.equal(allowedVersion('Song '+term,'Song'),false);
+  assert.equal(allowedVersion('Song '+term,'Song ('+term+')'),true);
+}

@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import "tailwindcss" source("./");
 @import "./styles/experience.css";
 @import "./styles/layout.css";
 @import "./styles/player.css";

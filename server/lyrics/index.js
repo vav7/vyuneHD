@@ -18,11 +18,12 @@ export function registerLyricsRoutes(app) {
   app.get('/api/lyrics', async (c) => {
     const title = text(c, 'title');
     const videoId = text(c, 'videoId');
-    const source = text(c, 'source');
+    const isLive = text(c,'live') === '1' || /\b(live|concert|unplugged|tiny desk|acoustic session)\b/i.test(title);
+    const source = isLive ? 'yt' : text(c, 'source');
     if (!title && !videoId) return c.json({ error: 'title (or videoId) required' }, 400);
 
     const seconds = parseFloat(c.req.query('duration') || '0');
-    const params = {
+    const params = { isLive,
       title,
       artist: text(c, 'artist'),
       album: text(c, 'album') || undefined,
@@ -30,7 +31,7 @@ export function registerLyricsRoutes(app) {
       videoId: videoId || undefined,
       channel: text(c, 'channel') || undefined,
       musicId:/^\d+$/.test(text(c,'musicId'))?text(c,'musicId'):undefined,
-      isrc: text(c,'isrc') || await withTimeout(recordingCode(text(c,'catalogId')),700,null) || undefined,
+      isrc: isLive ? undefined : text(c,'isrc') || await withTimeout(recordingCode(text(c,'catalogId')),700,null) || undefined,
       q: text(c, 'q') || undefined,
     };
     try {
@@ -45,7 +46,7 @@ export function registerLyricsRoutes(app) {
         if(!out?.primary) return c.body(null,204);
         return c.body(toTtml(out.primary),200,{'Content-Type':'application/ttml+xml; charset=utf-8'});
       }
-      if(out?.primary?.isWordSynced || (source && out?.primary?.isSynced)) return c.json({...out,ttml:toTtml(out.primary)});
+      if(out?.primary?.isSynced) return c.json({...out,ttml:toTtml(out.primary)});
       return c.json(out || (source ? { status: 'none', alternates: [], negative: true, reason: 'source', source } : { status: 'none', alternates: [], negative: true }));
     } catch (err) {
       console.error('[lyrics] route error:', err.message);

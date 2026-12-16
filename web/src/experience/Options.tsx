@@ -1,3 +1,5 @@
+import { liveTrack } from "@/lib/types";
+import { playerStore } from "@/store/player";
 import { useSyncExternalStore, useRef, useState, useEffect } from "react";
 import { Ellipsis } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -30,6 +32,8 @@ function subscribe(f: () => void) {
 export const useOptions = () => useSyncExternalStore(subscribe, () => state);
 export function LyricsSource() {
   const prefs = useOptions();
+  const live = playerStore.current && liveTrack(playerStore.current);
+  const [sources, showSources] = useState(false);
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -86,22 +90,51 @@ export function LyricsSource() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.96 }}
           >
-            <label>
-              Lyrics source
-              <select
-                value={prefs.source}
-                onChange={(e) => change({ source: e.target.value })}
-              >
-                <option value="">Automatic</option>
-                {"lyricsplus lrc.red betterlyrics-ttml betterlyrics-qq betterlyrics-kugou musixmatch lrcmux soda petitlyrics megalobiz qq lrclib unison amll bini netease kugou yt"
-                  .split(" ")
-                  .map((id) => (
-                    <option key={id} value={id}>
-                      {id}
-                    </option>
-                  ))}
-              </select>
-            </label>
+            <button
+              disabled={!!live}
+              aria-expanded={sources}
+              onClick={() => showSources(!sources)}
+            >
+              Lyrics source ·{" "}
+              {live ? "YouTube captions" : prefs.source || "Automatic"}
+            </button>
+            <AnimatePresence>
+              {!live && sources && (
+                <motion.div
+                  className="source-list"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: "auto", opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  {" lyricsplus lrc.red betterlyrics-ttml betterlyrics-qq betterlyrics-kugou musixmatch lrcmux soda petitlyrics megalobiz qq lrclib unison amll bini netease kugou yt"
+                    .split(" ")
+                    .map((id) => (
+                      <button
+                        key={id}
+                        aria-pressed={prefs.source === id}
+                        onClick={() => {
+                          change({ source: id });
+                          showSources(false);
+                        }}
+                      >
+                        {id || "Automatic"}
+                        {prefs.source === id && (
+                          <svg width="16" height="16" viewBox="0 0 16 16">
+                            <path
+                              d="M2 8l4 4 8-9"
+                              fill="none"
+                              stroke="currentColor"
+                              strokeWidth="2"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                        )}
+                      </button>
+                    ))}
+                </motion.div>
+              )}
+            </AnimatePresence>
             <label>
               Line motion
               <select

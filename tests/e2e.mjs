@@ -14,14 +14,14 @@ const server = spawn(process.execPath, ['server/index.js'], {
 process.on('exit', () => { try { server.kill('SIGKILL'); } catch {} });
 
 await wait(3000);
-const browser = await chromium.launch({ args: ['--no-sandbox', '--disable-gpu'] });
+const browser = await chromium.launch({ executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH || undefined, args: ['--no-sandbox', '--disable-gpu'] });
 const page = await browser.newPage({ viewport: { width: 1360, height: 860 } });
 const errors = [];
 page.on('pageerror', (e) => errors.push(e.message));
 
 try {
   await page.goto(BASE, { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('nav[aria-label="Main"]');
+  await page.waitForSelector('nav[aria-label="Main navigation"]');
   assert.ok((await page.title()).includes('VYUNE'));
 
   const home = await page.evaluate(() => fetch('/api/home').then((r) => r.json()));

@@ -22,7 +22,7 @@ import { etag } from 'hono/etag';
 import { TTLCache, AsyncResolver, withTimeout, persistCaches } from './cache.js';
 import * as yt from './yt.js';
 import { musicDto, normKey, isNotArtist } from './normalize.js';
-import { catalogTrack, catalogArtist, catalogAlbum, catalog } from './catalog.js';
+import { playbackIdentity, allowedVersion, catalogTrack, catalogArtist, catalogAlbum, catalog } from './catalog.js';
 import { ytPage } from './search.js';
 import * as saavn from './saavn.js';
 import { artistImages } from './artistimages.js';
@@ -212,13 +212,12 @@ app.get('/api/search', async (c) => {
 /**
  * GET /api/stream?id=<videoId>&title=&artist=&upload=1
  *   → { url, source: 'yt', mime, bitrate }
- * Resolve the selected YouTube Music recording first, then use a strict match
- * from its official Songs shelf and JioSaavn if that ID is unavailable.
+ * Verify studio recordings against the YouTube Music ATV shelf.
  * `refresh=1` bypasses the cache.
  */
 function officialSongMatches(tracks, title, artist, album, duration, isExplicit = null) {
   const candidates = (tracks || [])
-    .filter((track) => track?.id && !track.isUpload)
+    .filter((track) => track?.id && !track.isUpload && allowedVersion(track.title,title))
     .map(toMatchCandidate)
     .filter(Boolean);
   return rankRecordings(candidates, {
@@ -235,7 +234,7 @@ app.get('/api/audio/warm/:id',async c=>{
   const params=new URLSearchParams(new URL(c.req.url).search);
   params.set('id',c.req.param('id'));
   params.delete('refresh');
-  const path=params.get('source')==='saavn'?'/api/saavn/stream':'/api/stream';
+  const path='/api/stream';
   const result=await app.request(path+'?'+params);
   if(!result.ok)return result;
   const stream=await result.json();
@@ -258,34 +257,12 @@ app.get('/api/stream', async (c) => {
   const wrapper = String(c.req.query('wrapper') || 'auto');
   // The row is somebody's upload rather than the catalogue's own audio.
   const isUpload = c.req.query('upload') === '1';
-  const videoAudio = c.req.query('videoAudio')==='1' && /^[\w-]{11}$/.test(id);
+  const videoAudio = (c.req.query('videoAudio')==='1' || /\b(live|concert|unplugged|tiny desk|acoustic session)\b/i.test(rawTitle)) && /^[\w-]{11}$/.test(id);
   const expParam = c.req.query('explicit');
   const isExplicit = expParam === '1' || expParam === 'true' ? true : expParam === '0' || expParam === 'false' ? false : null;
 
-  let title = rawTitle;
-  let artist = rawArtist;
-  // Preserve featured artists (e.g. "Dracula (ft. JENNIE)") before cleanTitle strips credits
-  const featMatch = rawTitle.match(/(?:[([ ]|\b)(?:feat|ft|featuring)\.?\s+([^)\]]+)/i);
-  const featArtist = featMatch?.[1]?.trim() || '';
-  if (rawTitle.includes('|')) {
-    const parts = rawTitle.split('|').map((p) => p.trim()).filter(Boolean);
-    title = cleanTitle(parts[0], rawArtist);
-    if (!album && parts[1] && !isNotArtist(parts[1])) {
-      album = parts[1];
-    }
-  } else if (!artist && rawTitle.includes(' - ')) {
-    const parts = rawTitle.split(/\s*[-–—]\s*/);
-    artist = parts[0].trim();
-    title = cleanTitle(parts.slice(1).join(' - '), artist);
-  } else {
-    title = cleanTitle(rawTitle, rawArtist);
-  }
-  if (featArtist && !artist.toLowerCase().includes(featArtist.toLowerCase())) {
-    artist = artist ? `${artist}, ${featArtist}` : featArtist;
-  }
-  const streamSearchTitle = featArtist ? `${title} feat. ${featArtist}` : title;
-
-  const key = `st:${id}${videoAudio?':video':''}${isUpload ? ':u' : ''}${isExplicit === true ? ':e' : isExplicit === false ? ':c' : ''}${preferOpus ? ':opus' : ''}:${wrapper}`;
+  const target = videoAudio ? null : await resolveIdentity({id,title:rawTitle,artist:rawArtist,duration,isrc:c.req.query('isrc'),upload:isUpload});
+  const key = JSON.stringify(['studio',id,target,album,videoAudio,isExplicit,preferOpus,wrapper]);
   if (refresh) {
     streamCache.cache.delete(key);
     // Keep the shared browsing session alive during a single-track refresh.
@@ -298,195 +275,16 @@ app.get('/api/stream', async (c) => {
       return { ...o, proxy: `/api/media?${params}` };
     };
 
-    // Direct video stream for the selected YouTube ID (strictly rejects non-ATV / OMV cuts unless allowNonAtv)
-    const tryVideo = async (videoId, { allowNonAtv = false } = {}) => {
-      if (!videoId) return null;
+    const resolve = async videoId => {
       const stream = await yt.resolveStream(videoId, { preferOpus, wrapper }).catch(() => null);
-      if (!stream || (!allowNonAtv && stream.isVideoCut)) return null;
-      return withProxy({ url: stream.url, source: 'yt', mime: stream.mime, bitrate: stream.bitrate, contentLength: stream.contentLength });
+      return stream?.url ? withProxy({ url:stream.url, mime:stream.mime, bitrate:stream.bitrate, contentLength:stream.contentLength, videoId, source:'yt' }) : null;
     };
-
-    // Live performances must start on the same timebase as their picture.
-    if(videoAudio) {
-      const direct=await tryVideo(id,{allowNonAtv:true});
-      if(direct)return direct;
+    if (videoAudio) return resolve(id);
+    const matches = await verifiedSongs(target,album,isExplicit);
+    for (const hit of matches.slice(0,3)) {
+      const stream = await resolve(hit.id);
+      if (stream) return stream;
     }
-
-    // 1) Direct Saavn track (instant ~40ms resolution)
-    if (c.req.query('source') === 'saavn' || (!id.includes(':') && !/^[\w-]{11}$/.test(id))) {
-      const svTrack = await saavn.saavnDetails(id).catch(() => null);
-      if (svTrack) {
-        const media = await saavn.saavnStreamUrl(svTrack).catch(() => null);
-        if (media?.url) {
-          const params = new URLSearchParams({ url: media.url });
-          return {
-            url: media.url,
-            proxy: `/api/media?${params}`,
-            source: 'saavn',
-            bitrate: media.bitrate || 320000,
-            mime: 'audio/mp4',
-          };
-        }
-      }
-    }
-
-    let triedDirectFast = false;
-    // 2) Pure t=0 race: JioSaavn (320kbps) vs YouTube catalogue audio
-    if (wrapper !== 'yt-dlp' && title) {
-      const saavnPromise = (async () => {
-        try {
-          const match = await withTimeout(
-            saavn.findSaavnMatch(streamSearchTitle, artist, {
-              album,
-              duration,
-              featArtist,
-              explicit: isExplicit,
-              isVideo: isUpload,
-            }),
-            2500,
-            null
-          ).catch(() => null);
-          if (match) {
-            const media = await saavn.saavnStreamUrl(match).catch(() => null);
-            if (media?.url) {
-              const params = new URLSearchParams({ url: media.url });
-              return {
-                url: media.url,
-                proxy: `/api/media?${params}`,
-                source: 'saavn',
-                bitrate: media.bitrate || 320000,
-                mime: 'audio/mp4',
-              };
-            }
-          }
-        } catch {}
-        return null;
-      })();
-
-      // Pure t=0 race: JioSaavn 320kbps vs YouTube ATV studio audio (rejecting MV video cuts) with zero artificial delay.
-      if (!isUpload && id && /^[\w-]{11}$/.test(id)) {
-        triedDirectFast = true;
-        const fastYtPromise = (async () => {
-          const fast = await (refresh ? yt.resolveFastAudio : yt.resolveCatalogAudio)(id, preferOpus).catch(() => null);
-          if (!fast?.url || fast.isVideoCut) return null;
-          return withProxy({
-            url: fast.url,
-            source: 'yt',
-            mime: fast.mime,
-            bitrate: fast.bitrate,
-            contentLength: fast.contentLength,
-          });
-        })();
-
-        const raceWinner = await Promise.any([
-          saavnPromise.then((res) => (res ? res : Promise.reject(new Error('no_saavn')))),
-          fastYtPromise.then((res) => (res ? res : Promise.reject(new Error('no_yt')))),
-        ]).catch(() => null);
-
-        if (raceWinner) {
-          return raceWinner;
-        }
-      } else {
-        const instantSaavn = await Promise.race([
-          saavnPromise,
-          new Promise((resolve) => setTimeout(() => resolve('timeout'), 100)),
-        ]);
-
-        if (instantSaavn && instantSaavn !== 'timeout') {
-          return instantSaavn;
-        }
-
-        // Video / upload track: race JioSaavn against official YouTube Music studio search
-        const studioYtPromise = (async () => {
-          const studioTracks = await yt.searchSongs(`${streamSearchTitle} ${artist}`.trim(), 6).catch(() => []);
-          const cleanCandidates = studioTracks
-            .filter(
-              (t) =>
-                !t.isUpload &&
-                !/(?:live|concert|tour|stage|performance|rehearsal|skit|dialogue|scene|reaction|cover)/i.test(t.title || '')
-            )
-            .map(toMatchCandidate)
-            .filter(Boolean);
-          const ranked = rankRecordings(cleanCandidates, {
-            title,
-            artist,
-            album: album || null,
-            durationSec: duration || null,
-            isExplicit,
-            isVideo: true,
-          });
-          const bestStudio = ranked[0] || null;
-          if (!bestStudio?.id) return null;
-          const fast = await (refresh ? yt.resolveFastAudio : yt.resolveCatalogAudio)(bestStudio.id, preferOpus).catch(() => null);
-          if (fast?.url && !fast.isVideoCut) {
-            return withProxy({
-              url: fast.url,
-              source: 'yt',
-              mime: fast.mime,
-              bitrate: fast.bitrate,
-              contentLength: fast.contentLength,
-            });
-          }
-          return tryVideo(bestStudio.id);
-        })();
-
-        const fastestStudio = await Promise.race([
-          saavnPromise.then((res) => (res ? { res } : null)),
-          studioYtPromise.then((res) => (res ? { res } : null)),
-        ]);
-        if (fastestStudio?.res) return fastestStudio.res;
-
-        const [saavnRes, studioRes] = await Promise.all([saavnPromise, studioYtPromise]);
-        if (saavnRes) return saavnRes;
-        if (studioRes) return studioRes;
-      }
-    }
-
-    // 3) YouTube Studio Track Fallback:
-    // If the track is missing on JioSaavn, or was a video/MV track from a playlist:
-    // Prioritize clean official studio album recording over dialogue/skits/noise
-    let cachedStudioHits = null;
-    if (title) {
-      cachedStudioHits = await yt.searchSongs(`${title} ${artist}`.trim(), 6).catch(() => []);
-      const clean = cachedStudioHits
-        .filter(
-          (t) =>
-            !t.isUpload &&
-            !/(?:live|concert|tour|stage|performance|rehearsal|skit|dialogue|scene|reaction|cover)/i.test(t.title)
-        )
-        .map(toMatchCandidate)
-        .filter(Boolean);
-      const ranked = rankRecordings(clean, {
-        title,
-        artist,
-        album: album || null,
-        durationSec: duration || null,
-        isExplicit,
-        isVideo: isUpload,
-      });
-      const studioMatch = ranked[0] || null;
-      if (studioMatch?.id && studioMatch.id !== id) {
-        const studioStream = await tryVideo(studioMatch.id);
-        if (studioStream) return studioStream;
-      }
-    }
-
-    // 4) Direct YouTube stream for requested ID (strict ATV for songs; allow non-ATV only for explicit upload/video items)
-    if (!triedDirectFast && id && /^[\w-]{11}$/.test(id)) {
-      const viaYoutube = await tryVideo(id, { allowNonAtv: isUpload });
-      if (viaYoutube) return viaYoutube;
-    }
-
-    // 5) Final verified search fallback on YouTube (reusing fetched hits)
-    if (title) {
-      const hits = cachedStudioHits || (await yt.searchSongs(`${title} ${artist}`.trim(), 6).catch(() => []));
-      for (const hit of officialSongMatches(hits, title, artist, album, duration, isExplicit).slice(0, 3)) {
-        if (hit.id === id) continue;
-        const stream = await tryVideo(hit.id);
-        if (stream) return stream;
-      }
-    }
-
     return null;
   });
 
@@ -494,7 +292,7 @@ app.get('/api/stream', async (c) => {
     return c.json(
       {
         error: 'no_stream',
-        hint: 'No playable official stream was available from YouTube or JioSaavn for this recording.',
+        hint: 'No playable official stream was available from YouTube for this recording.',
       },
       503,
     );
@@ -514,60 +312,28 @@ app.get('/api/saavn/search', async (c) => {
 });
 
 /** GET /api/saavn/stream?id= */
-app.get('/api/saavn/stream', async (c) => {
-  const id = String(c.req.query('id') || '').trim();
-  if (!id) return c.json({ error: 'id required' }, 400);
-  const title = String(c.req.query('title') || '').trim();
-  const artist = String(c.req.query('artist') || '').trim();
-  const album = String(c.req.query('album') || '').trim();
-  const duration = parseFloat(c.req.query('duration') || '0') > 0 ? parseFloat(c.req.query('duration') || '0') : 0;
-  const expParam = c.req.query('explicit');
-  const isExplicit = expParam === '1' || expParam === 'true' ? true : expParam === '0' || expParam === 'false' ? false : null;
-  const preferOpus = c.req.query('codec') === 'opus';
-  const wrapper = String(c.req.query('wrapper') || 'auto');
-  const key = `svst:${id}${isExplicit === true ? ':e' : isExplicit === false ? ':c' : ''}${preferOpus ? ':opus' : ''}:${wrapper}`;
-  if (c.req.query('refresh') === '1') streamCache.cache.delete(key);
-  const out = await streamCache.resolve(key, async () => {
-    if (wrapper !== 'yt-dlp') {
-      const media = await saavn.saavnStreamUrl({ id });
-      if (media?.url) {
-        const params = new URLSearchParams({ url: media.url });
-        return {
-          url: media.url,
-          proxy: `/api/media?${params}`,
-          source: 'saavn',
-          bitrate: media.bitrate || 320000,
-          mime: 'audio/mp4',
-        };
-      }
-    }
+app.get('/api/saavn/stream', c => app.request('/api/stream'+new URL(c.req.url).search));
 
-    // Saavn catalogs the request but its CDN can lack or refuse the stream.
-    // Keep the selected song alive by resolving its exact official YT audio.
-    if (!title || !artist) return null;
-    const hits = await yt.searchSongs(`${title} ${artist}`.trim(), 8);
-    for (const candidate of officialSongMatches(hits, title, artist, album, duration, isExplicit).slice(0, 4)) {
-      const stream = await yt.resolveStream(candidate.id, { preferOpus, wrapper });
-      if (stream) {
-        const params = new URLSearchParams({ url: stream.url });
-        if (Number.isSafeInteger(stream.contentLength) && stream.contentLength > 0) {
-          params.set('size', String(stream.contentLength));
-        }
-        return {
-          url: stream.url,
-          proxy: `/api/media?${params}`,
-          source: 'yt',
-          mime: stream.mime,
-          bitrate: stream.bitrate,
-          contentLength: stream.contentLength,
-        };
-      }
-    }
-    return null;
+const verifiedCache = new AsyncResolver(new TTLCache({max:500}),{ttl:300000});
+async function resolveIdentity(input) {
+  const target = await playbackIdentity(input);
+  // A tagged playlist title is evidence of an official version only when
+  // this exact ID and version appear on the ATV shelf.
+  if (!/^[\w-]{11}$/.test(input.id) || allowedVersion(input.title,target.title)) return target;
+  return verifiedCache.resolve(JSON.stringify(['version',input]), async () => {
+    const { tracks } = await yt.rawSearchSongs(input.title+' '+target.primaryArtist,12);
+    const exact = tracks.find(t => t.id===input.id && allowedVersion(t.title,input.title) && allowedVersion(input.title,t.title));
+    return exact ? {...target,title:exact.title,durationSec:exact.duration} : target;
   });
-  if (!out) return c.json({ error: 'no_stream' }, 503);
-  return c.json(out);
-});
+}
+function verifiedSongs(target,album,explicit=null) {
+  return verifiedCache.resolve(JSON.stringify([target,album,explicit]),async()=>{
+    const {title,primaryArtist,durationSec}=target;
+    if (!title) return [];
+    const {tracks}=await yt.rawSearchSongs((title+' '+primaryArtist).trim(),12);
+    return officialSongMatches(tracks,title,primaryArtist,album,durationSec,explicit);
+  },hits=>hits.length?300000:5000);
+}
 
 /* ---------------- official music video streaming ---------------- */
 
@@ -579,7 +345,9 @@ app.get('/api/mv/resolve', async (c) => {
   const duration = parseFloat(c.req.query('duration') || '0') > 0 ? parseFloat(c.req.query('duration') || '0') : 0;
   if (!title && !id) return c.json({ error: 'title or id required' }, 400);
 
-  const mv = await yt.resolveMusicVideo(title, artist, id, { album, duration });
+  const target=await resolveIdentity({id,title,artist,duration,isrc:c.req.query('isrc'),upload:c.req.query('upload')==='1'});
+  const [recording]=await verifiedSongs(target,album);
+  const mv = await yt.resolveMusicVideo(target.title, target.primaryArtist, recording?.id, { album, duration:target.durationSec });
   return c.json(mv?.videoId ? mv : { videoId: null, available: false, title, thumbnail: '' });
 });
 
@@ -851,7 +619,7 @@ app.get('/api/artist',async c=>{
   const key='artist5:'+id;
   const page=c.req.query('preview')==='1' && !artistCache.cache.peek(key)
     ? await artistPage(id,true) : await artistCache.resolve(key,()=>artistPage(id,false),a=>a?.listeners && a?.sections?.length?undefined:60000);
-  return page?c.json(page):c.json({error:'not_found'},404);
+  return page?c.json({...page,description:page.description?.replace(/(?:\s*(?:[-–—|©]\s*)?(?:from wikipedia\b|source:\s*wikipedia\b|description (?:provided )?by wikipedia\b|(?:licensed under (?:the )?)?cc[- ]by[- ]sa\b|text is available under the creative commons\b))[\s\S]*$/i,'').trim()}):c.json({error:'not_found'},404);
 });
 
 app.get('/api/album',async c=>{

@@ -1,3 +1,4 @@
+import { allowedVersion } from './catalog.js';
 import { socialLinks } from './social.js';
 /**
  * yt.js — YouTube.js (InnerTube) wrapper.
@@ -762,7 +763,7 @@ export async function getArtistPage(artistId, { preview = false } = {}) {
         const live=/live|performance/.test(tl);
         const videos=(car.contents||[]).map(c=>c.musicTwoRowItemRenderer).filter(Boolean)
           .filter(r=>live || collectRenderers(r,'musicVideoType').includes('MUSIC_VIDEO_TYPE_OMV'))
-          .map(r=>({id:rawTwoRowId(r),title:runsText(r.title),thumb:pickThumb(rawTwoRowThumbnails(r)),source:'yt',artists:[page.name],artistIds:[artistId],duration:0,isVideo:true,mvVideoId:rawTwoRowId(r)}))
+          .map(r=>({id:rawTwoRowId(r),title:runsText(r.title),thumb:pickThumb(rawTwoRowThumbnails(r)),source:'yt',artists:[page.name],artistIds:[artistId],duration:0,isLive:live,isVideo:true,mvVideoId:rawTwoRowId(r)}))
           .filter(t=>t.id && t.title);
         if(videos.length) page.sections.push({title:live?'Live Performances':'Official Music Videos',items:videos});
         continue;
@@ -2301,7 +2302,7 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
                 )]) {
                   const type = entry?.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs
                     ?.watchEndpointMusicConfig?.musicVideoType;
-                  if (entry?.videoId && type === 'MUSIC_VIDEO_TYPE_OMV') {
+                  if (entry?.videoId && type === 'MUSIC_VIDEO_TYPE_OMV' && allowedVersion(entry.title?.runs?.map(run=>run.text).join(""),cleanTitle)) {
                     return videoResult(entry.videoId, entry.title?.runs?.map((run) => run.text).join('') || cleanTitle);
                   }
                 }
@@ -2311,84 +2312,30 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
             .catch(() => null)
         : Promise.resolve(null);
 
-    // Tier 1: YouTube Music's Videos filter shelf (OMV) + Tier 2: Google-style YouTube official MV queries
+    // Only YouTube Music official videos enter either matching pass.
     const primaryArtist = splitArtists(cleanArtist)[0] || '';
-    const ytMusicPromise = searchVideos(`"${cleanTitle}" ${primaryArtist}`.trim(), 8).catch(() => []);
+    const ytMusicPromise = searchVideos(`${cleanTitle} ${primaryArtist}`.trim(), 8).catch(() => []);
     // Credits, not a mention of the original artist in a cover title, establish identity.
     const targetArtist = tokens(primaryArtist).join(' ');
     const credited = ytMusicPromise.then((videos) => {
-      const official = videos.filter((v) => v.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' &&
+      const official = videos.filter((v) => allowedVersion(v.title,cleanTitle) && v.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' &&
         targetArtist && tokens(v.artists?.[0]).join(' ') === targetArtist)
         .map((v) => ({ ...v, channel: v.artists[0], _ytMusicOmv: true }));
       const hit = pickBestMusicVideo(official, { cleanTitle, cleanArtist, album, targetDuration });
       return hit ? videoResult(hit.id, hit.title) : null;
     });
-    const direct = await counterpartPromise || await credited;
+    const direct = await Promise.any([counterpartPromise,credited].map(async pending=>{
+      const hit = await pending;
+      if (!hit) throw new Error('No official video');
+      return hit;
+    })).catch(()=>null);
     if (direct) return direct;
 
-    const queries = [
-      `${primaryArtist} ${cleanTitle} official music video`.trim(),
-      album && !cleanTitle.toLowerCase().includes(album.toLowerCase())
-        ? `${cleanTitle} ${album} full video song`.trim()
-        : `${primaryArtist} ${cleanTitle} official video`.trim(),
-    ];
-
-    const ytmVideos = await ytMusicPromise;
-    const settled = await Promise.all(
-      queries.map((q) => withTimeout(yt.search(q, { type: 'video' }), 3000, null).catch(() => null)),
-    );
-    const deduped = new Map();
-    for (const v of ytmVideos || []) {
-      if (v?.musicVideoType === 'MUSIC_VIDEO_TYPE_UGC') continue; // skip fan/UGC uploads from YTM Videos shelf
-      if (v?.id && !deduped.has(v.id)) {
-        deduped.set(v.id, {
-          id: v.id,
-          title: v.title,
-          channel: (v.artists || []).join(', ') || v.channel || '',
-          artists: v.artists || [],
-          duration: v.duration || 0,
-          _ytMusicOmv: v.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV',
-        });
-      }
-    }
-    for (const r of settled) {
-      for (const v of r?.videos || []) {
-        const id = v?.id;
-        if (id && !deduped.has(id)) deduped.set(id, v);
-      }
-    }
-
-    const ranked = pickBestMusicVideo([...deduped.values()], {
-      cleanTitle,
-      cleanArtist,
-      album,
-      targetDuration,
-      returnAll: true,
-    });
-
-    // Include up to 2 top official-channel search hits whose search snippet title may have been
-    // auto-translated by YouTube (e.g. Hindi ↔ English), so getBasicInfo can read their real title.
-    const topIds = new Set((ranked || []).map((c) => c?.id).filter(Boolean));
-    const translatedFallback = [];
-    for (const r of settled) {
-      for (const v of (r?.videos || []).slice(0, 3)) {
-        if (!v?.id || topIds.has(v.id)) continue;
-        const ch = (v?.author?.name || v?.author?.text || v?.channel || '').trim();
-        const dur = Number(v?.duration?.seconds || v?.duration || 0);
-        const isOac = Boolean(v?.author?.is_verified_artist || v?.author?.is_verified);
-        if (!ch || !isOfficialChannel(ch, cleanArtist, isOac)) continue;
-        if (dur > 0 && (dur < 60 || dur > 720)) continue;
-        if (hasBannedMvKeyword(v?.title?.text || v?.title || '', `${cleanTitle} ${album}`) || hasBannedMvKeyword(ch)) continue;
-        topIds.add(v.id);
-        translatedFallback.push(v);
-        if (translatedFallback.length >= 2) break;
-      }
-      if (translatedFallback.length >= 2) break;
-    }
-
-    // Double-check top 5 candidates (+ up to 2 translated official-channel hits) via getBasicInfo in parallel,
-    // re-verifying actual title/channel/duration through pickBestMusicVideo and ranking by authority + quality + views.
-    const topCandidates = [...(ranked || []).filter((c) => c?.id).slice(0, 5), ...translatedFallback];
+    const videos = await searchVideos(primaryArtist+' '+cleanTitle+' official video',16);
+    const candidates = videos.filter(v=>v.musicVideoType==='MUSIC_VIDEO_TYPE_OMV' && allowedVersion(v.title,cleanTitle))
+      .map(v=>({...v,channel:v.artists?.join(', ') || v.channel,_ytMusicOmv:true}));
+    const ranked = pickBestMusicVideo(candidates,{cleanTitle,cleanArtist,album,targetDuration,returnAll:true});
+    const topCandidates = (ranked || []).slice(0,5);
     const verifiedInfos = await Promise.all(
       topCandidates.map(async (cand, idx) => {
         if (songVideoId && cand.id === songVideoId && cand._ytMusicOmv !== true) return null;
@@ -2398,7 +2345,7 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
         const realDesc = info?.basic_info?.short_description || '';
         const realDuration = Number(info?.basic_info?.duration || cand?.duration?.seconds || cand?.duration || 0);
         const viewCount = Number(info?.basic_info?.view_count || 0);
-        if (!realTitle || !realChannel) return null;
+        if (!realTitle || !realChannel || !cand._ytMusicOmv || !allowedVersion(realTitle,cleanTitle)) return null;
         if (/\s-\s*topic$/i.test(realChannel) || /^Provided to YouTube by\b/i.test(realDesc.trim())) return null;
 
         const isOac = Boolean(cand?.author?.is_verified_artist || cand?.author?.is_verified);
@@ -2419,9 +2366,7 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
         if (!verified) return null;
 
         const auth =
-          isOfficialChannel(realChannel, cleanArtist, isOac) ||
-          (cand._ytMusicOmv ? 'ytmusic_omv' : null) ||
-          (isOac ? 'verified' : null);
+          isOfficialChannel(realChannel, cleanArtist, isOac);
         if (!auth) return null;
         const hasOfficialTag = /\bofficial\s*(music\s*)?video\b|\bofficial\s*mv\b/i.test(realTitle);
         if (viewCount > 0 && auth === 'verified' && !cand._ytMusicOmv && viewCount < (hasOfficialTag ? 10_000 : 50_000)) {

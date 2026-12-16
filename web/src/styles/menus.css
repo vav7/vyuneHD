@@ -19,11 +19,7 @@ html[data-vy-theme] .song-menu[data-glass-popup] {
   overflow-y: auto;
   scrollbar-width: thin;
   overscroll-behavior: contain;
-  background: color-mix(
-    in srgb,
-    var(--vy-popup, var(--vy-base)) 49%,
-    transparent
-  );
+  background:transparent;
   border-radius: 14px;
 }
 html[data-vy-theme] .song-menu[data-glass-off] {

@@ -1,6 +1,10 @@
 /* Shared domain types — mirror the server DTOs exactly */
 
+export function liveTrack(t:Track) {
+  return !!t.isLive || /\b(live|concert|unplugged|tiny desk|acoustic session)\b/i.test(t.title);
+}
 export interface Track {
+  isLive?: boolean;
   id: string;
   source: 'yt' | 'saavn' | 'apple' | 'deezer';
   artistCredits?: {name:string;id:string|null}[];

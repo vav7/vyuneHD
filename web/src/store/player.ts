@@ -1,3 +1,4 @@
+import {liveTrack} from "@/lib/types";
 import { lyricsQuery } from '@/lib/lyricsQuery';
 import {albumTitle} from "@/lib/types";
 import {lookupCredits, needsCredits} from "../lib/credits";
@@ -442,7 +443,7 @@ function playbackSource(stream: StreamResult) {
 }
 
 async function resolveStream(track: Track, refresh = false,warm=false): Promise<StreamResult> {
-  if (!refresh) {
+  if (!refresh && !liveTrack(track)) {
     const ready = prefetched.get(track.id);
     if (ready) {
       prefetched.delete(track.id);
@@ -451,7 +452,7 @@ async function resolveStream(track: Track, refresh = false,warm=false): Promise<
       if (Date.now() - cachedAt < PREFETCH_TTL_MS) return ready;
     }
   }
-  const key = refresh ? track.id + ':refresh' : track.id;
+  const key = track.id + (liveTrack(track)?':live':'') + (refresh?':refresh':'');
   const pending = streamRequests.get(key);
   if (pending) return pending;
   // Share overlapping prefetch/play requests. A failed normal request is
@@ -497,7 +498,7 @@ async function recoverStream(track: Track, shouldResume: boolean) {
     }
   } catch {
     if (session === activeLoadSession) {
-      if (track.source !== 'saavn' && /^[\w-]{11}$/.test(track.id)) {
+      if (liveTrack(track) && track.source === 'yt' && /^[\w-]{11}$/.test(track.id)) {
         try {
           await engageIframeFallback(audio, track.id, snap().muted ? 0 : snap().volume);
           if (session !== activeLoadSession) return;
@@ -540,7 +541,7 @@ function warmNowPlaying(track: Track) {
       staleTime: 24 * 60 * 60_000,
     });
     void queryClient.prefetchQuery({
-      queryKey: ['mv-resolve-v9', track.id, track.title, track.artists.join('|')],
+      queryKey: ['mv-resolve-v10', track.id, track.title, track.artists.join('|')],
       queryFn: ({ signal }) => api.resolveMv(track, signal),
       staleTime: (query) => query.state.data?.videoId ? 6 * 3600_000 : 30_000,
     });
@@ -548,7 +549,7 @@ function warmNowPlaying(track: Track) {
 }
 
 function queuePrefetch(track: Track, priority = false) {
-  if (!track?.id || snap().current?.id === track.id || prefetched.has(track.id) || streamRequests.has(track.id)) return;
+  if (!track?.id || liveTrack(track) || snap().current?.id === track.id || prefetched.has(track.id) || streamRequests.has(track.id)) return;
   if (prefetchQueue.some((queued) => queued.id === track.id)) return;
 
   // Pre-warm artwork for the upcoming track
@@ -715,7 +716,7 @@ async function loadTrack(index: number, autoplay = true) {
     } catch {
       if (session !== activeLoadSession) return;
       // Last resort for YouTube: iframe audio fallback
-      if (track.source !== 'saavn' && /^[\w-]{11}$/.test(track.id)) {
+      if (liveTrack(track) && track.source === 'yt' && /^[\w-]{11}$/.test(track.id)) {
         try {
           await engageIframeFallback(audio, track.id, snap().muted ? 0 : snap().volume);
           if (session !== activeLoadSession || snap().current?.id !== track.id) {

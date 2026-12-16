@@ -61,10 +61,10 @@
   color: var(--vy-ink);
 }
 .vy-player {
-  --key: clamp(36px, 2.6vw, 42px);
-  --glyph: clamp(18px, 1.32vw, 21px);
-  max-width: clamp(730px, 55vw, 880px);
-  height: clamp(66px, 4.65vw, 74px);
+  --key: clamp(32px, 2.2vw, 36px);
+  --glyph: clamp(16px, 1.15vw, 18px);
+  max-width: clamp(640px, 50vw, 780px);
+  height: clamp(56px, 4vw, 60px);
   border-radius: 999px;
   background:
     linear-gradient(158deg, #ffffff21, transparent 40%, #ffffff09),
@@ -82,7 +82,7 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
   border-color: #16040f24;
 }
 .vy-player .vy-now .vy-cover {
-  width: clamp(38px, 2.8vw, 44px);
+  width: 38px;
 }
 .vy-player .vy-now .vy-cover:has(> svg) {
   background: var(--surface);
@@ -229,7 +229,7 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
   text-underline-offset: 2px;
 }
 .vy-player .vy-time {
-  left: calc(clamp(38px, 2.8vw, 44px) + 10px);
+  left: calc(38px + 10px);
 }
 @media (max-width: 639px) {
   .vy-player .vy-time {
