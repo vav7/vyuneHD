@@ -185,7 +185,7 @@ export function hoverWarm(track: Track) {
   let timer = 0;
   return {
     onPointerEnter: () => {
-      timer = window.setTimeout(() => p.prefetch(track), 140);
+      timer = window.setTimeout(() => p.prefetch(track), 70);
     },
     onPointerLeave: () => clearTimeout(timer),
   };

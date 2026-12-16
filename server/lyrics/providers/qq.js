@@ -16,7 +16,7 @@ export default {
         )
       )?.req?.data;
     const data = await call('music.search.SearchCgiService', 'DoSearchForQQMusicDesktop', {
-      query: ctx.title + ' ' + ctx.artist,
+      query: ctx.title + ' ' + (ctx.primaryArtist || ctx.artist),
       num_per_page: 10,
       page_num: 1,
       search_type: 0,

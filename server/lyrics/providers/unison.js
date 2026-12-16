@@ -10,8 +10,8 @@ export default {
   id: 'unison',
   label: 'Unison',
   async run(ctx, io) {
-    if (!ctx.title || !ctx.artist) return null;
-    const params = new URLSearchParams({ song: ctx.title, artist: ctx.artist });
+    if (!ctx.title || !(ctx.primaryArtist || ctx.artist)) return null;
+    const params = new URLSearchParams({ song: ctx.title, artist: (ctx.primaryArtist || ctx.artist) });
     if (ctx.album) params.set('album', ctx.album);
     if (ctx.duration) params.set('duration', String(Math.round(ctx.duration)));
     const data = await io.json(`https://unison.boidu.dev/lyrics?${params}`, { timeout: 6000 });

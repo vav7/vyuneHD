@@ -25,10 +25,10 @@
   height: 19px;
   stroke-width: 1.85;
 }
-.vy-nav .vy-tabs button:has([data-glass-highlight]) {
-  font-weight: 600;
-}
+.vy-nav .vy-tabs button:has([data-glass-highlight]) {font-weight:450}
 .vy-nav .vy-tabs [data-glass-highlight] {
+  border-radius:999px;
+  box-shadow:inset 0 1px 0 #ffffff25;
   background: color-mix(in srgb, var(--vy-ink) 8%, transparent);
 }
 .vy-settings button[aria-label="Settings"] {
@@ -239,18 +239,6 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
 .vy-panel.vy-pane {
   background: color-mix(in srgb, var(--vy-base) 69%, transparent);
   border-radius: 18px;
-}
-.vy-volume-popup.vy-pane {
-  color: var(--vy-ink);
-  background: color-mix(in srgb, var(--vy-base) 68%, transparent);
-  border: 1px solid var(--vy-line);
-}
-.vy-player .vy-volume-popup button {
-  color: inherit;
-}
-.vy-full .stage-controls .vy-volume-popup.vy-pane {
-  background: var(--vy-popup);
-  color: #fff;
 }
 html[data-vy-theme="light"] .vy-player .vy-time input {
   color: #242424;

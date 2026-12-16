@@ -376,16 +376,9 @@ html[data-vy-theme="light"] .route-content .ambient:after {
 .stage-controls .vy-transport {
   justify-content: flex-start;
 }
-.stage-controls .vy-volume-popup {
-  color: var(--vy-ink);
-}
-.vy-full .stage-controls .vy-volume-popup {
-  color: white;
-  background: #242426ee;
-}
 .vy-full .vy-lyrics {
   min-width: 0;
-  padding-block: 34dvh 62dvh;
+
 }
 @media (max-width: 860px) {
   .vy-detail .vy-poster {
@@ -393,9 +386,7 @@ html[data-vy-theme="light"] .route-content .ambient:after {
   }
 }
 @media (max-width: 720px) {
-  .vy-full .vy-lyrics {
-    padding-block: 25dvh 55dvh;
-  }
+
 }
 @media (max-width: 639px) {
   html[data-vy-theme] {

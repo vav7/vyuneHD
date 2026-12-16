@@ -1,3 +1,4 @@
+import {splitArtists} from '../normalize.js';
 /**
  * engine.js — one lookup, start to finish.
  *
@@ -120,7 +121,15 @@ const usable = (sheet) =>
 
 async function runProvider(provider, ctx, io, env, ms = BUDGET.source) {
   try {
-    const sheet = await withTimeout(Promise.resolve().then(() => provider.run(ctx, io, env)), ms, null);
+    // Canonical and watch metadata can change between attempts.
+    const artist = ctx.artist?.trim() || '';
+    const normalized = {
+      ...ctx, artist, primaryArtist: splitArtists(artist)[0] || artist,
+      title: ctx.title?.trim() || '', album: ctx.album?.trim() || undefined,
+      duration: Number.isFinite(+ctx.duration) && +ctx.duration > 0 ? +ctx.duration : undefined,
+      isrc: ctx.isrc?.replace(/[-\s]/g,'').toUpperCase() || undefined,
+    };
+    const sheet = await withTimeout(Promise.resolve().then(() => provider.run(normalized, io, env)), ms, null);
     if (!sheet?.lines?.length) return null;
     return { ...sheet, source: provider.label, providerId: provider.id };
   } catch {

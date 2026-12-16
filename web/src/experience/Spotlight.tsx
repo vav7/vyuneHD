@@ -13,6 +13,13 @@ import { useArtworkColor } from "@/lib/artworkColor";
 function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
   const track = tracks[index];
   const artist = track.artists[0];
+  // Give the first play target a head start without warming the entire rail.
+  useEffect(() => {
+    if (index || document.hidden || playerStore.current ||
+        (navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData ||
+        matchMedia("(prefers-reduced-data: reduce)").matches) return;
+    playerStore.prefetch(track,true);
+  }, [index,track.id]);
   const node = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(index < 2);
   const palette = useArtworkColor(visible ? track.thumb : undefined);

@@ -1,35 +1,11 @@
 import { liveTrack } from "@/lib/types";
 import { playerStore } from "@/store/player";
-import { useSyncExternalStore, useRef, useState, useEffect } from "react";
-import { Ellipsis } from "lucide-react";
+import { useRef, useState, useEffect } from "react";
+import { Check, Ellipsis } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 
-type Options = {
-  source: string;
-  mv: string | null;
-  lineMotion: "staggered" | "uniform" | "instant";
-  noBlur: boolean;
-  offset: number;
-  translationMode: "replace" | "subtitle";
-};
-let state: Options = {
-  source: "",
-  mv: null,
-  lineMotion: "staggered",
-  noBlur: false,
-  offset: 0,
-  translationMode: "subtitle",
-};
-const events = new EventTarget();
-export function change(patch: Partial<Options>) {
-  state = { ...state, ...patch };
-  events.dispatchEvent(new Event("change"));
-}
-function subscribe(f: () => void) {
-  events.addEventListener("change", f);
-  return () => events.removeEventListener("change", f);
-}
-export const useOptions = () => useSyncExternalStore(subscribe, () => state);
+import { change, useOptions } from "@/store/preferences";
+
 export function LyricsSource() {
   const prefs = useOptions();
   const live = playerStore.current && liveTrack(playerStore.current);
@@ -44,7 +20,10 @@ export function LyricsSource() {
     return () => document.removeEventListener("pointerdown", close);
   }, []);
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      showSources(false);
+      return;
+    }
     function place() {
       const el = root.current;
       if (!el) return;
@@ -84,29 +63,19 @@ export function LyricsSource() {
       <AnimatePresence>
         {open && (
           <motion.div
-            className="vy-pane more-sheet"
+            key={sources ? "providers" : "controls"}
+            className={
+              "vy-pane more-sheet" + (sources ? " provider-sheet" : "")
+            }
             transition={{ duration: 0.26, ease: [0.32, 0.72, 0, 1] }}
             initial={{ opacity: 0, y: 8, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 6, scale: 0.96 }}
           >
-            <button
-              disabled={!!live}
-              aria-expanded={sources}
-              onClick={() => showSources(!sources)}
-            >
-              Lyrics source ·{" "}
-              {live ? "YouTube captions" : prefs.source || "Automatic"}
-            </button>
-            <AnimatePresence>
-              {!live && sources && (
-                <motion.div
-                  className="source-list"
-                  initial={{ height: 0, opacity: 0 }}
-                  animate={{ height: "auto", opacity: 1 }}
-                  exit={{ height: 0, opacity: 0 }}
-                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-                >
+            {sources && !live ? (
+              <>
+                <strong>Lyrics Source</strong>
+                <div className="source-list">
                   {" lyricsplus lrc.red betterlyrics-ttml betterlyrics-qq betterlyrics-kugou musixmatch lrcmux soda petitlyrics megalobiz qq lrclib unison amll bini netease kugou yt"
                     .split(" ")
                     .map((id) => (
@@ -115,91 +84,67 @@ export function LyricsSource() {
                         aria-pressed={prefs.source === id}
                         onClick={() => {
                           change({ source: id });
-                          showSources(false);
+                          setOpen(false);
                         }}
                       >
                         {id || "Automatic"}
-                        {prefs.source === id && (
-                          <svg width="16" height="16" viewBox="0 0 16 16">
-                            <path
-                              d="M2 8l4 4 8-9"
-                              fill="none"
-                              stroke="currentColor"
-                              strokeWidth="2"
-                              strokeLinecap="round"
-                            />
-                          </svg>
-                        )}
+                        <small>
+                          {!id
+                            ? "Best available"
+                            : /ttml|amll|lyricsplus/.test(id)
+                              ? "Syllable"
+                              : /^(yt|megalobiz|unison)$/.test(id)
+                                ? "Line"
+                                : "Word"}
+                        </small>
+                        {prefs.source === id && <Check size={16} />}
                       </button>
                     ))}
-                </motion.div>
-              )}
-            </AnimatePresence>
-            <label>
-              Line motion
-              <select
-                value={prefs.lineMotion}
-                onChange={(e) =>
-                  change({
-                    lineMotion: e.target.value as Options["lineMotion"],
-                  })
-                }
-              >
-                <option value="staggered">Staggered</option>
-                <option value="uniform">Uniform</option>
-                <option value="instant">Instant</option>
-              </select>
-            </label>
-            <label>
-              Disable blur
-              <input
-                type="checkbox"
-                checked={prefs.noBlur}
-                onChange={(e) => change({ noBlur: e.target.checked })}
-              />
-            </label>
-            <label>
-              Translation
-              <select
-                value={prefs.translationMode}
-                onChange={(e) =>
-                  change({
-                    translationMode: e.target
-                      .value as Options["translationMode"],
-                  })
-                }
-              >
-                <option value="subtitle">Subtitle</option>
-                <option value="replace">Replace</option>
-              </select>
-            </label>
-            {["translation", "romanization"].map((name) => (
-              <button
-                key={name}
-                onClick={() => {
-                  document
-                    .querySelector("am-lyrics")
-                    ?.shadowRoot?.querySelector<HTMLButtonElement>(
-                      'button[aria-label="Toggle ' + name + '"]',
-                    )
-                    ?.click();
-                  setOpen(false);
-                }}
-              >
-                Toggle {name}
-              </button>
-            ))}
-            <label>
-              Sync {prefs.offset} ms
-              <input
-                type="range"
-                min="-3000"
-                max="3000"
-                step="50"
-                value={prefs.offset}
-                onChange={(e) => change({ offset: e.target.valueAsNumber })}
-              />
-            </label>
+                </div>
+              </>
+            ) : (
+              <>
+                <button disabled={!!live} onClick={() => showSources(true)}>
+                  Lyrics Source ·{" "}
+                  {live ? "YouTube captions" : prefs.source || "Automatic"}
+                </button>
+                <div className="line-options">
+                  {(["staggered", "uniform", "instant"] as const).map(
+                    (lineMotion) => (
+                      <button
+                        key={lineMotion}
+                        aria-pressed={prefs.lineMotion === lineMotion}
+                        onClick={() => change({ lineMotion })}
+                      >
+                        {lineMotion}
+                      </button>
+                    ),
+                  )}
+                </div>
+                {(["liveArtwork", "noBlur"] as const).map((key) => (
+                  <button
+                    key={key}
+                    role="switch"
+                    aria-checked={prefs[key]}
+                    onClick={() => change({ [key]: !prefs[key] })}
+                  >
+                    {key === "liveArtwork" ? "Live Artwork" : "Disable blur"}
+                    <i />
+                  </button>
+                ))}
+                <label>
+                  Sync {prefs.offset} ms
+                  <input
+                    type="range"
+                    min="-3000"
+                    max="3000"
+                    step="50"
+                    value={prefs.offset}
+                    onChange={(e) => change({ offset: e.target.valueAsNumber })}
+                  />
+                </label>
+              </>
+            )}
           </motion.div>
         )}
       </AnimatePresence>

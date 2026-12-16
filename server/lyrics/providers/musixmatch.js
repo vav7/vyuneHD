@@ -32,7 +32,7 @@ export default {
       );
       return result?.message?.body;
     }
-    const query = { q_track: ctx.title, q_artist: ctx.artist };
+    const query = { q_track: ctx.title, q_artist: ctx.primaryArtist || ctx.artist };
     if (ctx.isrc) query.track_isrc = ctx.isrc;
     const hit = (await call('matcher.track.get', query))?.track;
     if (!hit?.track_id) return null;

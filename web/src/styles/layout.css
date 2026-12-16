@@ -95,7 +95,7 @@ button:disabled {
   display: flex;
   align-items: end;
 }
-dialog[aria-label="Now Playing"] {
+.stage-layer {
   position: fixed;
   inset: 0;
   margin: 0;
@@ -105,8 +105,11 @@ dialog[aria-label="Now Playing"] {
   max-height: none;
   max-width: none;
   overflow: hidden;
-  background: #222;
+  background: transparent;
+  z-index:60;
 }
+.stage-scrim {position:absolute; inset:0; background:#060609aa}
+
 .vy-full > header {
   position: absolute;
 }
@@ -135,10 +138,7 @@ dialog[aria-label="Now Playing"] {
 .vy-lyrics {
   position: relative;
   flex: 1;
-  padding-block: 40dvh;
-}
-.vy-panel .vy-lyrics {
-  padding-block: 22dvh;
+
 }
 .vy-list[data-large] {
   max-height: 70dvh;

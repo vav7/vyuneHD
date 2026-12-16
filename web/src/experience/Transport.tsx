@@ -41,7 +41,21 @@ function SongTitle({ track }: { track: Track }) {
     </a>
   );
 }
+function stamp(seconds: number) {
+  const n = Math.max(0, Math.floor(seconds));
+  return Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
+}
 function Timeline() {
+  const elapsed = useRef<HTMLSpanElement>(null),
+    remaining = useRef<HTMLSpanElement>(null);
+  function paint(cur: number, dur: number) {
+    const a = stamp(cur),
+      b = "-" + stamp(Math.ceil(dur - cur));
+    if (elapsed.current && elapsed.current.textContent !== a)
+      elapsed.current.textContent = a;
+    if (remaining.current && remaining.current.textContent !== b)
+      remaining.current.textContent = b;
+  }
   const input = useRef<HTMLInputElement>(null);
   const dragging = useRef(false);
   useEffect(
@@ -50,6 +64,7 @@ function Timeline() {
         const el = input.current;
         if (!el || dragging.current || !Number.isFinite(cur + dur)) return;
         const max = dur || player.current?.duration || 1;
+        paint(cur, max);
         if (el.max !== String(max)) el.max = String(max);
         const next = Math.round(cur * 10) / 10;
         if (next === el.valueAsNumber && el.dataset.duration === el.max) return;
@@ -64,6 +79,7 @@ function Timeline() {
   );
   return (
     <div className="vy-time">
+      <span ref={elapsed}>0:00</span>
       <input
         type="range"
         role="slider"
@@ -88,6 +104,7 @@ function Timeline() {
         }}
         onChange={(e) => {
           const el = e.currentTarget;
+          paint(el.valueAsNumber, Number(el.max));
           el.style.setProperty(
             "--progress",
             (100 * el.valueAsNumber) / Number(el.max) + "%",
@@ -95,6 +112,7 @@ function Timeline() {
           if (!dragging.current) player.seek(el.valueAsNumber);
         }}
       />
+      <span ref={remaining}>-0:00</span>
     </div>
   );
 }
@@ -167,7 +185,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
         )}
         <Timeline />
       </div>
-      <div className="vy-actions vy-right">
+      <div className="vy-actions vy-right" data-volume={volume}>
         <button
           aria-label="Favorite"
           aria-pressed={!!liked}
@@ -180,9 +198,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
         >
           <Star fill={liked ? "currentColor" : "none"} />
         </button>
-        {(stage ? ui.lyrics && !ui.sidePanel : ui.sidePanel === "lyrics") && (
-          <LyricsSource />
-        )}
+        <LyricsSource />
         {
           <button
             aria-label="Lyrics"
@@ -207,8 +223,8 @@ export function Transport({ stage = false }: { stage?: boolean }) {
           className="vy-volume"
           onMouseEnter={() => setVolume(true)}
           onFocus={() => setVolume(true)}
-          onMouseLeave={(e) => {
-            if (!e.currentTarget.matches(":focus-within")) setVolume(false);
+          onMouseLeave={() => {
+            setVolume(false);
           }}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget)) setVolume(false);
@@ -239,23 +255,12 @@ export function Transport({ stage = false }: { stage?: boolean }) {
           <AnimatePresence>
             {volume && (
               <motion.div
-                className="vy-volume-popup vy-pane"
-                initial={{ opacity: 0, y: 6, scale: 0.96 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: 6, scale: 0.96 }}
-                transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                className="inline-volume"
+                initial={{ opacity: 0, scaleX: 0 }}
+                animate={{ opacity: 1, scaleX: 1 }}
+                exit={{ opacity: 0, scaleX: 0 }}
+                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               >
-                <button aria-label="Mute" onClick={player.toggleMute}>
-                  {player.muted || !player.volume ? (
-                    <VolumeX />
-                  ) : player.volume < 0.33 ? (
-                    <Volume />
-                  ) : player.volume < 0.67 ? (
-                    <Volume1 />
-                  ) : (
-                    <Volume2 />
-                  )}
-                </button>
                 <input
                   type="range"
                   style={{

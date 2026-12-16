@@ -257,22 +257,6 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
   position: relative;
   width: auto;
 }
-.vy-volume-popup {
-  position: absolute;
-  right: -6px;
-  bottom: calc(100% + 18px);
-  display: flex;
-  align-items: center;
-  padding: 6px 12px;
-  width: 192px;
-  border-radius: 16px;
-  background: var(--sidebar);
-  gap: 6px;
-}
-.vy-volume-popup input {
-  width: 120px;
-  accent-color: var(--vy-accent);
-}
 .vy-full {
   display: grid;
   isolation: isolate;

@@ -70,3 +70,18 @@ test('16 MiB handoff selects the IOS itag or requests a clean restart',async()=>
  const restart=await proxyVideoStream('newformat12','bytes=0-1','GET',null,true);
  expect(restart.status).toBe(206);
 });
+
+test('403 and empty IOS responses retry through ytdl from byte zero', async () => {
+  const upstream = globalThis.fetch;
+  try {
+    for (const status of [403,206]) {
+      let attempts=0;
+      globalThis.fetch = (...args) => attempts++ ? upstream(...args) :
+        Promise.resolve(new Response(new Uint8Array(), {status}));
+      const result = await proxyVideoStream('badfast0'+status, 'bytes=0-9');
+      expect(result.status).toBe(206);
+      expect((await result.arrayBuffer()).byteLength).toBe(10);
+      expect(attempts).toBe(2);
+    }
+  } finally { globalThis.fetch = upstream; }
+});

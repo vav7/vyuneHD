@@ -20,7 +20,7 @@ export default {
     for (const lyricsType of ['3', '2']) {
       const body = new URLSearchParams({
         lyricsType,
-        key_artist: ctx.artist,
+        key_artist: (ctx.primaryArtist || ctx.artist),
         key_title: ctx.title,
         terminalType: '10',
         clientAppId: 'p1110417',

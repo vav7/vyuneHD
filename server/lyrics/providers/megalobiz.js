@@ -6,13 +6,13 @@ export default {
   async run(ctx, io) {
     const base = 'https://www.megalobiz.com';
     const html = await io.text(
-      base + '/search/all?qry=' + encodeURIComponent(ctx.title + ' ' + ctx.artist),
+      base + '/search/all?qry=' + encodeURIComponent(ctx.title + ' ' + (ctx.primaryArtist || ctx.artist)),
     );
     const path = [...(html || '').matchAll(/href=["'](\/lrc\/maker\/[^"']+)["']/gi)]
       .map((m) => m[1])
       .find((p) => {
         const name = normKey(decodeURIComponent(p));
-        return name.includes(normKey(ctx.title)) && name.includes(normKey(ctx.artist.split(',')[0]));
+        return name.includes(normKey(ctx.title)) && name.includes(normKey(ctx.primaryArtist || ctx.artist));
       });
     if (!path) return null;
     const page = await io.text(base + path);

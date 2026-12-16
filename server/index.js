@@ -237,10 +237,32 @@ app.get('/api/audio/warm/:id',async c=>{
   const path='/api/stream';
   const result=await app.request(path+'?'+params);
   if(!result.ok)return result;
-  const stream=await result.json();
+  let stream=await result.json();
   if(stream.proxy && stream.url) {
-    const start=warmOpening(stream,()=>app.request(stream.proxy,{headers:{Range:'bytes=0-262143'},signal:AbortSignal.timeout(6500)}));
-    await withTimeout(start.catch(()=>null),900,null);
+    // Only the first spotlight and the immediate next song qualify for a
+    // bounded full transfer. Hover requests only warm the opening fragment.
+    const full = params.get("next") === "1" && stream.contentLength > 0 && stream.contentLength <= 6*1024*1024;
+    const load = () => app.request(stream.proxy, {
+      headers:{Range:full ? "bytes=0-" : "bytes=0-262143"},
+      signal:AbortSignal.timeout(12000)
+    });
+    if (full) {
+      // Confirm headers before caching the URL in the player. A CDN rejection
+      // is recoverable here, before the listener clicks play.
+      let response = await load().catch(()=>null);
+      if (response?.status === 403 || response?.status === 401) {
+        await response.body?.cancel();
+        params.set("refresh","1");
+        const retry = await app.request(path+"?"+params);
+        if (!retry.ok) return retry;
+        stream = await retry.json();
+        response = stream.contentLength > 0 && stream.contentLength <= 6*1024*1024
+          ? await load().catch(()=>null) : null;
+      }
+      void response?.body?.pipeTo(new WritableStream()).catch(()=>{});
+    } else {
+      void warmOpening(stream,load).catch(()=>null);
+    }
   }
   return c.json(stream);
 });
@@ -263,6 +285,7 @@ app.get('/api/stream', async (c) => {
 
   const target = videoAudio ? null : await resolveIdentity({id,title:rawTitle,artist:rawArtist,duration,isrc:c.req.query('isrc'),upload:isUpload});
   const key = JSON.stringify(['studio',id,target,album,videoAudio,isExplicit,preferOpus,wrapper]);
+  const failedClient = refresh && streamCache.cache.get(key)?.client;
   if (refresh) {
     streamCache.cache.delete(key);
     // Keep the shared browsing session alive during a single-track refresh.
@@ -276,8 +299,8 @@ app.get('/api/stream', async (c) => {
     };
 
     const resolve = async videoId => {
-      const stream = await yt.resolveStream(videoId, { preferOpus, wrapper }).catch(() => null);
-      return stream?.url ? withProxy({ url:stream.url, mime:stream.mime, bitrate:stream.bitrate, contentLength:stream.contentLength, videoId, source:'yt' }) : null;
+      const stream = await yt.resolveStream(videoId, { preferOpus, wrapper, skipClients:failedClient ? [failedClient] : [] }).catch(() => null);
+      return stream?.url ? withProxy({ url:stream.url, client:stream.client, mime:stream.mime, bitrate:stream.bitrate, contentLength:stream.contentLength, videoId, source:'yt' }) : null;
     };
     if (videoAudio) return resolve(id);
     const matches = await verifiedSongs(target,album,isExplicit);

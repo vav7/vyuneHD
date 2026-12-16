@@ -10,6 +10,11 @@ import { warmOpening, streamMedia } from '../server/proxy.js';
 import { wsy } from '../server/lyrics/providers/petitlyrics.js';
 import { richsync } from '../server/lyrics/providers/musixmatch.js';
 
+const filtered = lyricsfile({lines:[
+  {text:'first',start_ms:2000}, {text:'invalid'}, {text:'second',start_ms:3500}
+]});
+assert.equal(filtered[0].endtime,3500);
+assert.match(toTtml({lines:[{...filtered[0],endtime:NaN}]}), /end="00:00:02\.001"/);
 assert.equal(new Set(PROVIDERS.map((p) => p.id)).size, 18);
 assert.deepEqual(splitArtists('Vishal & Shekhar feat. KK, Arijit Singh × Above & Beyond'), [
   'Vishal & Shekhar',

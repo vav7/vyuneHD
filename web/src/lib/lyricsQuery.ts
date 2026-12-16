@@ -1,5 +1,5 @@
 import { liveTrack } from "./types";
-import { queryOptions } from "@tanstack/react-query";
+import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Track } from "./types";
 
@@ -10,7 +10,7 @@ export function lyricsQuery(track: Track, source = "") {
       prev?.queryKey[3] === track.id &&
       prev.queryKey[2] === track.source &&
       prev.queryKey[5] === liveTrack(track)
-        ? old
+        ? keepPreviousData(old)
         : undefined,
     queryKey: [
       "waterfall-v3",

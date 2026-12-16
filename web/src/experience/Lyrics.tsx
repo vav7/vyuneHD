@@ -13,9 +13,9 @@ import {
 import { lyricsQuery } from "@/lib/lyricsQuery";
 import { AnimatePresence, motion } from "motion/react";
 import { liveTrack, albumTitle, type Track } from "@/lib/types";
-import { audio, playerStore as p } from "@/store/player";
+import { subscribeProgress, audio, playerStore as p } from "@/store/player";
 import { ensureIndicFonts } from "@/lib/fonts";
-import { useOptions } from "./Options";
+import { useOptions } from "@/store/preferences";
 
 const font =
   "'MC SF Pro Display', 'SF Pro Rounded', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Inter', system-ui, sans-serif";
@@ -64,13 +64,31 @@ function LyricsView({ track }: { track: Track }) {
     if (!root) return;
     // Lock the Lit container itself so resizing the column cannot switch presets.
     const styles = document.createElement("style");
-    styles.textContent =
-      '.lyrics-footer a[href*="github"],.lyrics-footer:has(a[href*="github"]),:host([data-painted]) .skeleton-line{display:none!important}.lyrics-footer{opacity:var(--credit-opacity,1)!important;pointer-events:var(--credit-events,auto)!important;transition:opacity 280ms ease!important}.lyrics-container{--lyplus-font-size-base:var(--vy-size)!important;--am-lyrics-line-spacing:var(--vy-spacing)!important;--am-lyrics-line-height:1.22!important}.lyrics-line:not(.lyrics-footer),.lyrics-line-container p,.lyrics-footer b{font-weight:700!important;font-synthesis:none;letter-spacing:-.022em}button[aria-label="Toggle translation"],button[aria-label="Toggle romanization"]{display:none!important}';
+    // am-lyrics measures the footer offset to clamp scroll. Keep its empty
+    // layout box in flow or the library thinks the song ends at pixel zero.
+    styles.textContent = `
+      .download-controls,.format-select,.lyrics-toolbar,.toolbar,
+      button[aria-label*="Auto" i],button[aria-label*="Download" i],
+      button[title*="Download" i],a[download],.skeleton-line,
+      .lyrics-footer:has(a[href*="github"]) > *,
+      button[aria-label="Toggle translation"],button[aria-label="Toggle romanization"] {
+        display:none!important
+      }
+      .lyrics-footer {visibility:hidden;pointer-events:none;margin:0;padding:0;height:0}
+      .lyrics-container:not(.is-unsynced) {padding-block:34cqh 66cqh}
+      .lyrics-container {
+        height:100%;overflow-y:auto;--lyrics-scroll-padding-top:34%!important;
+        --lyplus-font-size-base:var(--vy-size)!important;
+        --am-lyrics-line-spacing:var(--vy-spacing)!important;
+        --am-lyrics-line-height:1.22!important
+      }
+      .lyrics-line:not(.lyrics-footer),.lyrics-line-container p {
+        font-weight:700!important;font-synthesis:none;letter-spacing:-.022em
+      }
+    `;
     root.append(styles);
     const nodeLoading = () => !!root.querySelector(".skeleton-line");
     const check = () => {
-      if (!nodeLoading() && root.querySelector(".lyrics-line"))
-        root.host.setAttribute("data-painted", "");
       if (
         !nodeLoading() &&
         !ttml &&
@@ -102,7 +120,7 @@ function LyricsView({ track }: { track: Track }) {
             songDurationMs: track.duration * 1000,
             query: track.title + " " + artist,
           },
-    [track.id, ttml, sheet?.isrc],
+    [track.id, ttml, ttml ? undefined : sheet?.isrc],
   );
   if (q.isPending) return <p role="status">Finding lyrics…</p>;
   if ((prefs.source || liveTrack(track)) && !sheet && !ttml)
@@ -115,7 +133,7 @@ function LyricsView({ track }: { track: Track }) {
     );
   return (
     <div className="vy-lyrics" ref={host}>
-      {(fallback || prefs.source) && !ttml ? (
+      {(fallback || prefs.source || liveTrack(track)) && !ttml ? (
         <div className="plain-lyrics">
           {sheet?.lines.map((line, i) => (
             <p
@@ -139,7 +157,6 @@ function LyricsView({ track }: { track: Track }) {
             autoSnapAfterScroll
             lineMotion={prefs.lineMotion}
             noBlur={prefs.noBlur}
-            translationMode={prefs.translationMode}
             fontFamily={font}
             highlightColor="#ffffff"
             onLineClick={(e) =>
@@ -231,7 +248,6 @@ export function LyricStrip({ track }: { track: Track }) {
   const [cue, setCue] = useState("");
   useEffect(() => {
     if (!lines) return;
-    let frame = 0;
     function tick() {
       const time = audio.currentTime * 1000 + offset;
       if (!lines) return;
@@ -270,23 +286,59 @@ export function LyricStrip({ track }: { track: Track }) {
           ]
         : "";
       if (message !== cue) setCue(message);
-      const active = lineRefs.current.get(index);
+
       if (next !== index) setIndex(next);
-      if (line && next === index && active && line.isWordSynced) {
+    }
+    // Only schedule React updates at line and cue boundaries.
+    let timer = 0;
+    const schedule = () => {
+      clearTimeout(timer);
+      tick();
+      if (audio.paused) return;
+      const now = audio.currentTime * 1000 + offset;
+      const i = lines.findLastIndex((l) => l.timestamp <= now);
+      const upcoming = lines[i + 1]?.timestamp;
+      const boundary = Math.min(
+        ...[lines[i]?.endtime, upcoming - 4500, upcoming].filter(
+          (t) => Number.isFinite(t) && t > now,
+        ),
+      );
+      if (Number.isFinite(boundary))
+        timer = window.setTimeout(
+          schedule,
+          Math.max(16, (boundary - now) / audio.playbackRate + 5),
+        );
+    };
+    const events = ["playing", "pause", "seeked", "ratechange", "waiting"];
+    schedule();
+    events.forEach((event) => audio.addEventListener(event, schedule));
+    const fills: string[] = [];
+
+    const stop = subscribeProgress((cur) => {
+      const time = cur * 1000 + offset;
+      const active = lineRefs.current.get(index);
+      const line = lines[index];
+      if (active && line?.isWordSynced) {
         line.text.forEach((word, j) => {
           const progress =
             (time - word.timestamp) /
             Math.max(1, word.endtime - word.timestamp);
-          (active?.children[j] as HTMLElement)?.style.setProperty(
+          const fill =
+            progress < 0 ? "-15%" : Math.min(100, progress * 100) + "%";
+          if (fills[j] === fill) return;
+          fills[j] = fill;
+          (active.children[j] as HTMLElement)?.style.setProperty(
             "--fill",
-            Math.min(100, Math.max(0, progress * 100)) + "%",
+            fill,
           );
         });
       }
-      frame = requestAnimationFrame(tick);
-    }
-    tick();
-    return () => cancelAnimationFrame(frame);
+    });
+    return () => {
+      stop();
+      clearTimeout(timer);
+      events.forEach((event) => audio.removeEventListener(event, schedule));
+    };
   }, [lines, offset, index, cue, track.id]);
   if (!lines) return null;
   const line = lines[index];
@@ -302,7 +354,16 @@ export function LyricStrip({ track }: { track: Track }) {
             exit={{ opacity: 0 }}
             transition={{ duration: 0.25 }}
           >
-            <i>♪</i> {cue}
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="currentColor"
+              style={{ flexShrink: 0, overflow: "visible" }}
+            >
+              <path d="M9 5 21 2v14a4 3 0 1 1-2-2.6V7L11 9v10a4 3 0 1 1-2-2.6Z" />
+            </svg>{" "}
+            {cue}
           </motion.div>
         )}
         {line && (

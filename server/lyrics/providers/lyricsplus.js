@@ -90,7 +90,7 @@ export default {
     if (!ctx.title || !ctx.artist) return null;
 
     const queries = [
-      { title: cleanTitle(ctx.title) || ctx.title, artist: cleanArtist(ctx.artist) || ctx.artist },
+      { title: cleanTitle(ctx.title) || ctx.title, artist: cleanArtist(ctx.primaryArtist || ctx.artist) || ctx.artist },
       { title: ctx.title, artist: ctx.artist },
     ];
 

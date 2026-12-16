@@ -24,7 +24,7 @@ function query({ title, artist, album, duration }) {
 async function ask(route, hosts, ctx, io) {
   if (!ctx.title || !ctx.artist) return null;
   const queries = [
-    { title: cleanTitle(ctx.title), artist: cleanArtist(ctx.artist), album: ctx.album, duration: ctx.duration },
+    { title: cleanTitle(ctx.title), artist: cleanArtist(ctx.primaryArtist || ctx.artist), album: ctx.album, duration: ctx.duration },
     { title: ctx.title, artist: ctx.artist, album: ctx.album, duration: ctx.duration },
   ];
   for (const q of queries) {

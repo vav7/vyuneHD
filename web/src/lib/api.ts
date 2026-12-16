@@ -38,7 +38,7 @@ export const api = {
   saavnSearch: (q: string, signal?: AbortSignal) =>
     getJSON<{ results: Track[] }>(`/api/saavn/search?q=${enc(q)}`, signal),
 
-  stream: (track: Track, refresh = false, signal?: AbortSignal, wrapper = 'auto', warm=false) => {
+  stream: (track: Track, refresh = false, signal?: AbortSignal, wrapper = 'auto', warm:boolean|'next'=false) => {
     const warmPath='/api/audio/warm/'+enc(track.id);
     const p = new URLSearchParams({
       id: track.id,
@@ -47,10 +47,12 @@ export const api = {
       album: albumTitle(track) || '',
       duration: track.duration ? String(track.duration) : '',
     });
+    if (warm === "next" && !(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData &&
+        !matchMedia("(prefers-reduced-data: reduce)").matches) p.set("next","1");
     if (track.explicit === true) p.set('explicit', '1');
     if (supportsOpusMse()) p.set('codec', 'opus');
     if(track.isrc)p.set('isrc',track.isrc);
-    if(liveTrack(track) && track.source==='yt')p.set('videoAudio','1');
+    if((liveTrack(track) || track.mvVideoId===track.id) && track.source==='yt')p.set('videoAudio','1');
     // An upload or video-still track is not a guaranteed studio recording:
     // resolve its official studio song recording before streaming.
     if (track.isUpload || track.isVideo || isVideoThumbnail(track.thumb)) p.set('upload', '1');

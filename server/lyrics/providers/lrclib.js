@@ -18,9 +18,10 @@ export function lyricsfile(raw) {
   try {
     if(!raw || raw.length>1500000) return [];
     const data=typeof raw==='string'?parse(raw,{maxAliasCount:0}):raw;
-    return data.lines.filter(l=>Number.isFinite(l.start_ms)).map((l,i)=>{
+    const valid = data.lines.filter(l=>Number.isFinite(l?.start_ms));
+    return valid.map((l,i)=>{
       const text=l.words?.map(w=>syl(w.text,w.start_ms,w.end_ms,{part:true}));
-      const end=l.end_ms || text?.at(-1)?.endtime || data.lines[i+1]?.start_ms || l.start_ms+4000;
+      const end=l.end_ms || text?.at(-1)?.endtime || valid[i+1]?.start_ms || l.start_ms+4000;
       return text?.length?makeLine({text,timestamp:l.start_ms,endtime:end,isWordSynced:true}):lineSynced(l.text,l.start_ms,end);
     });
   } catch { return []; }
@@ -103,7 +104,8 @@ export async function lookupLrclib(ctx, io) {
     .sort((a, b) => b.score - a.score);
   if (!pool.length) return null;
   const near = ctx.duration ? pool.filter((c) => c.off <= 6) : pool;
-  const pick = (near.length ? near : pool).find((c) => c.x.syncedLyrics) || (near[0] || pool[0]);
+  const valid = near.length ? near : pool;
+  const pick = valid.find(c => c.x.hasWordSync && lyricsfile(c.x.lyricsfile).some(l => l.isWordSynced)) || valid.find((c) => c.x.syncedLyrics) || (near[0] || pool[0]);
   return fromRecord(pick.x);
 }
 

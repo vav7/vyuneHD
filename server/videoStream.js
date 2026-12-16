@@ -74,7 +74,28 @@ function scheduleYtdlWarmup(videoId) {
   },2500));
 }
 
+// Read just the first chunk so an empty 206 can still fall through to ytdl.
+async function nonEmptyStream(body) {
+  const reader = body.getReader();
+  const first = await reader.read();
+  if (first.done || !first.value?.byteLength) {
+    await reader.cancel();
+    throw new Error('Empty IOS response');
+  }
+  return new ReadableStream({
+    start(controller) { controller.enqueue(first.value); },
+    async pull(controller) {
+      const chunk = await reader.read();
+      if (chunk.done) controller.close();
+      else controller.enqueue(chunk.value);
+    },
+    cancel(reason) { return reader.cancel(reason); },
+  });
+}
+
 function pickBestVideoFormat(videoFormats) {
+  videoFormats = videoFormats.filter(f => f.height >= 360 && f.height <= 1080 &&
+    /mp4|webm|avc1|h264/i.test(f.mimeType || f.container || f.codecs || ''));
   if (!videoFormats?.length) return null;
   const isAv1 = (f) => /av01/i.test(f.codecs || f.mimeType || '');
   const nonAv1 = videoFormats.some((f) => !isAv1(f) && (f.height || 0) >= 480)
@@ -103,7 +124,7 @@ async function resolveIosFastEntry(videoId) {
     const yt = await getYT();
     const raw = await Promise.race([
       yt.actions.execute('/player', { videoId, client: 'IOS' }),
-      new Promise((resolve) => setTimeout(() => resolve(null), 4000)),
+      new Promise((resolve) => setTimeout(() => resolve(null), 1500)),
     ]);
     const adaptive = raw?.data?.streamingData?.adaptiveFormats || [];
     const videos = adaptive.filter((f) => f.mimeType?.includes('video') && f.url);
@@ -292,15 +313,27 @@ export async function proxyVideoStream(videoId, rangeHeader, method = 'GET', sig
       if (url) {
         try {
           const headers = isRange ? { Range: 'bytes=' + start + '-' + actualEnd } : {};
-          const up = await fetch(url, { headers, signal });
-          if (!up.ok || !up.body || (isRange && up.status !== 206)) {
-            await up.body?.cancel();
-            throw new Error('Upstream HTTP ' + up.status);
+          const deadline = cached.directUrl ? new AbortController() : null;
+          const timer = deadline && setTimeout(() => deadline.abort(), 3000);
+          const upstreamSignal = deadline ? (signal ? AbortSignal.any([signal,deadline.signal]) : deadline.signal) : signal;
+          let up, body;
+          try {
+            up = await fetch(url, { headers, signal: upstreamSignal });
+            if (!up.ok || !up.body || up.headers.get("content-length") === "0" || (isRange && up.status !== 206)) {
+              await up.body?.cancel();
+              throw new Error('Upstream HTTP ' + up.status);
+            }
+            body = deadline ? await nonEmptyStream(up.body) : up.body;
+          } catch (err) {
+            if (deadline?.signal.aborted) throw new Error('IOS timeout');
+            throw err;
+          } finally {
+            if (timer) clearTimeout(timer);
           }
           for (const name of ['Content-Length', 'Content-Range']) {
             if (up.headers.has(name)) resHeaders.set(name, up.headers.get(name));
           }
-          return response(up.body);
+          return response(body);
         } catch (err) {
           if (cached.directUrl || isClientDisconnect(err, signal)) throw err;
           cached.useDownloader = true;

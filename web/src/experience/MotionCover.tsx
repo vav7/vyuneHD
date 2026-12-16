@@ -1,4 +1,4 @@
-
+import { useOptions } from "@/store/preferences";
 
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
@@ -15,18 +15,24 @@ export default function MotionCover({
   film,
   videoId,
   watching,
+  onReady,
   onFailure,
 }: {
   track: Track;
   videoId?: string | null;
   watching: boolean;
+  onReady: (ready: boolean) => void;
   onFailure: () => void;
   film: HTMLDivElement | null;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [still, setStill] = useState(false);
   const reduced = useReducedMotion();
-  const enabled = !reduced && currentTier() !== "low";
+  const enabled =
+    useOptions().liveArtwork &&
+    !watching &&
+    !reduced &&
+    currentTier() !== "low";
   const { data } = useQuery({
     queryKey: [
       "apple-motion-v2",
@@ -39,69 +45,69 @@ export default function MotionCover({
     enabled,
     staleTime: 86400000,
   });
-  const [retry, setRetry] = useState<string | null>(null);
+  // Video masks HTTP status. A 409 pins the replacement rendition server-side.
+  // Reopen from byte zero before forcing a refresh.
+  const [retry, setRetry] = useState(0);
   const musicVideo = videoId
-    ? videoStreamUrl(videoId) + (retry === videoId ? "?refresh=1" : "")
+    ? videoStreamUrl(videoId) +
+      (retry === 1 ? "?restart=1" : retry ? "?refresh=1" : "")
     : undefined;
-  // Limit speculative work to the 256 KiB opening range on desktop.
   useEffect(() => {
-    if (!videoId || !enabled || watching) return;
-    const connection = (
-      navigator as Navigator & {
-        connection?: {
-          saveData?: boolean;
-          effectiveType?: string;
-          type?: string;
-        };
-      }
-    ).connection;
     if (
-      connection?.saveData ||
-      connection?.type === "cellular" ||
-      (connection?.effectiveType && connection.effectiveType !== "4g") ||
-      !matchMedia("(pointer: fine) and (min-width: 1024px)").matches ||
+      !videoId ||
+      track.mvVideoId ||
+      watching ||
+      (navigator as Navigator & { connection?: { saveData?: boolean } })
+        .connection?.saveData ||
       matchMedia("(prefers-reduced-data: reduce)").matches
     )
       return;
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      if (document.hidden || audio.paused) return;
-      void fetch(videoStreamUrl(videoId), {
-        headers: { Range: "bytes=0-262143" },
-        signal: controller.signal,
+    void fetch(videoStreamUrl(videoId), {
+      headers: { Range: "bytes=0-262143" },
+      signal: controller.signal,
+    })
+      .then(async (res) => {
+        if (res.status === 206) await res.arrayBuffer();
+        else await res.body?.cancel();
       })
-        .then(async (res) => {
-          if (res.status === 206) await res.arrayBuffer();
-          else await res.body?.cancel();
-        })
-        .catch(() => {});
-    }, 700);
+      .catch(() => {});
+
     return () => {
-      clearTimeout(timer);
       controller.abort();
     };
-  }, [videoId, enabled, watching]);
+  }, [videoId, watching, track.mvVideoId]);
   const mode = watching ? "video" : "motion";
   const { playing } = usePlayer();
   useEffect(() => setStill(false), [mode, data?.url]);
   const src = watching ? musicVideo : enabled && !still ? data?.url : null;
   useEffect(() => {
     if (!watching) {
-      setRetry(null);
+      setRetry(0);
       return;
     }
     const el = video.current;
     if (!el || !film || !src) return;
     const canvas = document.createElement("canvas");
-    canvas.width = 64;
-    canvas.height = 36;
-    const ctx = canvas.getContext("2d");
+    canvas.width = 112;
+    canvas.height = 63;
+    const sample = document.createElement("canvas");
+    sample.width = 28;
+    sample.height = 16;
+    const ctx = canvas.getContext("2d"),
+      down = sample.getContext("2d");
+    if (!ctx || !down) return;
     film.append(canvas);
-    const draw = () => {
-      if (el.readyState >= 2 && !document.hidden)
-        ctx?.drawImage(el, 0, 0, 64, 36);
-    };
-    const timer = setInterval(draw, 56);
+    ctx.filter = "blur(8px) saturate(195%) brightness(1.06)";
+    let last = -1;
+    const timer = setInterval(() => {
+      if (el.readyState < 2 || document.hidden || last === el.currentTime)
+        return;
+      last = el.currentTime;
+      down.drawImage(el, 0, 0, 28, 16);
+      ctx.drawImage(sample, -12, -8, 136, 79);
+      ctx.globalAlpha = 0.22;
+    }, 36);
     return () => {
       clearInterval(timer);
       canvas.remove();
@@ -112,7 +118,7 @@ export default function MotionCover({
     if (!el || !src) return;
     const fail = () => {
       if (!watching) setStill(true);
-      else if (videoId && retry !== videoId) setRetry(videoId);
+      else if (videoId && retry < 2) setRetry(retry + 1);
       else onFailure();
     };
 
@@ -192,6 +198,7 @@ export default function MotionCover({
       el.removeEventListener("canplay", ready);
       el.removeEventListener("error", fail);
 
+      if (watching) onReady(false);
       live = false;
       clip?.destroy();
       el.removeEventListener("loadedmetadata", sync);
@@ -212,7 +219,10 @@ export default function MotionCover({
       <Art item={track} size={900} />
       {src && (
         <video
-          key={src}
+          key={mode + src}
+          onLoadedData={(event) => {
+            if (watching && event.currentTarget.readyState >= 2) onReady(true);
+          }}
           ref={video}
           muted
           playsInline
@@ -220,7 +230,6 @@ export default function MotionCover({
           preload="auto"
         />
       )}
-
     </>
   );
 }

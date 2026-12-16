@@ -1,4 +1,12 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
+import {
+  lazy,
+  useLayoutEffect,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
 import { X } from "lucide-react";
 import { GlassButton } from "@/experience/Glass";
@@ -20,7 +28,7 @@ export default function App() {
   const p = usePlayer();
   const [url, setUrl] = useState(location.pathname + location.search);
   const [panel, setPanel] = useState<Panel | null>(null);
-  const dialog = useRef<HTMLDialogElement>(null);
+
   const main = useRef<HTMLElement>(null);
   const track = p.current;
 
@@ -72,7 +80,7 @@ export default function App() {
       window.removeEventListener("keydown", key);
     };
   }, [p.fullscreen]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     main.current?.scrollTo(0, 0);
   }, [url]);
   useEffect(() => {
@@ -80,7 +88,11 @@ export default function App() {
       if (panel === "lyrics") {
         view(true);
       }
-      dialog.current?.showModal();
+      const previous = document.activeElement;
+      return () => {
+        if (previous instanceof HTMLElement)
+          previous.focus({ preventScroll: true });
+      };
     }
   }, [full]);
 
@@ -100,7 +112,7 @@ export default function App() {
               : setPanel((old) => (old === next ? null : next)),
         }}
       >
-        <div className="mc-frame">
+        <div className="mc-frame" inert={full}>
           <Suspense
             fallback={
               <div className="vy-nav vy-pane">
@@ -111,18 +123,15 @@ export default function App() {
             <Chrome path={path} go={go} />
           </Suspense>
           <main id="scrollable-page" ref={main} className="mc-col-page">
-            <AnimatePresence mode="popLayout" initial={false}>
-              <motion.div
-                exit={{ opacity: 0 }}
-                className="route-content"
-                key={url}
-                initial={{ opacity: 0 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                animate={{ opacity: 1 }}
-              >
-                <Catalog path={path} />
-              </motion.div>
-            </AnimatePresence>
+            <motion.div
+              className="route-content"
+              key={url}
+              initial={{ opacity: 0 }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+              animate={{ opacity: 1 }}
+            >
+              <Catalog path={path} />
+            </motion.div>
           </main>
           <AnimatePresence>
             {panel && !full && (
@@ -156,24 +165,31 @@ export default function App() {
             )}
           </AnimatePresence>
         </div>
-        <dialog
-          ref={dialog}
-          aria-label="Now Playing"
-          onCancel={(e) => {
-            e.preventDefault();
-            p.setFullscreen(false);
-          }}
-        >
-          <Suspense fallback={null}>
-            <AnimatePresence
-              onExitComplete={() => {
-                if (!full) dialog.current?.close();
-              }}
-            >
-              {full && <PlayerStage key="player-stage" track={track} />}
-            </AnimatePresence>
-          </Suspense>
-        </dialog>
+        {createPortal(
+          <AnimatePresence>
+            {full && (
+              <motion.div
+                className="stage-layer"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Now Playing"
+                key="stage"
+              >
+                <motion.div
+                  className="stage-scrim"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  transition={{ duration: 0.38 }}
+                />
+                <Suspense fallback={null}>
+                  <PlayerStage track={track} />
+                </Suspense>
+              </motion.div>
+            )}
+          </AnimatePresence>,
+          document.body,
+        )}
       </PanelContext.Provider>
     </MotionConfig>
   );

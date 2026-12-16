@@ -1,5 +1,5 @@
 /* Fullscreen always overlays art, regardless of the library theme. */
-dialog[aria-label="Now Playing"] {
+.stage-layer {
   color-scheme: dark;
   --vy-ink: #fff;
   --vy-soft: #ffffffc4;

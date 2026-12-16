@@ -1,8 +1,16 @@
+import { motion } from "motion/react";
 import { sizedBanner } from "@/lib/artwork";
 import { BannerFilm } from "./BannerFilm";
 import { useState, useLayoutEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ChevronDown, Star, Play, Radio, ChevronLeft } from "lucide-react";
+import {
+  ChevronDown,
+  Star,
+  Play,
+  Shuffle,
+  Radio,
+  ChevronLeft,
+} from "lucide-react";
 import { api, proxiedImg } from "@/lib/api";
 
 import { Art, go, Shelf, Tracks } from "./Music";
@@ -54,6 +62,24 @@ export function Artist({ id }: { id: string }) {
     .flatMap((s) => (s ? [sizedBanner(s, width), s, proxiedImg(s)] : []))
     .find((s) => !failed.includes(s));
 
+  const portraits = useQuery({
+    queryKey: ["artist-images", a?.name],
+    queryFn: ({ signal }) => api.artistImages(a!.name, signal),
+    enabled: !!a?.name,
+    staleTime: 86400000,
+    retry: false,
+  });
+  const portrait = [
+    ...(portraits.data?.images || []),
+    a?.thumb,
+    photo?.preview,
+    photo?.hero,
+  ].find(
+    (url) =>
+      url &&
+      !failed.includes(url) &&
+      src?.split(/[=?]/)[0] !== url.split(/[=?]/)[0],
+  );
   if (!a)
     return artist.isError ? (
       <button onClick={() => artist.refetch()}>
@@ -133,13 +159,26 @@ export function Artist({ id }: { id: string }) {
             {!!songs.length && (
               <>
                 <button
-                  className="vy-pane"
+                  className="vy-pane artist-play"
+                  aria-label="Play"
                   onClick={() => {
                     tap();
                     playerStore.playQueue(songs);
                   }}
                 >
-                  <Play fill="currentColor" /> Play
+                  <Play fill="currentColor" />
+                </button>
+                <button
+                  className="vy-pane"
+                  onClick={() =>
+                    playerStore.playQueue(
+                      songs,
+                      Math.floor(Math.random() * songs.length),
+                      { shuffle: true },
+                    )
+                  }
+                >
+                  <Shuffle /> Shuffle
                 </button>
                 <button
                   className="vy-pane"
@@ -234,11 +273,34 @@ export function Artist({ id }: { id: string }) {
             ].indexOf(a.title),
         )
         .map((s, i) => (
-          <Shelf key={i} title={s.title} items={s.items} />
+          <Shelf
+            key={i}
+            title={s.title}
+            items={
+              /^(Official Music Videos|Live Performances)$/i.test(s.title)
+                ? s.items.map((item) => ({
+                    ...item,
+                    source: "yt" as const,
+                    artists: "artists" in item ? item.artists : [a.name],
+                    duration: "duration" in item ? item.duration : 0,
+                    isVideo: true,
+                    mvVideoId: item.id,
+                    isLive: /^Live/i.test(s.title),
+                  }))
+                : s.items
+            }
+          />
         ))}
       {(about || Object.keys(a.social || {}).length > 0) && (
         <section className="editorial vy-pane">
-          {src && <img src={src} alt="" />}
+          {portrait && (
+            <img
+              src={portrait}
+              alt=""
+              loading="lazy"
+              onError={() => setFailed((old) => [...old, portrait])}
+            />
+          )}
           <div>
             <h2>About {a.name}</h2>
             {a.genre && <small>{a.genre}</small>}
@@ -326,9 +388,13 @@ function Biography({ text }: { text: string }) {
       aria-expanded={expanded}
       onClick={() => toggle(!expanded)}
     >
-      <span style={{ maxHeight: expanded ? height : 96 }}>
+      <motion.span
+        initial={false}
+        animate={{ height: expanded || !overflow ? "auto" : 96 }}
+        transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
+      >
         <span ref={ref}>{text}</span>
-      </span>
+      </motion.span>
       {overflow && <strong>{expanded ? "Show less" : "Show more"}</strong>}
     </button>
   );

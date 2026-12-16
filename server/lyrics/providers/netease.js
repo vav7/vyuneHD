@@ -75,11 +75,12 @@ export async function neteaseGetJson(path) {
 
 /** The NetEase song that is this recording, or null. Memoised: the promise is cached, so concurrent callers share it. */
 export function neteaseFind(ctx, io) {
-  const key = `${normKey(ctx.title)}|${normKey(ctx.artist || '')}|${Math.round(ctx.duration || 0)}`;
+  const primary = ctx.primaryArtist || ctx.artist;
+  const key = `${normKey(ctx.title)}|${normKey(primary || '')}|${Math.round(ctx.duration || 0)}`;
   const hit = finds.get(key);
   if (hit) return hit;
   const pending = (async () => {
-    const keyword = ctx.artist ? `${ctx.title} ${ctx.artist}` : ctx.title;
+    const keyword = primary ? `${ctx.title} ${primary}` : ctx.title;
     // Use cloudsearch/pc which returns unencrypted results worldwide (unlike deprecated search/get/web)
     let data = await neteaseGetJson(
       `/api/cloudsearch/pc?s=${encodeURIComponent(keyword)}&type=1&offset=0&limit=8`,
@@ -96,7 +97,7 @@ export function neteaseFind(ctx, io) {
     if (match) return match;
 
     // Fallback: search clean title
-    if (ctx.artist) {
+    if (primary) {
       data = await neteaseGetJson(
         `/api/cloudsearch/pc?s=${encodeURIComponent(cleanTitle(ctx.title))}&type=1&offset=0&limit=8`,
       );

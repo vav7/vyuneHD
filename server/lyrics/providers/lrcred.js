@@ -82,7 +82,7 @@ async function byIsrc(isrc, io) {
 async function search(ctx, io) {
   const { title, artist, album, duration } = ctx;
   const probe = (d) => {
-    const params = new URLSearchParams({ track: title, artist });
+    const params = new URLSearchParams({ track: title, artist: ctx.primaryArtist || artist });
     if (album) params.set('album', album);
     if (d) params.set('duration', String(d));
     return io.json(`${BASE}/match.json?${params}`);

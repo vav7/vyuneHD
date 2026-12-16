@@ -35,8 +35,8 @@ export async function identify(ctx, io) {
   return null;
 }
 
-function paramsFor({ title, artist, album, duration }, withDuration) {
-  const p = new URLSearchParams({ track: title, artist });
+function paramsFor({ title, artist, primaryArtist, album, duration }, withDuration) {
+  const p = new URLSearchParams({ track: title, artist: primaryArtist || artist });
   if (album) p.set('album', album);
   if (withDuration && duration) p.set('duration', String(Math.round(duration)));
   return p;

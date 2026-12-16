@@ -6,7 +6,7 @@ export default {
   label: 'Soda / Luna',
   async run(ctx, io) {
     const q = new URLSearchParams({
-      q: ctx.title + ' ' + ctx.artist,
+      q: ctx.title + ' ' + (ctx.primaryArtist || ctx.artist),
       aid: '386088',
       app_name: 'luna',
       version_code: '100198030',

@@ -185,7 +185,8 @@ export async function streamMedia(c, rawUrl, declaredSize = null) {
     const isAudioRequest = isSaavn || /mime=audio/i.test(u.href) || (totalSize !== null && totalSize <= MAX_CACHED_AUDIO_BYTES);
 
     // 1) Serve from whole-track RAM cache if already downloaded (0ms seek & zero mid-song stalls)
-    const opening=openings.cache.get(u.href);
+    const cached = getCachedAudio(u.href);
+    const opening = !cached && openings.cache.get(u.href);
     if(opening && requested.start<opening.buf.length){
       const end=Math.min(requested.end??Infinity,opening.buf.length-1);
       return new Response(opening.buf.slice(requested.start,end+1),{status:206,headers:{
@@ -194,7 +195,6 @@ export async function streamMedia(c, rawUrl, declaredSize = null) {
         'Cache-Control':'no-store','Content-Disposition':'inline'
       }});
     }
-    const cached = getCachedAudio(u.href);
     if (cached) {
       const total = cached.buf.byteLength;
       const start = requested?.start ?? 0;

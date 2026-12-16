@@ -16,7 +16,7 @@ function clock(n) {
   );
 }
 const timing = (t) =>
-  'begin="' + clock(t.timestamp) + '" end="' + clock(Math.max(t.timestamp + 1, t.endtime)) + '"';
+  'begin="' + clock(t.timestamp) + '" end="' + clock(Math.max((Number(t.timestamp) || 0) + 1, Number.isFinite(t.endtime) ? t.endtime : 0)) + '"';
 function spans(parts, timed = true, roman = false) {
   return parts
     .map((p, i) => {

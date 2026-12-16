@@ -1,7 +1,7 @@
-import {liveTrack} from "@/lib/types";
+import { liveTrack } from "@/lib/types";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { change, useOptions } from "./Options";
+import { change, useOptions } from "@/store/preferences";
 import { useCallback, useLayoutEffect } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
@@ -21,6 +21,7 @@ function useStageVisibility() {
   useEffect(() => {
     const el = root.current;
     if (!el) return;
+    el.focus({ preventScroll: true });
     let timer = 0,
       dragging = false,
       keyboard = false;
@@ -38,7 +39,7 @@ function useStageVisibility() {
     const wake = () => {
       window.clearTimeout(timer);
       el.dataset.idle = "false";
-      timer = window.setTimeout(hide, 2400);
+      timer = window.setTimeout(hide, 3500);
     };
     const down = () => {
       keyboard = false;
@@ -128,24 +129,36 @@ function ScreenToggle() {
 export default function PlayerStage({ track }: { track: Track }) {
   const { view, lyrics, sidePanel: panel } = usePanel();
   const mv = useQuery({
-    queryKey: ["mv-resolve-v10", track.id, track.title, track.artists.join("|")],
+    queryKey: [
+      "mv-resolve-v10",
+      track.id,
+      track.title,
+      track.artists.join("|"),
+    ],
     queryFn: ({ signal }) => api.resolveMv(track, signal),
-    enabled: !liveTrack(track),
+    enabled: !track.mvVideoId && !liveTrack(track),
 
     staleTime: (query) => (query.state.data?.videoId ? 6 * 3600_000 : 30_000),
   });
   const { mv: watch } = useOptions();
   const [failed, setFailed] = useState(false);
-  const videoId = liveTrack(track) ? (track.source==="yt" ? track.id : undefined) : mv.data?.videoId;
+  const videoId =
+    track.mvVideoId ||
+    (liveTrack(track)
+      ? track.source === "yt"
+        ? track.id
+        : undefined
+      : mv.data?.videoId);
   const watching = watch === track.id;
   const [expanded, setExpanded] = useState(false);
-  const cinema = watching && expanded && !lyrics && !panel;
+  const [ready, setReady] = useState(false);
+  const cinema = ready && watching && expanded && !lyrics && !panel;
   useEffect(() => {
     if (!cinema) return;
     const collapse = (e: KeyboardEvent) => {
       if (
         e.key !== "Escape" ||
-        document.querySelector(".more-sheet,.vy-volume-popup")
+        document.querySelector(".more-sheet,.inline-volume")
       )
         return;
       e.preventDefault();
@@ -165,6 +178,7 @@ export default function PlayerStage({ track }: { track: Track }) {
     setFailed(true);
   }, []);
   useLayoutEffect(() => {
+    setReady(false);
     setExpanded(!!track.mvVideoId);
     if (track.mvVideoId) {
       change({ mv: track.id });
@@ -199,9 +213,9 @@ export default function PlayerStage({ track }: { track: Track }) {
               ? "lyrics"
               : "art"
       }
-      initial={{ opacity: 0.92, y: "100%" }}
-      exit={{ opacity: 0.85, y: "100%" }}
-      transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
+      initial={{ opacity: 0.95, y: "100%" }}
+      exit={{ opacity: 0.9, scale: 0.97, y: "100%" }}
+      transition={{ duration: 0.38, ease: [0.32, 0.72, 0, 1] }}
       animate={{ y: 0, opacity: 1 }}
     >
       <Ambient src={thumbCandidates(track)[0]} />
@@ -238,16 +252,17 @@ export default function PlayerStage({ track }: { track: Track }) {
           <ScreenToggle />
         </div>
       </header>
-      <div className="vy-album" data-mv={watching}>
-        <motion.div
-          layout
-          transition={{ duration: 0.42, ease: [0.32, 0.72, 0, 1] }}
-          className="vy-poster"
-        >
+      <div
+        className="vy-album"
+        data-mv={watching}
+        data-mv-ready={watching && ready}
+      >
+        <div className="vy-poster">
           <Suspense fallback={<Art item={track} size={900} />}>
             <MotionCover
               watching={watching}
               videoId={videoId}
+              onReady={setReady}
               onFailure={fail}
               film={film}
               key={track.id}
@@ -264,8 +279,10 @@ export default function PlayerStage({ track }: { track: Track }) {
               }}
             />
           )}
-        </motion.div>
-        {!lyrics && !watching && !panel && <LyricStrip key={track.id} track={track} />}
+        </div>
+        {!lyrics && !watching && !panel && (
+          <LyricStrip key={track.id} track={track} />
+        )}
         <Transport stage />
       </div>
       {panel === "up-next" ? (

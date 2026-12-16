@@ -6,7 +6,7 @@
  * JioSaavn's CDN works the same way with its 50x50/150x150/500x500 tokens.
  */
 
-const SQUARE_SIZES = [60, 120, 226, 544, 1200];
+const SQUARE_SIZES = [300, 544, 1080];
 
 const RESIZABLE = /googleusercontent\.com|ggpht\.com/;
 const SAAVN = /saavncdn\.com/;
@@ -43,7 +43,7 @@ export function sizedArtwork(
   }
   if (!RESIZABLE.test(url)) return url;
   const size =
-    SQUARE_SIZES.find((s) => s >= needed) ??
+    SQUARE_SIZES.find((s) => s >= (cssPx < 500 ? Math.min(544,needed) : 1080)) ??
     SQUARE_SIZES[SQUARE_SIZES.length - 1]!;
   return artworkAtPixels(url, size);
 }
@@ -72,7 +72,7 @@ export function artworkAtPixels(url: string, px: number): string {
   }
   if (!RESIZABLE.test(url)) return url;
   const base = url.split(/[=?]/)[0];
-  return `${base}=w${px}-h${px}-l90-rj`;
+  return `${base}=w${px}-h${px}-l${px <= 300 ? 85 : px <= 544 ? 88 : 90}-rj`;
 }
 
 /** A JioSaavn CDN artwork at one of its ladder sizes. */

@@ -1,24 +1,10 @@
 'use client'
 
-// GlassTabs — a segmented control whose selection slides as a liquid glass lens.
-//
-//   const [view, setView] = useState('week')
-//   <GlassTabs
-//     aria-label="Range"
-//     value={view}
-//     onValueChange={setView}
-//     options={[{ value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }]}
-//   />
-//
-// Behaviour comes from UI SDK's segmented control: a radiogroup with one tab stop, arrow
-// keys that move the selection, and a hidden radio per option so `name` submits with a
-// form. Needs @ui-sdk/core and @ui-sdk/react. Colours come from the classes below:
-// change `highlightClassName` to recolour the lens. COPY VERBATIM. MIT.
-
 import { SegmentedControl, SegmentedControlItem } from '@ui-sdk/react/segmented-control'
 import type { ReactNode } from 'react'
 
-import { GlassLens } from './glass-lens'
+import { motion } from 'motion/react'
+import { useId } from 'react'
 
 export type GlassTabOption<T extends string> = { value: T; label: ReactNode; icon?: ReactNode; 'aria-label'?: string }
 
@@ -61,6 +47,7 @@ export function GlassTabs<T extends string>({
   className = '',
   ...aria
 }: GlassTabsProps<T>) {
+  const pill = useId()
   const vertical = orientation === 'vertical'
   const corners = /(^|\s)!?rounded-/.test(className) ? '' : vertical ? stacked[size] : 'rounded-full'
   return (
@@ -75,7 +62,6 @@ export function GlassTabs<T extends string>({
       data-glass-host=""
       className={`relative isolate inline-flex ${vertical ? 'flex-col items-stretch' : 'items-center'} gap-1 ${corners} bg-black/[0.05] p-1 dark:bg-white/[0.08] ${className}`}
     >
-      <GlassLens value={value} orientation={orientation} />
       {options.map((o) => {
         const selected = o.value === value
         return (
@@ -83,17 +69,17 @@ export function GlassTabs<T extends string>({
             key={o.value}
             value={o.value}
             aria-label={o['aria-label']}
-            className={`relative inline-flex cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap transition-colors duration-200 outline-none [[data-glass-moving]_&]:transition-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] [&_svg]:shrink-0 ${sizes[size]} ${
+            className={`relative inline-flex cursor-pointer items-center justify-center rounded-full font-semibold whitespace-nowrap transition-colors duration-200 outline-none select-none focus-visible:ring-2 focus-visible:ring-[#3291FF] [&_svg]:shrink-0 ${sizes[size]} ${
               selected
-                ? 'text-neutral-900 dark:text-white [[data-glass-traveling]_&]:text-neutral-500 dark:[[data-glass-traveling]_&]:text-neutral-400'
+                ? 'text-neutral-900 dark:text-white'
                 : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-white'
             }`}
           >
             {selected && (
-              <span
+              <motion.span layoutId={pill} transition={{type:"spring", stiffness:480,damping:36,mass:0.7}}
                 aria-hidden
                 data-glass-highlight=""
-                className={`absolute inset-0 rounded-full [[data-glass-moving]_&]:opacity-0 ${highlightClassName}`}
+                className={`absolute inset-0 rounded-full ${highlightClassName}`}
               />
             )}
             {o.icon && <span className="relative z-20 flex">{o.icon}</span>}

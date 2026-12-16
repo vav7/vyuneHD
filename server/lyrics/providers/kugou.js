@@ -20,7 +20,7 @@ const base64Text = (b64) => Buffer.from(b64, 'base64').toString('utf8');
 
 async function byRecording(ctx, io) {
   const keywords = [
-    [ctx.title, ctx.artist].filter(Boolean).join(' - '),
+    [ctx.title, ctx.primaryArtist || ctx.artist].filter(Boolean).join(' - '),
     cleanTitle(ctx.title),
   ].filter(Boolean);
 
