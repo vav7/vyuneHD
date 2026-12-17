@@ -434,7 +434,7 @@ export function identify(q) {
     const result = selectBestIdentityCandidate(q, all);
     if (!result) return null; // not confident — don't poison matching
     if (process.env.LYRICS_DEBUG) {
-      console.error(`[identify] best=${result.canonical.title} | ${result.canonical.artist} | conf=${result.confidence}`);
+      console.debug(`[identify] best=${result.canonical.title} | ${result.canonical.artist} | conf=${result.confidence}`);
     }
     return result;
   });

@@ -1,7 +1,7 @@
 import { queryClient } from "@/lib/queryClient";
 import { useState, useEffect } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Search as Lens, X } from "lucide-react";
+import { Search as Lens, X } from "@/components/icons/SfIcons";
 import type { SearchFilter, SearchRow } from "@/lib/types";
 import { api } from "@/lib/api";
 import { playerStore as p } from "@/store/player";
@@ -86,7 +86,9 @@ export function Search({ children }: { children: React.ReactNode }) {
       : [];
   function choose(r: SearchRow | string) {
     setFocused(false);
-    submit(typeof r === "string" ? r : r.kind === "browse" ? r.item.title : r.track.title);
+    if (typeof r === "string") submit(r);
+    else if (r.kind === "browse") open(r);
+    else p.playQueue([r.track]);
   }
   const tracks = rows.flatMap((r) => (r.kind === "browse" ? [] : [r.track]));
   const top = filter === "all" ? rows.slice(0, 1) : [];

@@ -49,7 +49,9 @@ export function normalizeTrack(t) {
   const credits = t.artistCredits ?? t.artists.map((name, i) => ({ name, id: t.artistIds?.[i] }));
   const artistCredits = credits
     .flatMap(({ name, id }) => {
-      const parts = splitArtists(name);
+      if (/^(MPREb|OLAK)/.test(id)) return [];
+      const album = normKey(t.album?.title || t.album);
+      const parts = splitArtists(name.split('\u2022')[0]).filter(part => normKey(part) !== album);
       return parts.map((name, i) => ({ name, id: i ? null : id || null }));
     })
     .filter(({ name }) => !seen.has(normKey(name)) && seen.add(normKey(name)));

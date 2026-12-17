@@ -8,13 +8,14 @@ import {
   useState,
 } from "react";
 import { AnimatePresence, motion, MotionConfig } from "motion/react";
-import { X } from "lucide-react";
+import { X } from "@/components/icons/SfIcons";
 import { GlassButton } from "@/experience/Glass";
 
 import { usePlayer } from "@/store/player";
 
-import { Catalog } from "./experience/Catalog";
-import { go, Tracks } from "./experience/Music";
+const Catalog = lazy(() => import("./experience/Catalog").then(m => ({ default: m.Catalog })));
+import { go } from "./experience/navigate";
+const Tracks = lazy(() => import("./experience/Music").then(m => ({ default: m.Tracks })));
 const Lyrics = lazy(() =>
   import("./experience/Lyrics").then((m) => ({ default: m.Lyrics })),
 );
@@ -130,7 +131,7 @@ export default function App() {
               transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               animate={{ opacity: 1 }}
             >
-              <Catalog path={path} />
+              <Suspense fallback={<div aria-busy="true" />}><Catalog path={path} /></Suspense>
             </motion.div>
           </main>
           <AnimatePresence>
@@ -159,7 +160,7 @@ export default function App() {
                     <p>Play a song to see lyrics.</p>
                   )
                 ) : (
-                  <Tracks tracks={p.queue} queue />
+                  <Suspense fallback={null}><Tracks tracks={p.queue} queue /></Suspense>
                 )}
               </motion.aside>
             )}

@@ -9,7 +9,7 @@ import {
   Star,
   Settings,
   AudioLines,
-} from "lucide-react";
+} from "@/components/icons/SfIcons";
 import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
 import {
   GlassDialog,

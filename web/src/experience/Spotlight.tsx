@@ -2,7 +2,7 @@ import { sizedBanner } from "@/lib/artwork";
 import { RailControls } from "./RailControls";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Play } from "lucide-react";
+import { Play } from "@/components/icons/SfIcons";
 import { api } from "@/lib/api";
 import type { Track } from "@/lib/types";
 import { playerStore } from "@/store/player";

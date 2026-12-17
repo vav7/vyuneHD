@@ -78,12 +78,19 @@
 .vy-full[data-idle="true"][data-cinema="true"] header {
   translate: 0 -6px;
 }
+.vy-full[data-view="art"] header {
+  transition: opacity 320ms cubic-bezier(.22,1,.36,1);
+}
+.vy-full[data-view="art"][data-idle="true"] header {
+  opacity: 0;
+  pointer-events: none;
+}
 .vy-full[data-idle="true"] button {
   cursor: inherit;
 }
 @media (min-height: 591px) {
   .vy-full[data-idle="true"][data-cinema="true"] .vy-album {
-    translate: 0 51px;
+    translate: none;
   }
   .vy-full[data-idle="true"][data-view="art"] .vy-poster {
     scale: 1.1;

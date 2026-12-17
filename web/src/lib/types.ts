@@ -29,6 +29,7 @@ export interface Track {
    * Somebody's upload rather than the catalogue's own recording of the song.
    * The server resolves these through the catalogue before playing them.
    */
+  fromPlaylist?: boolean;
   isUpload?: boolean;
   /** A music-video result from search (not a catalogue song). */
   isVideo?: boolean;

@@ -27,11 +27,29 @@ function spans(parts, timed = true, roman = false) {
     })
     .join('');
 }
+export function clampLines(lines, youtube = false) {
+  return lines.map((line, i) => {
+    const next = lines[i + 1]?.timestamp;
+    const limit = next > line.timestamp ? next : Infinity;
+    const endtime = Math.min(line.endtime ?? limit, limit);
+    const clamp = parts => parts?.map((word, j) => {
+      const start = word.timestamp;
+      const following = parts[j + 1]?.timestamp;
+      const boundary = limit > start + 60 ? limit - 20 : limit;
+      const end = Math.min(word.endtime ?? endtime, endtime, boundary,
+        following > start ? following : Infinity,
+        youtube && j === parts.length - 1 ? start + 1400 : Infinity);
+      return {...word, endtime: Math.max(start + 1, end)};
+    });
+    return {...line, endtime, text: clamp(line.text), backgroundText: clamp(line.backgroundText)};
+  });
+}
+
 export function toTtml(sheet) {
   const translations = [],
     roman = [],
     agents = new Map();
-  const body = sheet.lines
+  const body = clampLines(sheet.lines, sheet.source === "yt")
     .map((line, i) => {
       const key = 'L' + i;
       const agent = line.agentId || (line.oppositeTurn || line.alignment === 'end' ? 'right' : 'left');

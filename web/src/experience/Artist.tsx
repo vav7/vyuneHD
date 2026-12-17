@@ -1,4 +1,3 @@
-import { motion } from "motion/react";
 import { sizedBanner } from "@/lib/artwork";
 import { BannerFilm } from "./BannerFilm";
 import { useState, useLayoutEffect, useRef } from "react";
@@ -10,7 +9,7 @@ import {
   Shuffle,
   Radio,
   ChevronLeft,
-} from "lucide-react";
+} from "@/components/icons/SfIcons";
 import { api, proxiedImg } from "@/lib/api";
 
 import { Art, go, Shelf, Tracks } from "./Music";
@@ -71,9 +70,8 @@ export function Artist({ id }: { id: string }) {
   });
   const portrait = [
     ...(portraits.data?.images || []),
-    a?.thumb,
     photo?.preview,
-    photo?.hero,
+    a?.portrait ? a.thumb : undefined,
   ].find(
     (url) =>
       url &&
@@ -388,13 +386,9 @@ function Biography({ text }: { text: string }) {
       aria-expanded={expanded}
       onClick={() => toggle(!expanded)}
     >
-      <motion.span
-        initial={false}
-        animate={{ height: expanded || !overflow ? "auto" : 96 }}
-        transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
-      >
-        <span ref={ref}>{text}</span>
-      </motion.span>
+      <span>
+        <span><span ref={ref}>{text}</span></span>
+      </span>
       {overflow && <strong>{expanded ? "Show less" : "Show more"}</strong>}
     </button>
   );

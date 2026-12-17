@@ -187,6 +187,12 @@
 
   opacity: 1;
 }
+.vy-full .vy-poster video[data-art-ready] {
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 320ms cubic-bezier(.22,1,.36,1);
+}
+.vy-full .vy-poster video[data-art-ready="true"] { opacity: 1; }
 .vy-full[data-view="mv"] {
   grid-template-columns: 1fr;
 }
@@ -436,7 +442,7 @@ html[data-vy-theme]
 }
 .artist-actions button.vy-pane {
   background: #ffffff20;
-  backdrop-filter: blur(24px) saturate(180%);
+  backdrop-filter: none;
   transition: scale 0.3s cubic-bezier(0.2, 1.6, 0.4, 1);
 }
 .artist-actions button.vy-pane:first-child:not([aria-pressed]) {
@@ -486,15 +492,24 @@ html[data-vy-theme]
   white-space: normal;
   opacity: 1;
 }
+@property --bio-edge {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+.artist-page .editorial { contain: layout; }
 .bio-toggle > span {
-  display: block;
-  overflow: hidden;
+  display: grid;
+  grid-template-rows: 1fr;
+  mask-image: linear-gradient(black 58%, rgb(0 0 0 / var(--bio-edge)));
+  transition: grid-template-rows 280ms cubic-bezier(.22,1,.36,1), --bio-edge 220ms ease;
 }
-.bio-toggle > span > span {
-  display: block;
-}
+.bio-toggle > span > span { overflow: hidden; }
+.bio-toggle > span > span > span { display: block; }
+.bio-toggle:enabled > span > span { min-height: 96px; }
 .bio-toggle:enabled[aria-expanded="false"] > span {
-  mask-image: linear-gradient(black 60%, transparent);
+  grid-template-rows: 0fr;
+  --bio-edge: 0;
 }
 .bio-toggle strong {
   font-size: 13px;
@@ -634,7 +649,7 @@ html[data-vy-theme]
 .bio-socials a.vy-pane {
   background: rgba(255, 255, 255, 0.1);
   color: white;
-  backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: none;
   border: 0.5px solid rgba(255, 255, 255, 0.18);
 }
 .artist-title .artist-actions {

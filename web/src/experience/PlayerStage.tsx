@@ -5,7 +5,7 @@ import { change, useOptions } from "@/store/preferences";
 import { useCallback, useLayoutEffect } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
-import { ChevronDown, Maximize, Minimize } from "lucide-react";
+import { ChevronDown, Maximize, Minimize } from "@/components/icons/SfIcons";
 import { playerStore as p, thumbCandidates } from "@/store/player";
 import type { Track } from "@/lib/types";
 import { Ambient } from "./Ambient";

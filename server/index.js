@@ -281,8 +281,12 @@ app.get('/api/stream', async (c) => {
   const expParam = c.req.query('explicit');
   const isExplicit = expParam === '1' || expParam === 'true' ? true : expParam === '0' || expParam === 'false' ? false : null;
 
-  const target = videoAudio ? null : await resolveIdentity({id,title:rawTitle,artist:rawArtist,duration,isrc:c.req.query('isrc'),upload:isUpload});
-  const key = JSON.stringify(['studio',id,target,album,videoAudio,isExplicit,preferOpus,wrapper]);
+  const playlist = c.req.query('playlist') === '1' && /^[\w-]{11}$/.test(id);
+  const identity = () => resolveIdentity({id,title:rawTitle,artist:rawArtist,duration,isrc:c.req.query('isrc'),upload:isUpload});
+  const target = videoAudio ? null : playlist
+    ? await withTimeout(identity().catch(() => null), 2500, null)
+    : await identity();
+  const key = JSON.stringify(['studio',playlist,id,target,album,videoAudio,isExplicit,preferOpus,wrapper]);
   const failedClient = refresh && streamCache.cache.get(key)?.client;
   if (refresh) {
     streamCache.cache.delete(key);
@@ -300,12 +304,14 @@ app.get('/api/stream', async (c) => {
       const stream = await yt.resolveStream(videoId, { preferOpus, wrapper, skipClients:failedClient ? [failedClient] : [] }).catch(() => null);
       return stream?.url ? withProxy({ url:stream.url, client:stream.client, mime:stream.mime, bitrate:stream.bitrate, contentLength:stream.contentLength, videoId, source:'yt' }) : null;
     };
-    if (videoAudio) return resolve(id);
-    const matches = await verifiedSongs(target,target.album || album,isExplicit);
+    if (!target) return resolve(id);
+    const lookup = verifiedSongs(target,target.album || album,isExplicit);
+    const matches = playlist ? await withTimeout(lookup.catch(() => []), 2500, []) : await lookup;
     for (const hit of matches.slice(0,3)) {
-      const stream = await resolve(hit.id);
+      const stream = playlist ? await withTimeout(resolve(hit.id), 4500, null) : await resolve(hit.id);
       if (stream) return {...stream, recording:{...target, durationSec:hit.duration}};
     }
+    if (playlist) return resolve(id);
     if (target.durationSec > 0) {
       const songs = await withTimeout(saavn.saavnSearch(target.title+' '+target.primaryArtist, 10).catch(()=>[]), 2500, []);
       const song = songs?.find(t => studioMatch(t, target) && allowedVersion(t.title,target.title));
@@ -861,6 +867,13 @@ app.get('/api/artist-images', async (c) => {
 });
 
 /** Apple album motion for the full-screen player; falls back to 30s Apple MV preview when no motion art exists. */
+app.get('/api/apple/motion', async c => {
+  const { title, artist, album } = c.req.query();
+  if (!title) return c.json({ error: 'title required' }, 400);
+  const art = await withTimeout(trackMotionArt({ title, artist, album }).catch(() => null), 8500, null);
+  return c.json(art || { url: null });
+});
+
 app.get('/api/apple-motion', async (c) => {
   let title = String(c.req.query('title') || '').trim();
   let artist = String(c.req.query('artist') || '').trim();

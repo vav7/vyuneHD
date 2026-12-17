@@ -52,7 +52,8 @@ export const api = {
     if (track.explicit === true) p.set('explicit', '1');
     if (supportsOpusMse()) p.set('codec', 'opus');
     if(track.isrc)p.set('isrc',track.isrc);
-    if((liveTrack(track) || track.mvVideoId===track.id) && track.source==='yt')p.set('videoAudio','1');
+    if (track.fromPlaylist) p.set('playlist', '1');
+    else if((liveTrack(track) || track.mvVideoId===track.id) && track.source==='yt')p.set('videoAudio','1');
     // An upload or video-still track is not a guaranteed studio recording:
     // resolve its official studio song recording before streaming.
     if (track.isUpload || track.isVideo || isVideoThumbnail(track.thumb)) p.set('upload', '1');
@@ -145,7 +146,7 @@ export const api = {
       artists: (track.artists || []).join('|'),
       album: albumTitle(track) || '',
     });
-    return getJSON<AppleMotionArt>(`/api/apple-motion?${p}`, signal);
+    return getJSON<AppleMotionArt>(`/api/apple/motion?${p}`, signal);
   },
   resolveMv: async (track: Track, signal?: AbortSignal) => {
     try {

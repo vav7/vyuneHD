@@ -1276,14 +1276,28 @@ export function GlassLayer({
     // scrolls under the glass is read as the page behind still glass is, and one that scrolls
     // elsewhere on the page is nothing to the glass: it draws nothing. (What the rim mirrors of a
     // box that scrolls beside it is the engine's to take again: see `around` on GlassView.)
-    const onScroll = (e: Event) => {
-      const box = e.target instanceof Element ? e.target : null
-      if (!box) page.scrolled = true
-      else if (box.contains(host)) page.stale = true
-      else {
+    const pendingBoxes = new Set<Element>()
+    let scrollFrame = 0
+    const checkOverlap = () => {
+      scrollFrame = 0
+      const b = canvas.getBoundingClientRect()
+      for (const box of pendingBoxes) {
         const a = box.getBoundingClientRect()
-        const b = canvas.getBoundingClientRect()
-        if (!(a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom)) return
+        if (a.right > b.left && a.left < b.right && a.bottom > b.top && a.top < b.bottom) {
+          view.repaint = true
+          engine.wake()
+          break
+        }
+      }
+      pendingBoxes.clear()
+    }
+    const onScroll = (e: Event) => {
+      if (!(e.target instanceof Element)) page.scrolled = true
+      else if (e.target.contains(host)) page.stale = true
+      else {
+        pendingBoxes.add(e.target)
+        if (!scrollFrame) scrollFrame = requestAnimationFrame(checkOverlap)
+        return
       }
       view.repaint = true
       engine.wake()
@@ -1299,6 +1313,7 @@ export function GlassLayer({
       ro.disconnect()
       host.removeEventListener('glass-measure', dirty)
       mo.disconnect()
+      cancelAnimationFrame(scrollFrame)
       removeEventListener('scroll', onScroll, { capture: true })
       target.removeEventListener('pointerdown', onDown)
       target.removeEventListener('pointerup', onUp)

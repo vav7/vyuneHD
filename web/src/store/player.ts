@@ -549,7 +549,7 @@ function warmNowPlaying(track: Track) {
   warmTimer = setTimeout(() => {
     if (snap().current?.id !== track.id || audio.paused) return;
     if(localStorage.getItem("vy-live-art")!=="off" && !track.mvVideoId) void queryClient.prefetchQuery({
-      queryKey: ['apple-motion-v2', track.id, track.title, track.artists.join('|'), track.album],
+      queryKey: ['apple-motion-v3', track.id, track.title, track.artists.join('|'), track.album],
       queryFn: ({ signal }) => api.appleMotion(track, signal),
       staleTime: 24 * 60 * 60_000,
     });

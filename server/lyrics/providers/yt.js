@@ -1,3 +1,4 @@
+import { clampLines } from "../toTtml.js";
 /**
  * yt.js — Official YouTube Music Synchronized Lyrics Provider.
  *
@@ -118,7 +119,7 @@ function parseTimedLyricsData(data) {
 
   // Sort by start time to guarantee strictly monotonic cue progression
   lines.sort((a, b) => a.timestamp - b.timestamp);
-  return lines.length >= 4 ? lines : null;
+  return lines.length >= 4 ? clampLines(lines, true) : null;
 }
 
 /**
@@ -159,24 +160,19 @@ async function parseCaptionTrack(baseUrl, io) {
     lines.push(lineSynced(text, start, end));
   }
 
-  return lines.length >= 4 ? lines : null;
+  return lines.length >= 4 ? clampLines(lines, true) : null;
 }
 
 async function getCaptionTracks(yt, videoId) {
-  let tracks = [];
+  // Only the player response contains caption URLs. Avoid parsing unrelated
+  // recommendations and comments from the full watch page.
   try {
-    const info = await yt.getInfo(videoId, 'WEB');
-    tracks = info?.captions?.caption_tracks || [];
-  } catch {}
-
-  if (!tracks.length) {
-    try {
-      const player = await yt.actions.execute('/player', { videoId, client: 'WEB' });
-      tracks = player?.data?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
-    } catch {}
+    const player = await yt.actions.execute('/player', { videoId, client: 'WEB', parse: false });
+    const tracks = player?.data?.captions?.playerCaptionsTracklistRenderer?.captionTracks || [];
+    return tracks.map(track => ({ ...track, language_code: track.languageCode }));
+  } catch {
+    return [];
   }
-
-  return tracks;
 }
 
 function pickBestCaptionTrack(captionTracks) {

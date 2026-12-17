@@ -16,10 +16,10 @@ const norm = (s) =>
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ')
     .trim();
 
-async function json(url, timeout = 5000) {
+async function json(url, timeout = 3000) {
   const res = await safeFetch(url, { timeout, headers: { 'User-Agent': UA, Accept: 'application/json' } });
   if (!res?.ok) return null;
   try {
@@ -62,7 +62,9 @@ export function artistImages(name) {
   const key = norm(name);
   if (!key) return Promise.resolve([]);
   return cache.resolve(`ai:${key}`, async () => {
-    const [d, s] = await Promise.all([deezer(name).catch(() => []), saavnArtist(name).catch(() => [])]);
+    const fallback = saavnArtist(name).catch(() => []);
+    const d = await deezer(name).catch(() => []);
+    const s = d.length ? [] : await fallback;
     return [...new Set([...d, ...s])];
   });
 }

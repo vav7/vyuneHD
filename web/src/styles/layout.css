@@ -152,3 +152,21 @@ button:disabled {
     display: none;
   }
 }
+
+.ambient {
+  transform: translate3d(0, 0, 0);
+  contain: strict;
+  pointer-events: none;
+}
+.music-shelf, #scrollable-page section { contain: layout style; }
+.vy-shelf, .choices, .artist-actions, .vy-chart > div {
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.shelf-item .lockup-frame, .vy-scene {
+  contain: layout paint;
+  transition-property: transform, opacity;
+}
+#scrollable-page :is(.shelf-item, .track-row, .vy-scene) .vy-pane {
+  backdrop-filter: none;
+}

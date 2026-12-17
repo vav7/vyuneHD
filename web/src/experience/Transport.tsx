@@ -12,13 +12,13 @@ import {
   Shuffle,
   Repeat,
   Repeat1,
-} from "lucide-react";
+} from "@/components/icons/SfIcons";
 import { playerStore as player, subscribeProgress } from "@/store/player";
 import { LyricsSource } from "./Options";
 import { usePanel } from "./panel";
 import { Art, Credits, go } from "./Music";
 import { tap } from "./haptics";
-import { LyricsSymbol, TransportSymbol } from "./PlayerSymbols";
+import { LyricsSymbol, TransportSymbol } from "@/components/icons/SfIcons";
 
 import { albumLink } from "@/components/music/links";
 import { albumTitle } from "@/lib/types";

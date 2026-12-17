@@ -7,6 +7,17 @@ const normalize = (name?: string | null) =>
     ?.normalize("NFKC")
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}]/gu, "") || "";
+export function artistCredits(track: Track) {
+  const album = normalize(albumTitle(track));
+  const credits = track.artistCredits ?? track.artists.map((name, i) => ({name, id: track.artistIds?.[i]}));
+  return credits.flatMap(({name, id}, i) => {
+    const link = id || track.artistIds?.[i];
+    if (/^(MPREb|OLAK)/.test(link || "")) return [];
+    const artist = name.split("\u2022")[0].trim();
+    return artist && normalize(artist) !== album ? [{ name: artist, id: link }] : [];
+  });
+}
+
 export const needsCredits = (t: Track) =>
   !t.albumId || t.artists.some((_, i) => !t.artistIds?.[i]);
 
@@ -64,7 +75,7 @@ export async function lookupCredits(track: Track, signal: AbortSignal) {
 
 export function splitArtists(raw: string) {
   const groups: string[] = [];
-  return String(raw || '')
+  return String(raw || '').split('\u2022')[0]
     .replace(
       /(?:Simon & Garfunkel|Above & Beyond|Vishal & Shekhar|Salim-Sulaiman|Ajay-Atul|Sachin-Jigar|Meet Bros|Hall & Oates|Brooks & Dunn|Earth, Wind & Fire|Florence & The Machine)/gi,
       (name) => '§' + (groups.push(name) - 1) + '§',

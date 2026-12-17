@@ -1,5 +1,5 @@
 import { useRef, useEffect, type RefObject } from "react";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "@/components/icons/SfIcons";
 
 export function RailControls({
   rail,
@@ -30,10 +30,18 @@ export function RailControls({
         "px";
     };
     const edges = () => {
-      controls.dataset.previous = String(box.scrollLeft > 1);
-      controls.dataset.next = String(
-        box.scrollLeft + box.clientWidth < box.scrollWidth - 1,
-      );
+      const { scrollLeft, clientWidth, scrollWidth } = box;
+      const previous = String(scrollLeft > 1);
+      const next = String(scrollLeft + clientWidth < scrollWidth - 1);
+      if (controls.dataset.previous !== previous) controls.dataset.previous = previous;
+      if (controls.dataset.next !== next) controls.dataset.next = next;
+    };
+    let frame = 0;
+    const schedule = () => {
+      if (!frame) frame = requestAnimationFrame(() => {
+        frame = 0;
+        edges();
+      });
     };
     const observer = new ResizeObserver(() => {
       measure();
@@ -41,7 +49,7 @@ export function RailControls({
     });
     observer.observe(box);
     if (box.firstElementChild) observer.observe(box.firstElementChild);
-    box.addEventListener("scroll", edges, { passive: true });
+    box.addEventListener("scroll", schedule, { passive: true });
     const changes = new MutationObserver(() => {
       measure();
       edges();
@@ -50,9 +58,10 @@ export function RailControls({
     measure();
     edges();
     return () => {
+      cancelAnimationFrame(frame);
       changes.disconnect();
       observer.disconnect();
-      box.removeEventListener("scroll", edges);
+      box.removeEventListener("scroll", schedule);
     };
   }, [chart, rail, title]);
   function move(dir: number) {

@@ -14,7 +14,7 @@ import {
   ListStart,
   MicVocal,
   Radio,
-} from "lucide-react";
+} from "@/components/icons/SfIcons";
 import { playerStore as p } from "@/store/player";
 import type { Track } from "@/lib/types";
 import { go } from "./Music";

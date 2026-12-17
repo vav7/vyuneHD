@@ -1161,18 +1161,20 @@ function mapRawListItem(r) {
     const plain = [];
     let album = null;
     let albumId = null;
+    let afterArtist = false;
     for (const run of subRuns) {
+      if (run.text?.includes('\u2022') && (artists.length || plain.length)) afterArtist = true;
       const bid = run.navigationEndpoint?.browseEndpoint?.browseId;
       const pageType = run.navigationEndpoint?.browseEndpoint?.browseEndpointContextSupportedConfigs?.musicBrowseEndpointContextSupportedConfigs?.pageType || '';
-      if (bid && (bid.startsWith('UC') || pageType.includes('ARTIST'))) {
+      if (!afterArtist && bid && !/^(MPREb|OLAK)/.test(bid) && (bid.startsWith('UC') || pageType.includes('ARTIST'))) {
         if (!isNotArtist(run.text)) {
           artists.push(run.text.trim());
           artistIds.push(bid);
         }
-      } else if (bid && (bid.startsWith('MPRE') || bid.startsWith('FEmusic_library_album') || pageType.includes('ALBUM'))) {
+      } else if (bid && (/^(MPRE|OLAK)/.test(bid) || bid.startsWith('FEmusic_library_album') || pageType.includes('ALBUM'))) {
         album = run.text;
         albumId = bid;
-      } else if (run.text && !isNotArtist(run.text)) {
+      } else if (!afterArtist && run.text && !isNotArtist(run.text)) {
         // no browse endpoint: plain text — channel or album title
         plain.push(run.text.trim());
       }
@@ -1188,7 +1190,7 @@ function mapRawListItem(r) {
     // Playlist rows carry their credit in the long byline instead of the
     // flex column; without this the rows came back with no artist at all.
     if (!artists.length) {
-      for (const run of r.longBylineText?.runs || []) {
+      for (const run of artistRuns(r.longBylineText, album)) {
         const bid = run.navigationEndpoint?.browseEndpoint?.browseId;
         if (bid && bid.startsWith('UC') && !isNotArtist(run.text)) {
           artists.push(run.text.trim());
@@ -1385,6 +1387,7 @@ export async function getPlaylist(playlistId, { pages: maxPages = 4 } = {}) {
 
     const tracks = rows.map(r => {
       const t = mapRawListItem(r);
+      if (t) t.fromPlaylist = true;
       if (t && collectRenderers(r, 'musicVideoType').includes('MUSIC_VIDEO_TYPE_OMV')) t.isUpload = true;
       return t;
     }).filter(Boolean);
@@ -1430,9 +1433,11 @@ export async function getRadio(videoId) {
           const id = it.videoId || it.endpoint?.payload?.videoId;
           if (!id || seen.has(id)) continue;
           seen.add(id);
-          const [byline, album] = runsText(it.longBylineText).split(/[•·]/).map(t => t.trim());
+          const album = runsText(it.longBylineText).split('\u2022')[1]?.trim();
+          const runs = artistRuns(it.longBylineText, album);
+          const byline = runs.map(r => r.text).join('');
           const parsed = parseTitleAndArtist(runsText(it.title), splitArtists(byline).filter(a => !isNotArtist(a)));
-          const links = new Map((it.longBylineText?.runs || []).map(r =>
+          const links = new Map(runs.map(r =>
             [r.text?.trim(), r.navigationEndpoint?.browseEndpoint?.browseId]));
           const artistCredits = parsed.artists.filter(a => !isNotArtist(a)).map(name => {
             const link = links.get(name);
@@ -2291,12 +2296,23 @@ export async function resolveMusicVideo(title, artist, songVideoId, opts = {}) {
 }
 
 const junkVideo = /\b(?:slowed|reverb|8d|nightcore|sped up|lyrical|lyrics?|audio|karaoke|cover|remix|mashup|status|shorts?|reaction|live|concert|unplugged|teaser|trailer|behind the scenes|instrumental|pseudo video|visuali[sz]er|fan made)\b/g;
-const videoLabels = /^(?:tseries|sonymusic|zeemusic|yrf|tips|saregama|universal|warner|atlantic|republic|columbia|defjam|interscope|rca|emi|speedrecords|desimelodies|whitehill|geetmp3|adityamusic|thinkmusic|laharimusic|hybe|smtown|jyp|yg|88rising|cokestudio)(?:music|records|entertainment|labels|official|company|india|films|group|pakistan)*$/;
+const videoLabels = /^(?:erosnow|jungleemusic|panoramamusic|timesmusic|ishtarmusic|venus|shemaroo|excelmovies|dharma|redchillies|divo|vevo|tseries|sonymusic|zeemusic|yrf|tips|saregama|universal|warner|atlantic|republic|columbia|defjam|interscope|rca|emi|speedrecords|desimelodies|whitehill|geetmp3|adityamusic|thinkmusic|laharimusic|hybe|smtown|jyp|yg|88rising|cokestudio)(?:music|records|entertainment|labels|official|company|india|films|group|pakistan|productions|movies)*$/;
 const videoCore = s => normKey(s.replace(/\bfrom\s+["“'][^"”']+["”']|\b(?:official (?:music )?video|full video|4k|hd|remastered(?: \d{4})?)\b/gi, ' '));
 const cleanCut = (title, requested) => (normKey(title).match(junkVideo) || [])
   .every(term => (' ' + normKey(requested) + ' ').includes(' ' + term + ' '));
 
-export function officialVideo(videos, title, artist, duration) {
+function artistRuns(byline, album) {
+  const result = [];
+  for (const run of byline?.runs || []) {
+    const [text, rest] = (run.text || '').split('\u2022');
+    const id = run.navigationEndpoint?.browseEndpoint?.browseId;
+    if (text && !/^(MPREb|OLAK)/.test(id) && (!album || normKey(text) !== normKey(album))) result.push({...run,text});
+    if (rest !== undefined) break;
+  }
+  return result;
+}
+
+export function officialVideo(videos, title, artist, duration, album = "") {
   const core = new Set(videoCore(title).split(' ').filter(Boolean));
   const target = normKey(artist);
   if (!core.size || !target) return null;
@@ -2309,9 +2325,15 @@ export function officialVideo(videos, title, artist, duration) {
     const own = key.replace(/(?:vevo|official)$/, '') === target.replaceAll(' ', '');
     const vevo = key.endsWith('vevo') && (v.artists || []).some(a =>
       normKey(a).replaceAll(' ', '') === key.slice(0, -4));
-    if (!own && !vevo && !videoLabels.test(key)) continue;
+    const credited = v.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV'
+      && v.artists?.some((name, i) => normKey(name) === target && v.artistIds?.[i]?.startsWith('UC'));
+    if (!own && !vevo && !credited && !videoLabels.test(key)) continue;
     const credits = normKey([v.title, ...(v.artists || [])].join(' '));
-    if (!own && !(' ' + credits + ' ').includes(' ' + target + ' ')) continue;
+    const movie = normKey(album?.title || album).replace(/ (?:original motion picture soundtrack|original soundtrack|ost)$/, '');
+    const movieMatch = videoLabels.test(key) && movie && movie !== videoCore(title)
+      && (' ' + normKey(v.title) + ' ').includes(' ' + movie + ' ')
+      && (' ' + videoCore(v.title) + ' ').includes(' ' + videoCore(title).trim() + ' ');
+    if (!own && !movieMatch && !(' ' + credits + ' ').includes(' ' + target + ' ')) continue;
     if (duration && !(v.duration >= duration * .55 && v.duration <= duration * 1.8)) continue;
     const words = new Set(videoCore(v.title).split(' '));
     const overlap = [...core].filter(x => words.has(x)).length / core.size;
@@ -2361,13 +2383,13 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
     const primaryArtist = splitArtists(cleanArtist)[0] || '';
     const ytMusicPromise = searchVideos(`${cleanTitle} ${primaryArtist}`.trim(), 8).catch(() => []);
     function match(videos) {
-      const hit = officialVideo(videos, cleanTitle, primaryArtist, targetDuration);
+      const hit = officialVideo(videos, cleanTitle, primaryArtist, targetDuration, album);
       return hit ? videoResult(hit.id, hit.title) : null;
     }
     const direct = await counterpartPromise;
     if (direct) return direct;
     return match(await ytMusicPromise) ||
-      match(await searchVideos(primaryArtist+' '+cleanTitle+' official video',16));
+      match(await searchVideos([cleanTitle, album || primaryArtist, 'official video'].join(' '),16));
   } catch (err) {
     console.warn('[yt] resolveMusicVideo error:', err?.message || err);
   }

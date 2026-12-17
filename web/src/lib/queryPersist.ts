@@ -9,7 +9,7 @@ import { queryClient } from './queryClient';
  * entry is restored with its original age so stale data still revalidates.
  */
 const KEY = 'vyune-query-cache-v1';
-const KEEP = new Set(['home', 'charts', 'genres', 'detail', 'artist', 'discovery', 'apple-motion-v2']);
+const KEEP = new Set(['home', 'charts', 'genres', 'detail', 'artist', 'discovery', 'apple-motion-v3']);
 const MAX_BYTES = 1_400_000;
 const MAX_AGE = 3 * 24 * 3600_000;
 

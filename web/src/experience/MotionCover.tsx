@@ -6,7 +6,6 @@ import { useQuery } from "@tanstack/react-query";
 import { api, videoStreamUrl } from "@/lib/api";
 import { attachHlsClip, type ClipHandle } from "@/lib/hlsClip";
 import type { Track } from "@/lib/types";
-import { currentTier } from "@/lib/perf";
 import { audio, playerStore, usePlayer } from "@/store/player";
 import { Art } from "./Music";
 
@@ -31,11 +30,10 @@ export default function MotionCover({
   const enabled =
     useOptions().liveArtwork &&
     !watching &&
-    !reduced &&
-    currentTier() !== "low";
+    !reduced;
   const { data } = useQuery({
     queryKey: [
-      "apple-motion-v2",
+      "apple-motion-v3",
       track.id,
       track.title,
       track.artists.join("|"),
@@ -85,7 +83,7 @@ export default function MotionCover({
     onReady(false);
   }, [src, track.id, onReady]);
   useEffect(() => {
-    if (watching && video.current && video.current.readyState >= 2) onReady(true);
+    if (video.current) reveal(video.current);
   }, [src, watching, onReady, track.id]);
   useEffect(() => {
     if (!watching) {
@@ -216,17 +214,21 @@ export default function MotionCover({
     if (playing) void el.play().catch(() => {});
     else el.pause();
   }, [playing, src]);
+  function reveal(el: HTMLVideoElement) {
+    if (el.readyState < 2) return;
+    if (watching) onReady(true);
+    else el.dataset.artReady = "true";
+  }
   return (
     <>
       <Art item={track} size={900} />
       {src && (
         <video
           key={mode + src}
-          onCanPlay={() => watching && onReady(true)}
-          onPlaying={() => watching && onReady(true)}
-          onLoadedData={(event) => {
-            if (watching && event.currentTarget.readyState >= 2) onReady(true);
-          }}
+          data-art-ready={watching ? undefined : "false"}
+          onCanPlay={event => reveal(event.currentTarget)}
+          onPlaying={event => reveal(event.currentTarget)}
+          onLoadedData={event => reveal(event.currentTarget)}
           ref={video}
           muted
           playsInline

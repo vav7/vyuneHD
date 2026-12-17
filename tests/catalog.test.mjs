@@ -120,6 +120,32 @@ for (const channel of ['Singer - Topic','Sony Music India Fan','Random']) assert
 for (const extra of ['Live','Lyrics','Sped-Up','Trailer','Behind the Scenes']) assert.equal(choose({...mv,title:mv.title+' '+extra}),null);
 assert.equal(choose({...mv,duration:32}),null);
 
+const film = 'Zindagi Na Milegi Dobara';
+const song = {id:'video',title:'Senorita Full Video Song | ' + film,channel:'T-Series',duration:232};
+const pick = v => officialVideo([v], 'Senorita', 'Farhan Akhtar', 230, film);
+assert.equal(pick(song), song);
+assert.equal(pick({...song, channel:'T-Series Fan'}), null);
+assert.equal(pick({...song, title:'Different Song | ' + film}), null);
+assert.equal(pick({...song, title:song.title + ' Lyrical'}), null);
+const ensemble = {...song, title:'Senorita', channel:'One & Farhan Akhtar', artists:['One','Farhan Akhtar'],
+  artistIds:['UC1','UC2'], musicVideoType:'MUSIC_VIDEO_TYPE_OMV'};
+assert.equal(pick(ensemble), ensemble);
+assert.equal(pick({...ensemble, musicVideoType:'MUSIC_VIDEO_TYPE_UGC'}), null);
+
+assert.deepEqual(wsy('MHDROBJT\0MLRCOBJT<invalid'), []);
+assert.deepEqual(wsy('<broken>'), []);
+assert.equal(wsy('<line><word><wordstring>Hi</wordstring><starttime>0</starttime><endtime>200</endtime></word></line>')[0].text[0].text, 'Hi');
+
+const {clampLines} = await import('../server/lyrics/toTtml.js');
+const timings = clampLines([
+  {timestamp:0,endtime:4700,text:[{timestamp:0,endtime:1500},{timestamp:900,endtime:4200}]},
+  {timestamp:1800,endtime:8000,text:[{timestamp:1800,endtime:8000}]}
+], true);
+assert.equal(timings[0].endtime,1800);
+assert.equal(timings[0].text[0].endtime,900);
+assert.equal(timings[0].text[1].endtime,1780);
+assert.equal(timings[1].text[0].endtime,3200);
+
 const {deezerRecording} = await import('../server/catalog.js');
 const lead = {name:'Violet Current', id:114};
 const duet = {id:444,title:'Blue Hour',artist:lead,duration:180,album:{id:88,title:'Nightfall'}};

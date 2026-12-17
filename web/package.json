@@ -9,6 +9,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "dependencies": {
+    "@bradleyhodges/sfsymbols": "^8.1.3",
+    "@bradleyhodges/sfsymbols-react": "^8.1.3",
     "@lit/react": "^1.0.8",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-virtual": "^3.14.34",

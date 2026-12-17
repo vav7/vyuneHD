@@ -1,10 +1,21 @@
 import { DOMParser } from '@xmldom/xmldom';
 import { makeLine, syl } from '../model.js';
 import { parseLrc } from '../parse/lrc.js';
-const xml = (raw) => new DOMParser().parseFromString(raw, 'application/xml');
-const value = (el, tag) => el.getElementsByTagName(tag)[0]?.textContent || '';
+function xml(raw) {
+  if (!raw?.trimStart().startsWith('<') || raw.includes('\0')) return null;
+  try {
+    return new DOMParser({
+      onError(level, message) {
+        if (level !== 'warning') throw new Error(message);
+      },
+    }).parseFromString(raw, 'application/xml');
+  } catch {
+    return null;
+  }
+}
+const value = (el, tag) => el?.getElementsByTagName(tag)[0]?.textContent || '';
 export function wsy(raw) {
-  return Array.from(xml(raw).getElementsByTagName('line')).flatMap((row) => {
+  return Array.from(xml(raw)?.getElementsByTagName('line') || []).flatMap((row) => {
     const text = Array.from(row.getElementsByTagName('word'))
       .map((w) => syl(value(w, 'wordstring'), +value(w, 'starttime'), +value(w, 'endtime'), { part: true }))
       .filter((w) => w.endtime > w.timestamp);
@@ -28,7 +39,8 @@ export default {
       const data = await io.text('https://p0.petitlyrics.com/api/GetPetitLyricsData.php', { body });
       if (!data) continue;
       const raw = Buffer.from(value(xml(data), 'lyricsData'), 'base64').toString();
-      if (!raw) continue;
+      // Some results contain a binary MHDROBJT container instead of WSY or LRC.
+      if (!raw || raw.startsWith('MHDROBJT') || raw.includes('\0')) continue;
       const lines = lyricsType === '3' ? wsy(raw) : parseLrc(raw);
       if (lines.length) return { lines };
     }

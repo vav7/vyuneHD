@@ -3,7 +3,7 @@ import { lyricsQuery } from "@/lib/lyricsQuery";
 import { liveTrack, type Track } from "@/lib/types";
 import { playerStore } from "@/store/player";
 import { useRef, useState, useEffect } from "react";
-import { Check, Ellipsis } from "lucide-react";
+import { Check, Ellipsis } from "@/components/icons/SfIcons";
 import { AnimatePresence, motion } from "motion/react";
 
 import { change, useOptions } from "@/store/preferences";

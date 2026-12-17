@@ -1,4 +1,4 @@
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft } from "@/components/icons/SfIcons";
 import { Ambient } from "./Ambient";
 import { Search } from "./Search";
 import { Artist } from "./Artist";

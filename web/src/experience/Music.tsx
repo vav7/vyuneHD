@@ -13,7 +13,7 @@ import {
   X,
   ArrowUp,
   ArrowDown,
-} from "lucide-react";
+} from "@/components/icons/SfIcons";
 import { GlassButton } from "@/experience/Glass";
 
 import {
@@ -27,11 +27,8 @@ import { playerStore as p, thumbCandidates } from "@/store/player";
 import type { Track, Card } from "@/lib/types";
 import { tap } from "./haptics";
 
-export function go(url: string) {
-  if (url !== location.pathname + location.search)
-    history.pushState({ vy: true }, "", url);
-  window.dispatchEvent(new Event("vy-route"));
-}
+import { go } from "./navigate";
+export { go };
 
 function warmArtist(id?: string | null) {
   if (id)
@@ -59,7 +56,7 @@ export function artistHover(id?: string) {
     onPointerLeave: () => clearTimeout(timer),
   };
 }
-import { splitArtists } from "@/lib/credits";
+import { artistCredits, splitArtists } from "@/lib/credits";
 export function ArtistLinks({
   names,
   ids,
@@ -111,12 +108,12 @@ export function ArtistLinks({
 import { albumLink } from "@/components/music/links";
 import { albumTitle } from "@/lib/types";
 export function Credits({ track: t }: { track: Track }) {
-  const credits = t.artistCredits;
+  const credits = artistCredits(t);
   return (
     <span className="track-credits">
       <ArtistLinks
-        names={credits?.map((c) => c.name) || t.artists}
-        ids={credits?.map((c, i) => c.id || t.artistIds?.[i]) || t.artistIds}
+        names={credits.map(c => c.name)}
+        ids={credits.map(c => c.id)}
       />
       {albumTitle(t) && (
         <>
