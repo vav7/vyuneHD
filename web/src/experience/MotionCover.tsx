@@ -2,7 +2,7 @@ import { useOptions } from "@/store/preferences";
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import { useQuery } from "@tanstack/react-query";
-import { api, videoStreamUrl } from "@/lib/api";
+import { api, videoStreamUrl, warmVideo } from "@/lib/api";
 import { attachHlsClip, type ClipHandle } from "@/lib/hlsClip";
 import type { Track } from "@/lib/types";
 import { audio, playerStore, usePlayer } from "@/store/player";
@@ -50,30 +50,8 @@ export default function MotionCover({
       (retry ? "?refresh=1&attempt=" + retry : "")
     : undefined;
   useEffect(() => {
-    if (
-      !videoId ||
-      track.mvVideoId ||
-      watching ||
-      (navigator as Navigator & { connection?: { saveData?: boolean } })
-        .connection?.saveData ||
-      matchMedia("(prefers-reduced-data: reduce)").matches
-    )
-      return;
-    const controller = new AbortController();
-    void fetch(videoStreamUrl(videoId), {
-      headers: { Range: "bytes=0-262143" },
-      signal: controller.signal,
-    })
-      .then(async (res) => {
-        if (res.status === 206) await res.arrayBuffer();
-        else await res.body?.cancel();
-      })
-      .catch(() => {});
-
-    return () => {
-      controller.abort();
-    };
-  }, [videoId, watching, track.mvVideoId]);
+    if (videoId && !watching) warmVideo(videoId);
+  }, [videoId, watching]);
   const mode = watching ? "video" : "motion";
   const { playing } = usePlayer();
   useEffect(() => setStill(false), [mode, data?.url]);

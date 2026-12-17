@@ -434,5 +434,5 @@ button.vy-more svg,
 .track-row .vy-info small .credit-links {
   font-size: 13px;
   font-weight: 450;
-  color: rgba(255, 255, 255, 0.66);
+  color: var(--vy-soft);
 }

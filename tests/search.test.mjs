@@ -1,8 +1,8 @@
 /* search.test.mjs — the Search tab's parser, on a response shaped like YouTube
  * Music's: promoted card, mixed rows, videos kept out of the mixed page. */
-import { mergeSearchPages, topMatches } from '../server/search-quality.js';
+import { mergeSearchPages, topMatches } from '../server/search-quality.ts';
 import assert from 'node:assert/strict';
-import { continuationToken, normalizeFilter, parseSearchPage, parseSearchSuggestions } from '../server/search.js';
+import { continuationToken, normalizeFilter, parseSearchPage, parseSearchSuggestions } from '../server/search.ts';
 
 const art = (w, h) => ({ musicThumbnailRenderer: { thumbnail: { thumbnails: [{ url: `https://lh3.googleusercontent.com/x=w${w}-h${h}`, width: w, height: h }] } } });
 const runs = (...parts) => ({ runs: parts.map((p) => (typeof p === 'string' ? { text: p } : p)) });
@@ -127,7 +127,7 @@ assert.equal(mergeSearchPages([[official, slowed]], 'After Midnight slowed')[0],
 assert.equal(mergeSearchPages([[recording('s','सफर'), recording('t','सफ़र')]], 'सफर').length, 2);
 assert.equal(parseSearchPage({contents:[row({browseId:'MPREb_4',pageType:'MUSIC_PAGE_TYPE_ALBUM',title:'Video Games',byline:['Album',sep,'Lana Del Rey']})]}).rows.length,1);
 assert.equal(topMatches(results).length, 2);
-import {filterPage} from '../server/search.js';
+import {filterPage} from '../server/search.ts';
 assert.ok(filterPage(all,'artists').rows.every(r=>r.item?.kind==='artist'));
 assert.deepEqual(filterPage(vids,'videos').rows.map(r=>r.track.id),['vid1']);
 assert.equal(normalizeFilter('constructor'),'all');

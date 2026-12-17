@@ -8,10 +8,10 @@ import { queryClient } from '@/lib/queryClient';
 import { currentTier, TIERS } from '@/lib/perf';
 import { useSyncExternalStore } from 'react';
 import { prewarmArtworkColor } from '@/lib/artworkColor';
-import { isVideoThumbnail } from '@/lib/artwork';
+import { ownsArtwork } from '@/lib/artwork';
 import { getCachedArtwork, setCachedArtwork, warmTrackArtwork } from '@/lib/artworkCache';
 import { readLS, writeLS } from './persist';
-import { api } from '../lib/api';
+import { api, warmVideo } from '../lib/api';
 import type { StreamResult, Track } from '../lib/types';
 
 let releaseIframeFallback: () => void = () => {};
@@ -432,11 +432,10 @@ function updateNowPlaying(track: Track) {
         title: track.title,
         artist: (track.artists || []).join(', '),
         album: albumTitle(track) || 'VYUNE',
-        artwork: thumbCandidates(track).map((src, i) => ({
+        artwork: [trackArtwork(track)].flatMap(src => src ? [{
           src,
-          sizes: i === 0 ? '480x480' : '320x180',
           type: 'image/jpeg',
-        })),
+        }] : []),
       });
     }
   } catch {
@@ -471,7 +470,7 @@ async function resolveStream(track: Track, refresh = false,warm: boolean | "next
   // Share overlapping prefetch/play requests. A failed normal request is
   // allowed to fall through immediately; a forced refresh is reserved for
   // the audio element's actual playback-error recovery path.
-  const request = api.stream(track, refresh,undefined,'auto',warm).finally(() => streamRequests.delete(key));
+  const request = api.stream(track, refresh, undefined, warm).finally(() => streamRequests.delete(key));
   streamRequests.set(key, request);
   return request;
 }
@@ -553,20 +552,29 @@ function warmNowPlaying(track: Track) {
       queryFn: ({ signal }) => api.appleMotion(track, signal),
       staleTime: 24 * 60 * 60_000,
     });
-    if(!track.mvVideoId && !liveTrack(track)) void queryClient.prefetchQuery({
+    if (track.officialVideoId) warmVideo(track.officialVideoId);
+    if (!track.mvVideoId && !track.officialVideoId && !liveTrack(track)) void queryClient.fetchQuery({
       queryKey: ['mv-resolve-v10', track.id, track.title, track.artists.join('|')],
       queryFn: ({ signal }) => api.resolveMv(track, signal),
-      staleTime: (query) => query.state.data?.videoId ? 6 * 3600_000 : 30_000,
-    });
-  }, 0);
+      staleTime: (query) => query.state.data?.videoId ? 6 * 3600_000 : 300_000,
+    }).then(mv => {
+      if (mv.videoId && snap().current?.id === track.id && !audio.paused) warmVideo(mv.videoId);
+    }).catch(() => {});
+  }, 400);
 }
 
 function queuePrefetch(track: Track, priority = false) {
-  if (!track?.id || liveTrack(track) || track.mvVideoId || snap().current?.id === track.id || prefetched.has(track.id) || streamRequests.has(track.id) || streamRequests.has(track.id+':next')) return;
+  if (!track?.id || snap().current?.id === track.id) return;
+  if (liveTrack(track)) {
+    warmVideo(track.id);
+    void resolveStream(track, false, true).catch(() => {});
+    return;
+  }
+  if (track.mvVideoId || prefetched.has(track.id) || streamRequests.has(track.id) || streamRequests.has(track.id+':next')) return;
   if (prefetchQueue.some((queued) => queued.track.id === track.id)) return;
 
   // Pre-warm artwork for the upcoming track
-  if (track && (isVideoThumbnail(track.thumb) || !track.thumb)) {
+  if (!track.thumb) {
     void warmTrackArtwork(track);
   }
 
@@ -626,40 +634,18 @@ async function loadTrack(index: number, autoplay = true) {
   prewarmArtworkColor(track.thumb);
   updateNowPlaying(track);
 
-  // If the track is from a video playlist or carries a video still thumbnail, resolve authentic studio album poster
-  if (track && (isVideoThumbnail(track.thumb) || track.isUpload || !track.thumb)) {
-    const cached = getCachedArtwork(track);
-    if (cached && cached !== track.thumb) {
-      track.thumb = cached;
-      if (session === activeLoadSession && snap().current?.id === track.id) {
-        setPlayerStore({
-          current: {
-            ...snap().current!,
-            thumb: cached,
-          },
-        });
-        prewarmArtworkColor(cached);
-        updateNowPlaying(snap().current!);
-      }
-    } else {
-      void warmTrackArtwork(track).then((thumb) => {
-        if (thumb && thumb !== track.thumb) {
-          track.thumb = thumb;
-          if (session === activeLoadSession && snap().current?.id === track.id) {
-            setPlayerStore({
-              current: {
-                ...snap().current!,
-                thumb,
-              },
-            });
-            prewarmArtworkColor(thumb);
-            updateNowPlaying(snap().current!);
-          }
-        }
+  if (!ownsArtwork(track)) {
+    if (!track.thumb || track.isUpload) {
+      void warmTrackArtwork(track).then(thumb => {
+        if (!thumb || thumb === track.thumb || session !== activeLoadSession || snap().current?.id !== track.id) return;
+        const updated = { ...snap().current!, thumb };
+        setPlayerStore({ current: updated });
+        prewarmArtworkColor(thumb);
+        updateNowPlaying(updated);
       }).catch(() => {});
+    } else if (getCachedArtwork(track) !== track.thumb) {
+      setCachedArtwork(track, track.thumb);
     }
-  } else if (track?.thumb && !isVideoThumbnail(track.thumb)) {
-    setCachedArtwork(track, track.thumb);
   }
 
   let streamResolved = false;
@@ -667,14 +653,6 @@ async function loadTrack(index: number, autoplay = true) {
     const stream = await streamRequest;
     if (session !== activeLoadSession || snap().current?.id !== track.id) return; // skipped while resolving
 
-    const master = stream.recording;
-    if (master && !liveTrack(track)) {
-      const current = snap().current!;
-      const updated = {...current, title:master.title, isrc:master.isrc || current.isrc,
-        album:current.album || master.album, duration:master.durationSec || current.duration,
-        durationSec:master.durationSec || current.duration};
-      setPlayerStore({current:updated, queue:snap().queue.map((t,i) => i === snap().index ? updated : t)});
-    }
     const chosenSrc = playbackSource(stream);
     if (!chosenSrc) throw new Error('no_stream_url');
 
@@ -693,25 +671,7 @@ async function loadTrack(index: number, autoplay = true) {
           snap().showToast('Playback was blocked by browser. Press Play to start.', 4000);
           return;
         }
-        if (stream.source === 'yt') {
-          // A rejected signed URL needs a fresh stream, not the same URL in another request.
-          void recoverStream(track, pendingAutoplay);
-          return;
-        }
-        const alternative = stream.proxy;
-        if (alternative && audio.src !== new URL(alternative, location.href).href) {
-          audio.src = alternative;
-          applyVolume();
-          audio.load();
-          audio.play().catch(() => {
-            if (session !== activeLoadSession) return;
-            pendingAutoplay = false;
-            setPlayerStore({ loading: false, playing: !audio.paused });
-          });
-        } else {
-          pendingAutoplay = false;
-          setPlayerStore({ loading: false, playing: !audio.paused });
-        }
+        void recoverStream(track, pendingAutoplay);
       });
     } else {
       pendingAutoplay = false;
@@ -951,61 +911,6 @@ setInterval(() => {
 (window as unknown as { __mcAudio: HTMLAudioElement }).__mcAudio = audio;
 (window as unknown as { __mcPlayer: typeof playerStore }).__mcPlayer = playerStore;
 
-/* ------------------------------ thumbnail helpers ------------------------------ */
-
-/** Rewrite the size token in a CDN art URL (yt/saavn/googleusercontent). */
-const sized = (url: string, px: number) => {
-  if (!url) return '';
-  const u = String(url);
-  if (/mzstatic\.com/.test(u)) {
-    return u.replace(/\d+x\d+bb\./, `${px}x${px}bb.`);
-  }
-  if (/googleusercontent\.com|ggpht\.com/.test(u)) {
-    const base = u.split(/[=?]/)[0];
-    return `${base}=w${px}-h${px}-l90-rj`;
-  }
-  if (/saavncdn\.com/.test(u)) {
-    const saavnSize = px >= 500 ? 500 : px >= 150 ? 150 : 50;
-    if (/-(50x50|150x150|500x500)(\.\w+)?$/.test(u)) {
-      return u.replace(/-(50x50|150x150|500x500)(\.\w+)?$/, `-${saavnSize}x${saavnSize}.jpg`);
-    }
-    return u.replace(/\.jpg$/, `-${saavnSize}x${saavnSize}.jpg`);
-  }
-  if (/ytimg\.com/i.test(u) && px >= 300) {
-    // Prefer hq720 if requested for large poster, but keep original available as immediate fallback
-    return u.replace(/(?:hqdefault|mqdefault|default|sddefault)\.(jpg|webp)/i, 'hqdefault.$1');
-  }
-  return u;
-};
-
-const hiRes = (url: string) => {
-  if (!url) return '';
-  const u = String(url);
-  if (/ytimg\.com/i.test(u)) {
-    return u.replace(/(?:hqdefault|mqdefault|default|sddefault)\.(jpg|webp)/i, 'hq720.$1');
-  }
-  return sized(u, 1200);
-};
-
-/** Use catalogue/album artwork preferred; falls back to available thumbnail. */
-export function thumbCandidates(t: Pick<Track, 'thumb' | 'source' | 'id' | 'title' | 'artists' | 'album'>): string[] {
-  const cached = getCachedArtwork(t as Track);
-  const src = cached || t.thumb;
-  if (!src) return [];
-  return [sized(src, 544)];
-}
-
-/** Fullscreen poster: highest-resolution catalogue artwork preferred; falls back to available thumbnail instantly. */
-export function posterCandidates(t: Pick<Track, 'thumb' | 'source' | 'id' | 'title' | 'artists' | 'album'>): string[] {
-  const cached = getCachedArtwork(t as Track);
-  const src = cached || t.thumb;
-  if (!src) return [];
-  const u = String(src);
-  if (/ytimg\.com/i.test(u)) {
-    // Return reliable hqdefault thumbnail first so player opens instantly with no 404s
-    const base = u.replace(/(?:hqdefault|mqdefault|default|sddefault)\.(jpg|webp)/i, 'hqdefault.$1');
-    return [base];
-  }
-  const high = hiRes(src);
-  return high !== src ? [high, src] : [src];
+export function trackArtwork(track: Track) {
+  return ownsArtwork(track) ? track.thumb : getCachedArtwork(track) || track.thumb;
 }

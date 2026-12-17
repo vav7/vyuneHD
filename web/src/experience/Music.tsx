@@ -21,8 +21,8 @@ import {
   hrefFor,
   formatDuration,
 } from "@/components/music/links";
-import { artworkSources } from "@/lib/artwork";
-import { playerStore as p, thumbCandidates } from "@/store/player";
+import { artworkSources, ownsArtwork } from "@/lib/artwork";
+import { playerStore as p, trackArtwork } from "@/store/player";
 import type { Track, Card } from "@/lib/types";
 import { tap } from "./haptics";
 
@@ -123,12 +123,14 @@ export function Art({
   size?: number;
 }) {
   const [failed, setFailed] = useState<string[]>([]);
-  const url = ("artists" in item ? thumbCandidates(item)[0] : item.thumb) || "";
+  const original = "artists" in item ? ownsArtwork(item) : item.kind === "playlist";
+  const url = (original || !("artists" in item) ? item.thumb : trackArtwork(item)) || "";
   const src = artworkSources(
     url,
     size,
     item.thumb,
     "source" in item && item.source === "yt" ? item.id : undefined,
+    original,
   ).find((candidate) => !failed.includes(candidate));
   return src ? (
     <img

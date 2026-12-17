@@ -3,20 +3,21 @@
   "version": "2.0.0",
   "description": "VYUNE — Feel every frequency.",
   "type": "module",
-  "main": "server/index.js",
+  "main": "server/index.ts",
   "scripts": {
-    "start": "bun server/index.js",
-    "dev": "bun --watch server/index.js",
-    "dev:node": "node --watch server/index.js",
+    "start": "bun server/index.ts",
+    "dev": "bun --watch server/index.ts",
+    "dev:node": "node --watch server/index.ts",
     "dev:web": "bun run --filter=web dev",
-    "build": "bun run --filter=web build",
-    "test": "bun tests/catalog.test.mjs && bun tests/match.test.mjs && bun tests/search.test.mjs && bun tests/browse-kind.test.mjs && bun tests/lyrics.test.mjs && bun tests/audio-stream.test.mjs && bun test tests/video-stream.test.mjs tests/social.test.mjs && bun tests/boot.test.mjs",
+    "build": "tsc -p server/tsconfig.json && bun run --filter=web build",
+    "test": "bun tests/catalog.test.mjs && bun tests/match.test.mjs && bun tests/search.test.mjs && bun tests/browse-kind.test.mjs && bun tests/lyrics.test.mjs && bun tests/audio-stream.test.mjs && bun test tests/audio-resolution.test.ts && bun test tests/network.test.ts tests/video-stream.test.mjs tests/social.test.mjs && bun tests/boot.test.mjs",
+    "test:playback-ui": "bun tests/playback-ui.ts",
     "test:lyrics": "bun tests/lyrics.test.mjs",
     "test:e2e": "bun tests/run.mjs",
     "test:boot": "bun tests/boot.test.mjs"
   },
   "engines": {
-    "node": ">=20",
+    "node": ">=22.18",
     "bun": ">=1.2"
   },
   "license": "GPL-3.0-or-later",
@@ -33,6 +34,7 @@
     "web"
   ],
   "devDependencies": {
+    "@types/bun": "^1.4.5",
     "bun": "^1.4.4",
     "playwright": "^1.64.1"
   },

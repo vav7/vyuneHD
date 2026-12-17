@@ -2,7 +2,7 @@ import path from 'node:path';
 import { watch } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { Hono } from 'hono';
-import { serveStatic } from '../server/static.js';
+import { serveStatic } from '../server/static.ts';
 import { buildFrontend } from './build';
 
 const ROOT = path.resolve(import.meta.dir, '..');

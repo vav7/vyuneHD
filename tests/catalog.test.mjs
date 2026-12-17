@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
-import { mergeCatalog, catalog, playbackIdentity, allowedVersion } from '../server/catalog.js';
-import { normalizeTrack, splitArtists } from '../server/normalize.js';
-import { lyricsfile } from '../server/lyrics/providers/lrclib.js';
-import { PROVIDERS } from '../server/lyrics/providers/index.js';
-import { toTtml } from '../server/lyrics/toTtml.js';
-import { parseTTML } from '../server/lyrics/parse/ttml.js';
-import { hasWordSync } from '../server/lyrics/model.js';
-import { warmOpening, streamMedia } from '../server/proxy.js';
-import { wsy } from '../server/lyrics/providers/petitlyrics.js';
-import { richsync } from '../server/lyrics/providers/musixmatch.js';
+import { mergeCatalog, catalog, playbackIdentity, allowedVersion } from '../server/catalog.ts';
+import { normalizeTrack, splitArtists } from '../server/normalize.ts';
+import { lyricsfile } from '../server/lyrics/providers/lrclib.ts';
+import { PROVIDERS } from '../server/lyrics/providers/index.ts';
+import { toTtml } from '../server/lyrics/toTtml.ts';
+import { parseTTML } from '../server/lyrics/parse/ttml.ts';
+import { hasWordSync } from '../server/lyrics/model.ts';
+import { warmOpening, streamMedia } from '../server/proxy.ts';
+import { wsy } from '../server/lyrics/providers/petitlyrics.ts';
+import { richsync } from '../server/lyrics/providers/musixmatch.ts';
 
 const filtered = lyricsfile({lines:[
   {text:'first',start_ms:2000}, {text:'invalid'}, {text:'second',start_ms:3500}
@@ -112,7 +112,7 @@ for (const term of ['slowed','reverb','8d','nightcore','sped up','mashup','cover
 
 assert.deepEqual(splitArtists('Hall & Oates x A • B with C ft. D; Brooks & Dunn'),
   ['Hall & Oates','A','B','C','D','Brooks & Dunn']);
-const { officialVideo } = await import('../server/yt.js');
+const { officialVideo } = await import('../server/yt.ts');
 const mv = {id:'official', title:'Singer — Blue / Hour (Official Music Video)', channel:'Sony Music India', duration:203};
 const choose = v => officialVideo([v], 'Blue; Hour (From "Film")', 'Singer', 180);
 assert.equal(choose(mv),mv);
@@ -141,7 +141,7 @@ assert.deepEqual(wsy('MHDROBJT\0MLRCOBJT<invalid'), []);
 assert.deepEqual(wsy('<broken>'), []);
 assert.equal(wsy('<line><word><wordstring>Hi</wordstring><starttime>0</starttime><endtime>200</endtime></word></line>')[0].text[0].text, 'Hi');
 
-const {clampLines} = await import('../server/lyrics/toTtml.js');
+const {clampLines} = await import('../server/lyrics/toTtml.ts');
 const timings = clampLines([
   {timestamp:0,endtime:4700,text:[{timestamp:0,endtime:1500},{timestamp:900,endtime:4200}]},
   {timestamp:1800,endtime:8000,text:[{timestamp:1800,endtime:8000}]}
@@ -151,7 +151,7 @@ assert.equal(timings[0].text[0].endtime,900);
 assert.equal(timings[0].text[1].endtime,1780);
 assert.equal(timings[1].text[0].endtime,3200);
 
-const {deezerRecording} = await import('../server/catalog.js');
+const {deezerRecording} = await import('../server/catalog.ts');
 const lead = {name:'Violet Current', id:114};
 const duet = {id:444,title:'Blue Hour',artist:lead,duration:180,album:{id:88,title:'Nightfall'}};
 const full = {...duet,isrc:'GBABC1234567',contributors:[lead,{id:115,name:'Second Voice'}]};

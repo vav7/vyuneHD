@@ -1,6 +1,6 @@
 /* identify.test.mjs — unit tests for song identity verification & explicitness. */
 import assert from 'node:assert/strict';
-import { selectBestIdentityCandidate, isLabelish } from '../server/identify.js';
+import { selectBestIdentityCandidate, isLabelish } from '../server/identify.ts';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log(`  ✓ ${name}`); };

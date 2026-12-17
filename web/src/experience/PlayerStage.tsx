@@ -6,7 +6,7 @@ import { useCallback, useLayoutEffect } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ChevronDown, Maximize, Minimize } from "@/components/icons/SfIcons";
-import { playerStore as p, thumbCandidates } from "@/store/player";
+import { playerStore as p, trackArtwork } from "@/store/player";
 import type { Track } from "@/lib/types";
 import { Ambient } from "./Ambient";
 import { Art, Tracks } from "./Music";
@@ -55,7 +55,7 @@ function useStageVisibility() {
       wake();
     };
     const key = (event: KeyboardEvent) => {
-      keyboard = event.key === "Tab";
+      keyboard = event.key === "Tab" && el.dataset.view !== "lyrics";
       wake();
 
       if (
@@ -68,6 +68,7 @@ function useStageVisibility() {
       }
     };
     el.addEventListener("pointermove", move);
+    el.addEventListener("touchstart", move, { passive: true });
     el.addEventListener("pointerdown", down);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
@@ -77,6 +78,7 @@ function useStageVisibility() {
     return () => {
       clearTimeout(timer);
       el.removeEventListener("pointermove", move);
+      el.removeEventListener("touchstart", move);
       el.removeEventListener("pointerdown", down);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
@@ -136,14 +138,14 @@ export default function PlayerStage({ track }: { track: Track }) {
       track.artists.join("|"),
     ],
     queryFn: ({ signal }) => api.resolveMv(track, signal),
-    enabled: !track.mvVideoId && !liveTrack(track),
+    enabled: !track.mvVideoId && !track.officialVideoId && !liveTrack(track),
 
-    staleTime: (query) => (query.state.data?.videoId ? 6 * 3600_000 : 30_000),
+    staleTime: (query) => (query.state.data?.videoId ? 6 * 3600_000 : 300_000),
   });
   const { mv: watch } = useOptions();
   const [failed, setFailed] = useState(false);
   const videoId =
-    track.mvVideoId ||
+    track.mvVideoId || track.officialVideoId ||
     (liveTrack(track)
       ? track.source === "yt"
         ? track.id
@@ -222,7 +224,7 @@ export default function PlayerStage({ track }: { track: Track }) {
         exit={{ opacity: 0, scale: 0.97 }}
         transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
       >
-        <Ambient src={thumbCandidates(track)[0]} />
+        <Ambient src={trackArtwork(track)} />
         <div aria-hidden="true" className="stage-film" ref={setFilm} />
       </motion.div>
       {((watching && !videoId) || failed) && (

@@ -29,6 +29,8 @@ export interface Track {
    * Somebody's upload rather than the catalogue's own recording of the song.
    * The server resolves these through the catalogue before playing them.
    */
+  playlistItem?: boolean;
+  officialVideoId?: string;
   fromPlaylist?: boolean;
   isUpload?: boolean;
   /** A music-video result from search (not a catalogue song). */
@@ -155,7 +157,6 @@ export interface SearchResult {
 }
 
 export interface StreamResult {
-  recording?: {title:string; primaryArtist:string; durationSec:number; album?:string; isrc?:string};
   url: string;
   /** Same-origin range proxy for providers whose media URLs reject browser requests. */
   proxy?: string;
@@ -165,7 +166,7 @@ export interface StreamResult {
 }
 
 /**
- * Apple's own artist banner (server/appleart.js): the wide picture that
+ * Apple's own artist banner (server/appleart.ts): the wide picture that
  * fills the top of their page, the title logo typeset over it, and the
  * looping motion clip that stands in for the still. Every part is optional —
  * most artists have no logo, and many have no clip.

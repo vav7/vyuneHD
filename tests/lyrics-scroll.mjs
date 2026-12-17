@@ -1,4 +1,4 @@
-import { toTtml } from "../server/lyrics/toTtml.js";
+import { toTtml } from "../server/lyrics/toTtml.ts";
 import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const base = process.env.VYUNE_URL || "http://localhost:3876";

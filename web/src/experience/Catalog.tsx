@@ -1,4 +1,5 @@
-import { Ambient } from "./Ambient";
+import { Skeleton } from "./Skeleton";
+import { PageArtwork } from "./Ambient";
 import { Discovery } from "./Discovery";
 import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -28,7 +29,7 @@ function Home() {
   return (
     <>
       <h1>Home</h1>
-      <Ambient src={tracks[0]?.thumb || p.current?.thumb} />
+      <PageArtwork src={p.current?.thumb || tracks[0]?.thumb} />
       <Spotlight tracks={tracks} />
       <Discovery />
       <Shelf title="Recently Played" items={p.history.slice(0, 16)} />
@@ -68,22 +69,17 @@ export function Status({
   error: boolean;
   retry: () => void;
 }) {
+  if (!error) return <Skeleton />;
   return (
     <div role="status" className="vy-empty">
-      {error ? (
-        <>
-          <p>Couldn’t load music.</p>
+      <p>Couldn’t load music.</p>
           <GlassButton
             onClick={() => {
               retry();
             }}
           >
             Try again
-          </GlassButton>
-        </>
-      ) : (
-        "Loading music…"
-      )}
+      </GlassButton>
     </div>
   );
 }
@@ -92,7 +88,7 @@ export function Catalog({ path }: { path: string }) {
   return path === "/" ? (
     <Home />
   ) : (
-    <Suspense fallback={<p>Loading music…</p>}>
+    <Suspense fallback={<Skeleton />}>
       <Library path={path} />
     </Suspense>
   );

@@ -1,6 +1,9 @@
+import { BackgroundContext, Ambient } from "./experience/Ambient";
+import { Skeleton } from "./experience/Skeleton";
 import { createPortal } from "react-dom";
 import {
   lazy,
+  useCallback,
   useLayoutEffect,
   Suspense,
   useEffect,
@@ -28,6 +31,7 @@ const Chrome = lazy(() =>
 export default function App() {
   const p = usePlayer();
   const [url, setUrl] = useState(location.pathname + location.search);
+  const [art, setArt] = useState<{ path: string; src: string | null }>();
   const [panel, setPanel] = useState<Panel | null>(null);
 
   const main = useRef<HTMLElement>(null);
@@ -42,6 +46,7 @@ export default function App() {
     if (remember) localStorage.setItem("vy-view", enabled ? "lyrics" : "art");
   }
   const path = url.split("?")[0];
+  const setPageArt = useCallback((src?: string | null) => setArt({ path, src: src ?? null }), [path]);
   const full = !!track && p.fullscreen;
   // Warm the lazy stage while the mini-player is visible.
   useEffect(() => {
@@ -119,6 +124,7 @@ export default function App() {
           }}
         >
           <div className="mc-frame" inert={full}>
+            <Ambient src={art?.path === path ? art.src : track?.thumb} />
             <Suspense
               fallback={
                 <div className="vy-nav vy-pane">
@@ -129,19 +135,25 @@ export default function App() {
               <Chrome path={path} go={go} />
             </Suspense>
             <main id="scrollable-page" ref={main} className="mc-col-page">
-              <motion.div
-                className="route-content"
-                key={url}
-                initial={{ opacity: 0 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                animate={{ opacity: 1 }}
-              >
-                <Suspense fallback={<div aria-busy="true" />}><Catalog path={path} /></Suspense>
-              </motion.div>
+              <AnimatePresence initial={false} mode="popLayout">
+                <motion.div
+                  className="route-content"
+                  key={path}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -4, pointerEvents: "none" }}
+                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+                >
+                  <BackgroundContext.Provider value={setPageArt}>
+                    <Suspense fallback={<Skeleton />}><Catalog path={path} /></Suspense>
+                  </BackgroundContext.Provider>
+                </motion.div>
+              </AnimatePresence>
             </main>
-            <AnimatePresence>
+            <AnimatePresence mode="popLayout">
               {panel && !full && (
                 <motion.aside
+                  key={panel}
                   className="vy-panel vy-pane"
                   initial={{ x: "110%" }}
                   animate={{ x: 0 }}

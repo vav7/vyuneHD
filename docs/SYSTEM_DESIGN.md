@@ -23,7 +23,7 @@ For component-level sequence diagrams, see **[ARCHITECTURE.md](ARCHITECTURE.md)*
 2. **One request per screen.** Pages issue one request (`/api/home`, `/api/album`, `/api/artist`, `/api/playlist`); the server fans out to upstreams with per-source timeouts.
 3. **Everything upstream can fail; nothing throws.** Every upstream call is timeout-bounded and returns a value or `null`.
 4. **Stale beats empty.** `AsyncResolver` serves stale snapshots immediately while refreshing in the background (SWR) on both server and browser.
-5. **A miss is recoverable; a wrong match is not.** Audio matching (`match.js`), lyrics verification (`verify.js`), and MV selection (`pickBestMusicVideo`) reject covers, live cuts, lyric videos, and spoofed channels rather than serving the wrong recording.
+5. **A miss is recoverable; a wrong match is not.** Audio matching (`match.ts`), lyrics verification (`verify.ts`), and MV selection (`pickBestMusicVideo`) reject covers, live cuts, lyric videos, and spoofed channels rather than serving the wrong recording.
 6. **Audio starts immediately.** MV resolution and next-track prefetching never compete with the active track's audio startup.
 
 ---
@@ -39,7 +39,7 @@ flowchart LR
   end
 
   subgraph Server["Bun + Hono (single process)"]
-    STATIC["static.js<br/>brotli + immutable assets"]
+    STATIC["static.ts<br/>brotli + immutable assets"]
     API["/api/* Routes"]
     CACHE[("TTLCache + AsyncResolver<br/>SWR + in-flight dedupe<br/>data/cache/*.json")]
     API <--> CACHE
@@ -48,33 +48,33 @@ flowchart LR
   APP -- "GET /, /assets/*" --> STATIC
   APP -- "fetch /api/*" --> API
 
-  API --> YT["YouTube Music / InnerTube<br/>(yt.js + videoStream.js)"]
-  API --> SV["JioSaavn 320 kbps<br/>(saavn.js + feeds.js)"]
-  API --> ID["iTunes · Deezer · lrc.red<br/>(identify.js)"]
+  API --> YT["YouTube Music / InnerTube<br/>(yt.ts + videoStream.ts)"]
+  API --> SV["JioSaavn 320 kbps<br/>(saavn.ts + feeds.ts)"]
+  API --> ID["iTunes · Deezer · lrc.red<br/>(identify.ts)"]
   API --> LY["Lyrics Providers ×10+<br/>(server/lyrics/)"]
-  API --> AP["Apple Music Catalog & Pages<br/>(appleart.js)"]
-  APP -- "/api/img · /api/media · /api/video/:id" --> PX["Same-Origin Proxies<br/>(proxy.js · videoStream.js)"]
+  API --> AP["Apple Music Catalog & Pages<br/>(appleart.ts)"]
+  APP -- "/api/img · /api/media · /api/video/:id" --> PX["Same-Origin Proxies<br/>(proxy.ts · videoStream.ts)"]
   PX --> CDN[("Audio, Video & Image CDNs")]
 ```
 
-**Runtime:** Single Bun process (`server/index.js`) with Hono routing `/api/*` and `static.js` serving `dist/`. Node 20+ works via `dev:node`.
+**Runtime:** Single Bun process (`server/index.ts`) with Hono routing `/api/*` and `static.ts` serving `dist/`. Node 22.18+ works via `dev:node`.
 
 ### Server Modules
 
 | File | Responsibility |
 | :--- | :--- |
-| `index.js` | HTTP routes, `/api/home` fan-out, `/api/stream` studio race, `/api/mv/resolve`, `/api/video/:id` |
-| `cache.js` | `TTLCache`, `AsyncResolver` (SWR + in-flight dedupe), `withTimeout`, disk snapshot persistence |
-| `static.js` | Brotli pre-compressed static asset serving, `ETag` / `immutable` headers, SPA fallback |
-| `yt.js` | InnerTube search/browse, `VISIONOS` fast studio audio, `YTMUSIC` `OMV` search, Official MV Resolver |
-| `videoStream.js` | `ytdl.getInfo` + `ytdl.download` `<= 2 MB` RFC 7233 video proxy & `YTDL_PO` audio backup |
-| `saavn.js` / `feeds.js` | JioSaavn search, strict `match.js` pairing, 320 kbps AAC streams, playlist feeds |
-| `match.js` | Strict recording-identity & duration/credit/version matcher |
-| `identify.js` | Canonical track identity & ISRC resolution across iTunes, Deezer, and lrc.red |
-| `lyrics/` | 10+ provider concurrent lyrics engine (`engine.js`, `verify.js`, `shape.js`, `parse/`, `providers/`) |
-| `appleart.js` | Apple Music Charts, New Releases (`apple_al:`), artist banners, and HLS motion artwork |
-| `curated.js` / `globalcharts.js` | Global Home shelves (regional clutter filtered) and worldwide top tracks |
-| `proxy.js` | Same-origin allow-listed image & Range-capable audio proxy |
+| `index.ts` | HTTP routes, `/api/home` fan-out, `/api/stream` studio race, `/api/mv/resolve`, `/api/video/:id` |
+| `cache.ts` | `TTLCache`, `AsyncResolver` (SWR + in-flight dedupe), `withTimeout`, disk snapshot persistence |
+| `static.ts` | Brotli pre-compressed static asset serving, `ETag` / `immutable` headers, SPA fallback |
+| `yt.ts` | InnerTube search/browse, `VISIONOS` fast studio audio, `YTMUSIC` `OMV` search, Official MV Resolver |
+| `videoStream.ts` | iOS MP4 startup, background ytdl warmup and byte range caching |
+| `saavn.ts` / `feeds.ts` | JioSaavn search, strict `match.ts` pairing, 320 kbps AAC streams, playlist feeds |
+| `match.ts` | Strict recording-identity & duration/credit/version matcher |
+| `identify.ts` | Canonical track identity & ISRC resolution across iTunes, Deezer, and lrc.red |
+| `lyrics/` | 10+ provider concurrent lyrics engine (`engine.ts`, `verify.ts`, `shape.ts`, `parse/`, `providers/`) |
+| `appleart.ts` | Apple Music Charts, New Releases (`apple_al:`), artist banners, and HLS motion artwork |
+| `curated.ts` / `globalcharts.ts` | Global Home shelves (regional clutter filtered) and worldwide top tracks |
+| `proxy.ts` | Same-origin allow-listed image & Range-capable audio proxy |
 
 ---
 
@@ -107,12 +107,12 @@ flowchart TB
   classDef p fill:#141418,stroke:#444,color:#eee
 ```
 
-- `curated.js` (`curated:v2`) builds **Global Hits**, **Mood & Moments**, and **Workout, Focus & Late Nights**, filtering out regional titles so the Home feed stays globally focused.
-- Album routes support both YouTube Music `MPREb_...` IDs and Apple Music `apple_al:<id>` albums (`appleAlbumPage` in `appleart.js`).
+- `curated.ts` (`curated:v2`) builds **Global Hits**, **Mood & Moments**, and **Workout, Focus & Late Nights**, filtering out regional titles so the Home feed stays globally focused.
+- Album routes support both YouTube Music `MPREb_...` IDs and Apple Music `apple_al:<id>` albums (`appleAlbumPage` in `appleart.ts`).
 
 ### 4.2 Search
 
-- YouTube Music filtered search preserving YouTube's ordering with continuation paging (`server/search.js`).
+- YouTube Music filtered search preserving YouTube's ordering with continuation paging (`server/search.ts`).
 - `SearchPage.tsx` renders as a transparent liquid-glass sheet (`bg-black/50 backdrop-blur-[32px] backdrop-saturate-[2]`) with a glass `SearchBar` clear control.
 
 ---
@@ -125,18 +125,18 @@ flowchart TB
 flowchart TB
   REQ["GET /api/stream?id=&title=&artist=&album=&duration="] --> RACE
   subgraph RACE["Parallel Studio Race (0ms wait)"]
-    SV["JioSaavn 320 kbps AAC<br/>(strict match.js verification)"]
+    SV["JioSaavn 320 kbps AAC<br/>(strict match.ts verification)"]
     YT_FAST["YouTube VISIONOS /player<br/>(with cached visitorData)"]
   end
   SV -- "valid studio match" --> OK["Return { url, proxy, source }"]
   YT_FAST -- "!isVideoCut (- Topic / ATV)" --> OK
   YT_FAST -- "isVideoCut (OMV/MV)" --> WAIT["Reject MV cut; wait for studio"]
-  RACE -- "both miss" --> STUDIO["yt.searchSongs (ATV studio)<br/>→ resolveDistubeAudioStream (YTDL_PO)"]
+  RACE -- "both miss" --> STUDIO["yt.searchSongs (ATV studio)<br/>→ VISIONOS / IOS"]
   STUDIO --> OK
 ```
 
 - **Zero-delay startup:** JioSaavn and `VISIONOS` race in parallel. `resolveFastAudio` inspects `data.videoDetails` from the same `/player` response (`0 ms` extra overhead) and sets `isVideoCut = true` if the stream is a non-`Topic` MV/VEVO upload, preventing MV intros/outros from breaking lyrics sync.
-- **No dead fallbacks:** Removed dead `ANDROID_VR` (`LOGIN_REQUIRED`) and `yt-dlp` audio paths; `YTDL_PO` (`resolveDistubeAudioStream`) serves as the authenticated/PO-token backup.
+- Uploads and playlist items can use the original YouTube ID if studio lookup fails or takes too long.
 - **Client contention guard (`player.ts` + `FullScreenPlayer.tsx`):** Next-track prefetching triggers on the `audio` `playing` event, and `OfficialMvPlayer` mounts only when `settled() && !playerStore.loading`.
 
 ### 5.2 Official Music Video Resolution (`GET /api/mv/resolve`)
@@ -145,16 +145,16 @@ flowchart TB
 2. **Tier 1 (`YTMUSIC` Videos filter):** Queries `YTMUSIC /search` with `params: EgWKAQIQAWoKEAMQBBAJEAoQBQ%3D%3D`, extracting `musicVideoType` (`MUSIC_VIDEO_TYPE_OMV` vs `MUSIC_VIDEO_TYPE_UGC`) and dropping `UGC` fan uploads.
 3. **Tier 2 (Official YouTube search + `getBasicInfo` verification):** Queries official MV terms and verifies the top 5 candidates in parallel via `yt.getBasicInfo`:
    - `isOfficialChannel()` accepts Official Artist Channels (`is_verified_artist`), exact `<artist>vevo` / `<artist>atvevo` / `<artist>onvevo`, and major labels (`T-Series`, `Sony Music`, `YRF`, `Zee Music`, `Atlantic`, `Interscope`, etc.), blocking `- Topic`, fan, lyrics, and spoofed VEVO channels.
-   - `BANNED_RE` rejects `Live`, `Lyric`, `Audio`, `Montage`, `Recap`, `Highlights`, `BTS`, `Cover`, `Remix`, `Teaser`, `Trailer`, `Sped Up`, `Slowed`, etc.
+   - Unless requested by title or album, the picker rejects `Live`, `Lyric`, `Audio`, `Montage`, `Recap`, `Highlights`, `BTS`, `Cover`, `Remix`, `Teaser`, `Trailer`, `Sped Up`, `Slowed`, etc.
    - `sequelNumbers()` compares song titles only (stripping artist names and ignoring album sequel numbers).
-   - Verified candidates are ranked by authority, exactness, and `log10(view_count) * 15`.
-   - Browser caches valid hits for `24h` (`mv-resolve-v9`) and `null` misses for `30s` (`5 min` server-side).
+   - Verified candidates are ranked by authority, exactness, and `log10(view_count) * 20`.
+   - Browser caches valid hits for `6h` (`mv-resolve-v10`) and `null` misses for `5 min`.
 
 ### 5.3 Video Streaming Proxy (`GET /api/video/:id`)
 
-- `proxyVideoStream()` in `server/videoStream.js` resolves up to `1080p` H.264 MP4 via `ytdl.getInfo()` (avoiding AV1) and streams via `ytdl.download(cached.info, { format, range })` with `Readable.toWeb()`.
-- Every upstream `Range` request is clamped to `<= 2 MB` (`actualEnd = min(total - 1, start + 2MB - 1)`) so Chrome open-ended `Range: bytes=0-` requests never stall, and `AbortSignal` destroys abandoned streams immediately.
-- `OfficialMvPlayer.tsx` syncs video to `audio.currentTime` via `playbackRate` (`0.97–1.03` for `0.2–1.2s` drift, hard-seeking only on `forceSeek` or `> 1.2s` drift with a `2.5s` cooldown) and recovers once on error with `?refresh=1`.
+- `proxyVideoStream()` shares a single player lookup across HEAD and GET requests. It tries IOS first, races VISIONOS when IOS is slow and warms ytdl in the background. At 16 MiB it switches to a warmed stream only when both the itag and byte length match.
+- Opening ranges are capped at 256 KiB. Later ranges are capped at 2 MiB. The proxy retains up to 24 complete ranges for seeking and cancels abandoned upstream transfers.
+- `MotionCover.tsx` uses the audio clock for video sync. On errors it holds the last available frame and retries with a refreshed URL and bounded backoff.
 
 ---
 
@@ -170,7 +170,7 @@ flowchart TB
 ## 7. Artwork, Motion & Ambient Wash
 
 - **Images (`/api/img`):** Same-origin allow-listed image proxy with 7-day cache for canvas color extraction.
-- **Artist Banners & Album Motion (`appleart.js`):** Public Apple Music artist hero banners, transparent logos, and HLS motion clips (`hls.js`) without cookies or API keys.
+- **Artist Banners & Album Motion (`appleart.ts`):** Public Apple Music artist hero banners, transparent logos, and HLS motion clips (`hls.js`) without cookies or API keys.
 - **Ambient Backdrop (`AppBackground.tsx`):** Single-layer poster-derived ambient tinting (`--amb1` / `--amb2`), with clean square artwork corners (`0px` on Home cards/posters) and zero overlapping blur layers.
 
 ---
@@ -181,10 +181,10 @@ flowchart TB
 | :--- | :--- | :--- |
 | Browser HTTP | `/assets/<hash>.*`, fonts | `immutable`, 1 year |
 | Browser HTTP | `index.html`, `sw.js`, manifest | `no-cache` (revalidate) |
-| Browser App | TanStack Query + `localStorage` | Per-query `staleTime`; `mv-resolve-v9` (`24h` hit / `30s` miss) |
+| Browser App | TanStack Query + `localStorage` | Per-query `staleTime`; `mv-resolve-v10` (`6h` hit / `5 min` miss) |
 | Server | `home:v3`, `curated:v2`, charts, albums, artists | `AsyncResolver` SWR (`10m–6h`) + `data/cache/*.json` |
 | Server | `mvResolveCache` | `6h` valid MV / `5m` negative TTL |
-| Server | `videoFormatCache` | `4h` `ytdl.getInfo` session entry (in-memory only) |
+| Server | `videoFormatCache` | 16 entries for 3 hours, with a separate 4-hour ytdl cache |
 | Server | Lyrics cache | `7d` synced; `12s` upgrading; `10m` estimated; `30s` miss |
 | Server | Audio stream URLs | Short-lived, **never persisted to disk** |
 
@@ -196,7 +196,7 @@ flowchart TB
 | :--- | :--- |
 | JioSaavn miss or slow | `VISIONOS` studio/`ATV` stream answers in parallel (`~300–500ms`) |
 | `VISIONOS` returns MV cut (`isVideoCut`) | Rejected in race; falls back to JioSaavn or `yt.searchSongs` studio `ATV` track |
-| `VISIONOS` blocked / `LOGIN_REQUIRED` | Cascades to `YTDL_PO` (`resolveDistubeAudioStream`) |
+| `VISIONOS` blocked / `LOGIN_REQUIRED` | Try IOS, matching JioSaavn audio or other studio candidates |
 | Video stream transient error | `OfficialMvPlayer` retries once with `?refresh=1` restoring `audio.currentTime`; otherwise hides video cleanly behind album art |
 | No official MV found | Returns `{ videoId: null, available: false }`; player stays cleanly on Art/Motion mode |
 | Unknown `/api/*` route | Returns JSON `404` (never HTML shell) |

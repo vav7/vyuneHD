@@ -1,6 +1,6 @@
 /* saavn.test.mjs — unit tests for JioSaavn candidate matching, explicitness & album conflict safety. */
 import assert from 'node:assert/strict';
-import { evaluateSaavnCandidates } from '../server/saavn.js';
+import { evaluateSaavnCandidates } from '../server/saavn.ts';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log(`  ✓ ${name}`); };

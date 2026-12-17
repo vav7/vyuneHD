@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Hono } from 'hono';
-import { serveStatic } from '../server/static.js';
+import { serveStatic } from '../server/static.ts';
 
 const DIST = path.resolve(import.meta.dir, '..', 'dist');
 const html = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');

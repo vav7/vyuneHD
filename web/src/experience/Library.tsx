@@ -1,5 +1,5 @@
 import { ChevronLeft } from "@/components/icons/SfIcons";
-import { Ambient } from "./Ambient";
+import { PageArtwork } from "./Ambient";
 import { Search } from "./Search";
 import { Artist } from "./Artist";
 import { Status } from "./Catalog";
@@ -66,6 +66,7 @@ interface Detail {
   subtitle?: string | null;
   thumb?: string | null;
   tracks: Track[];
+  partial?: boolean;
   sections?: { title: string; items: Card[] }[];
 }
 async function detail(
@@ -74,7 +75,7 @@ async function detail(
   label: string,
 ): Promise<Detail> {
   if (kind === "album") return api.album(id);
-  if (kind === "playlist") return api.playlist(id, true);
+  if (kind === "playlist") return api.playlist(id);
   if (kind === "genre") {
     const g = await api.genrePlaylists(id);
     return {
@@ -137,8 +138,13 @@ function Collection({
     queryKey: ["detail", kind, id],
     queryFn: () => detail(kind, id, label),
   });
+  const full = useQuery({
+    queryKey: ["detail", kind, id, "full"],
+    queryFn: () => api.playlist(id, true),
+    enabled: kind === "playlist" && !!q.data?.partial,
+  });
   if (!q.data) return <Status error={q.isError} retry={q.refetch} />;
-  const d = q.data;
+  const d: Detail = q.data.partial && full.data ? full.data : q.data;
   const credits = d.artists?.length
     ? d.artists.map((a) => a.name)
     : kind === "album"
@@ -178,7 +184,7 @@ function Collection({
     .join(" · ");
   return (
     <>
-      {d.thumb && <Ambient src={d.thumb} />}
+      {d.thumb && <PageArtwork src={d.thumb} />}
       <button
         className="vy-back"
         onClick={() => (history.state?.vy ? history.back() : go("/"))}
@@ -188,7 +194,7 @@ function Collection({
       <header className="vy-detail">
         {d.thumb && (
           <div className="vy-poster">
-            <Art item={{ id, title: d.title, thumb: d.thumb }} size={600} />
+            <Art item={{ id, kind, title: d.title, thumb: d.thumb }} size={600} />
           </div>
         )}
         <div>

@@ -4,8 +4,8 @@ import {
   best, ranked, score, queries, searchableTitle, parseTitle, romajiOf, sharesArtist,
   hasConflictingAlbums, uniquelyMostCreditedCloseMatch, isSevereMismatch, secondsOf,
   bestOfficialAudioForVideo, withinSeconds, toMatchCandidate, areSequelClash,
-} from '../server/match.js';
-import { pickBestMusicVideo } from '../server/yt.js';
+} from '../server/match.ts';
+import { pickBestMusicVideo } from '../server/yt.ts';
 
 let passed = 0;
 const test = (name, fn) => { fn(); passed++; console.log(`  ✓ ${name}`); };
@@ -199,7 +199,7 @@ test('Stage 4 regressions: MV picker rejects multi-keyword banned titles, teaser
       album: 'Singh Is Kinng',
       targetDuration: 340,
     }),
-    null, // 132 seconds is below the 65% minimum.
+    teriOreCut, // Official short cut is above the 35% minimum.
   );
   assert.equal(
     pickBestMusicVideo([{...teriOreCut,duration:221}], {
@@ -315,7 +315,7 @@ test('Stage 4 regressions: MV picker rejects multi-keyword banned titles, teaser
   );
   assert.equal(
     pickBestMusicVideo([vocalsOnly, yehAwarapanMv], {
-      cleanTitle: 'Yeh Awarapan',
+      cleanTitle: 'Yeh Awarapan - Amaal Mallik Version',
       cleanArtist: 'Amaal Mallik',
       album: 'Awarapan 2 (Original Motion Picture Soundtrack)',
       targetDuration: 299,
@@ -323,8 +323,7 @@ test('Stage 4 regressions: MV picker rejects multi-keyword banned titles, teaser
     'i1xi1n-Sgp8',
   );
 
-  // Official Video - Live from Tour on artist's channel is allowed as a fallback when no studio MV exists,
-  // while any studio MV still outranks it.
+  // An official live cut still requires an explicit live request.
   const siaLiveOfficial = v(
     'YaEG2aWJnZ8',
     'Sia - Unstoppable (Official Video - Live from the Nostalgic For The Present Tour)',
@@ -338,7 +337,7 @@ test('Stage 4 regressions: MV picker rejects multi-keyword banned titles, teaser
       cleanArtist: 'Sia',
       targetDuration: 218,
     })?.id,
-    'YaEG2aWJnZ8',
+    undefined,
   );
   const studioMv = v('studio1', 'Sia - Unstoppable (Official Music Video)', 'Sia', 218, true);
   assert.equal(
@@ -384,6 +383,20 @@ test('Stage 4 regressions: MV picker rejects multi-keyword banned titles, teaser
     })?.id,
     'r_0JjYUe5jo',
   );
+});
+
+test('official videos respect version words, credits and the absolute duration cap', () => {
+  const song = { cleanArtist: 'Adele', cleanTitle: 'Hello', targetDuration: 296 };
+  const cover = { title: 'Adele - Hello', channel: 'Conor Maynard', artists: ['Conor Maynard'],
+    duration: 387, musicVideoType:'MUSIC_VIDEO_TYPE_OMV' };
+  assert.equal(pickBestMusicVideo([cover], song), null);
+  for (const word of ['Live','Acoustic','Unplugged','Remix','Cover','Edit','Version']) {
+    const v = { title: 'Hello ' + word, channel: 'Adele', duration: 340 };
+    assert.equal(pickBestMusicVideo([v], song), null);
+    assert.equal(pickBestMusicVideo([v], {...song, cleanTitle: v.title}), v);
+    assert.equal(pickBestMusicVideo([v], {...song, album: 'Hello ' + word}), v);
+    assert.equal(pickBestMusicVideo([{...v, duration:721}], {...song, cleanTitle:v.title, targetDuration:610}), null);
+  }
 });
 
 console.log(`\nmatch.test.mjs: ${passed} test groups passed`);

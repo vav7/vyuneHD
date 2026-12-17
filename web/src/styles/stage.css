@@ -39,9 +39,6 @@
   --vy-soft: #ffffffad;
   color: white;
 }
-.route-content .ambient:after {
-  background: linear-gradient(110deg, #0b090fbb, #1b101674 62%, #110a15ab);
-}
 .vy-back {
   font-size: 13px;
   color: #fffc;

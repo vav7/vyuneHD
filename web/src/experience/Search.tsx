@@ -1,3 +1,4 @@
+import { Skeleton } from "./Skeleton";
 import { queryClient } from "@/lib/queryClient";
 import { useState, useEffect } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
@@ -218,7 +219,7 @@ export function Search({ children }: { children: React.ReactNode }) {
             ))}
           </div>
           {results.isPending ? (
-            <p role="status">Searching…</p>
+            <Skeleton />
           ) : results.isError && !results.data ? (
             <button onClick={() => results.refetch()}>
               Search failed. Try again
@@ -226,7 +227,7 @@ export function Search({ children }: { children: React.ReactNode }) {
           ) : !rows.length && !results.hasNextPage ? (
             <p>No results for “{query}”</p>
           ) : (
-            <>
+            <div className="search-results" key={query + filter}>
               {filter === "all" && !!top.length && (
                 <>
                   <div className="search-lead">
@@ -321,7 +322,7 @@ export function Search({ children }: { children: React.ReactNode }) {
                       : "Show More"}
                 </button>
               )}
-            </>
+            </div>
           )}
         </>
       )}

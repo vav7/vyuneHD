@@ -16,7 +16,8 @@ import { Art, go, Shelf, Tracks } from "./Music";
 import { playerStore } from "@/store/player";
 import { tap } from "./haptics";
 
-import { Ambient } from "./Ambient";
+import { Skeleton } from "./Skeleton";
+import { PageArtwork } from "./Ambient";
 
 export function Artist({ id }: { id: string }) {
   const preview = useQuery({
@@ -84,7 +85,7 @@ export function Artist({ id }: { id: string }) {
         Artist unavailable. Retry
       </button>
     ) : (
-      <div className="loading-page">Loading artist…</div>
+      <Skeleton />
     );
   const songs = a.topSongs || [];
   const releases = (a.discography || []).map((d) => ({ ...d, kind: "album" }));
@@ -103,7 +104,7 @@ export function Artist({ id }: { id: string }) {
       .join(" · ");
   return (
     <article className="artist-page">
-      <Ambient src={src} />
+      <PageArtwork src={src} />
       <header
         className="artist-banner"
         data-portrait={

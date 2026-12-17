@@ -8,7 +8,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 const PORT = 3400 + (process.pid % 500);
 const BASE = `http://localhost:${PORT}`;
 
-const server = spawn(process.execPath, ['server/index.js'], {
+const server = spawn(process.execPath, ['server/index.ts'], {
   env: { ...process.env, PORT: String(PORT) },
   stdio: 'inherit',
 });

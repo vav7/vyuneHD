@@ -1,3 +1,4 @@
+import { queryClient } from "./queryClient";
 import {liveTrack} from "./types";
 /* api.ts — typed API client (thin fetch layer; TanStack React Query owns caching) */
 
@@ -38,7 +39,7 @@ export const api = {
   saavnSearch: (q: string, signal?: AbortSignal) =>
     getJSON<{ results: Track[] }>(`/api/saavn/search?q=${enc(q)}`, signal),
 
-  stream: (track: Track, refresh = false, signal?: AbortSignal, wrapper = 'auto', warm:boolean|'next'=false) => {
+  stream: (track: Track, refresh = false, signal?: AbortSignal, warm:boolean|'next'=false) => {
     const warmPath='/api/audio/warm/'+enc(track.id);
     const p = new URLSearchParams({
       id: track.id,
@@ -51,14 +52,13 @@ export const api = {
         !matchMedia("(prefers-reduced-data: reduce)").matches) p.set("next","1");
     if (track.explicit === true) p.set('explicit', '1');
     if (supportsOpusMse()) p.set('codec', 'opus');
-    if(track.isrc)p.set('isrc',track.isrc);
-    if (track.fromPlaylist) p.set('playlist', '1');
+    if (track.source === 'saavn') p.set('source', 'saavn');
+    if (track.playlistItem || track.fromPlaylist) p.set('playlist', '1');
     else if((liveTrack(track) || track.mvVideoId===track.id) && track.source==='yt')p.set('videoAudio','1');
     // An upload or video-still track is not a guaranteed studio recording:
     // resolve its official studio song recording before streaming.
     if (track.isUpload || track.isVideo || isVideoThumbnail(track.thumb)) p.set('upload', '1');
     if (refresh) p.set('refresh', '1');
-    if (wrapper !== 'auto') p.set('wrapper', wrapper);
     return getJSON<StreamResult>((warm?warmPath:'/api/stream')+'?'+p, signal);
   },
 
@@ -158,7 +158,8 @@ export const api = {
         duration: track.duration ? String(track.duration) : '',
       });
       if(track.isrc)p.set('isrc',track.isrc);
-      if(track.isUpload || track.isVideo)p.set('upload','1');
+      if (track.officialVideoId) p.set('mvVideoId', track.officialVideoId);
+      if (liveTrack(track)) p.set('video', '1');
       return await getJSON<{ videoId: string | null; title?: string; thumbnail?: string; available?: boolean }>(`/api/mv/resolve?${p}`, signal);
     } catch {
       return { videoId: null, available: false };
@@ -171,4 +172,22 @@ export const videoStreamUrl = (videoId: string) => `/api/video/${encodeURICompon
 /** Same-origin image proxy (CORS-proof thumbnails for canvas/strict contexts). */
 export const proxiedImg = (url: string) => `/api/img?url=${encodeURIComponent(url)}`;
 
-
+/** Warm only the MP4 header for a deliberate hover or the current song. */
+export function warmVideo(videoId: string) {
+  if (!/^[\w-]{11}$/.test(videoId) ||
+      (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData ||
+      matchMedia("(prefers-reduced-data: reduce)").matches) return;
+  void queryClient.prefetchQuery({
+    queryKey: ["video-opening", videoId],
+    staleTime: 5 * 60_000,
+    retry: false,
+    queryFn: async ({ signal }) => {
+      const res = await fetch(videoStreamUrl(videoId), { headers: { Range: "bytes=0-262143" }, signal });
+      if (res.status !== 206) {
+        await res.body?.cancel();
+        throw new Error("Video preview unavailable");
+      }
+      return (await res.arrayBuffer()).byteLength;
+    },
+  });
+}

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { classifyRawRow, classifyRawTwoRow } from '../server/yt.js';
+import { classifyRawRow, classifyRawTwoRow } from '../server/yt.ts';
 
 const endpoint = (pageType, browseId = 'catalogue-id') => ({
   browseEndpoint: { browseId },

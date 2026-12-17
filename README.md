@@ -17,15 +17,15 @@
 ## Highlights
 
 ### ⚡ Instant Studio Audio Engine
-- **Zero-Wait Studio Race**: `/api/stream` concurrently races **JioSaavn 320 kbps AAC** (verified via `match.js` featured/multi-artist rules) against **YouTube `VISIONOS`** (`/player` with cached `visitorData`).
-- **Strict Studio / ATV Enforcement**: Inspects `videoDetails` inside the `/player` response (`0 ms` extra latency) to reject MV/video cuts (`isVideoCut`) so lyrics always stay synced to the studio master, with automatic **`YTDL_PO`** (`@distube/ytdl-core` PO-token provider) backup.
+- **Zero-Wait Studio Race**: `/api/stream` concurrently races **JioSaavn 320 kbps AAC** (verified via `match.ts` featured/multi-artist rules) against **YouTube `VISIONOS`** (`/player` with cached `visitorData`).
+- The player checks the YouTube recording type, prefers studio audio and falls back to the original video for uploads or playlist items. Explicit video playback uses the audio from the same cut.
 - **Immediate Track Handoff & Deferred MV Load**: Aborts previous audio immediately on track change, and defers MV resolution and next-track prefetching until audio begins playing (`settled() && !playerStore.loading`).
 
 ### 🎬 3-Mode Full-Screen Player (`Art` · `Motion` · `MV`)
 - **Art Mode**: Crisp 1:1 album poster with poster-derived ambient wash (`AppBackground`) and one-line kinetic lyric preview.
-- **Motion Mode**: Apple Music Motion Artwork (`appleart.js` + `hls.js`) seamlessly replacing static covers when available.
+- **Motion Mode**: Apple Music Motion Artwork (`appleart.ts` + `hls.js`) seamlessly replacing static covers when available.
 - **Official MV Mode**: Expands smoothly into a 16:9 widescreen stage (`OfficialMvPlayer.tsx`) using `playbackRate` micro-sync (`0.97–1.03` for `0.2–1.2s` drift, cooldown-guarded hard seeks above `1.2s`) and position-preserving error recovery.
-- **Chunked Range Video Proxy**: `server/videoStream.js` resolves up to `1080p` H.264 MP4 via `ytdl.getInfo` and streams via `ytdl.download` in bounded `<= 2 MB` RFC 7233 Range chunks with `AbortSignal` teardown.
+- The video proxy starts with a 256 KiB MP4 range. It warms ytdl in the background and serves subsequent ranges up to 2 MiB.
 
 ### 🧠 Universal Official Music Video Resolver
 - **3-Tier Resolution Pipeline**:
@@ -34,7 +34,7 @@
   3. Official YouTube search verified in parallel via `yt.getBasicInfo` and ranked by relevance + `log10(view_count)`.
 - **Strict Channel & Content Guards**:
   - `isOfficialChannel()` trusts Official Artist Channels (`is_verified_artist`), exact `<artist>vevo` / `<artist>atvevo` / `<artist>onvevo`, and major Indian & global labels — blocking `- Topic`, fan, lyrics, and spoofed VEVO channels.
-  - `BANNED_RE` rejects `Live`, `Lyric`, `Audio`, `Montage`, `BTS`, `Cover`, `Remix`, `Teaser`, `Trailer`, `Sped Up`, and `Slowed`.
+  - Unless requested by title or album, the picker rejects `Live`, `Lyric`, `Audio`, `Montage`, `BTS`, `Cover`, `Remix`, `Teaser`, `Trailer`, `Sped Up`, and `Slowed`.
   - Artist-aware `sequelNumbers()` prevents artist numbers and sequel-numbered albums from causing false rejections, while supporting both film-cut MVs and extended cinematic intros/outros (`max(60, 0.45×)` to `min(720, 1.65× + 110)`).
 
 ### 🎤 Unified HD Synced Lyrics Engine
@@ -42,7 +42,7 @@
 - **Consistent Lyrics Typography**: Uses the system font on Apple devices and Inter Variable elsewhere, with Indic fallbacks across the full lyrics view and Now Playing preview. The timing offset ranges from −10s to +10s.
 
 ### 🌍 Global Home & Liquid Glass Shell
-- **Global Home Feed**: Combines Apple Music Charts & New Releases (`apple_al:` album routes), global YouTube Music playlists (`curated.js`, `globalcharts.js`), and region-filtered Global Hits, Mood & Moments, and Workout/Focus shelves.
+- **Global Home Feed**: Combines Apple Music Charts & New Releases (`apple_al:` album routes), global YouTube Music playlists (`curated.ts`, `globalcharts.ts`), and region-filtered Global Hits, Mood & Moments, and Workout/Focus shelves.
 - **Liquid Glass UI**: 3-pane layout (`2px` / `6px` crisp radii), borderless `6px` sidebar navigation, transparent liquid-glass Search overlay (`backdrop-blur-[32px]`), and unified single-layer poster-derived ambient tinting.
 
 ---
@@ -63,7 +63,7 @@ flowchart TB
   subgraph Server["Server (Bun + Hono)"]
     API["API Routes (/api/*)"]
     CACHE[("TTLCache + AsyncResolver (SWR)")]
-    STREAM["/api/stream<br/>JioSaavn 320kbps + VISIONOS ATV + YTDL_PO"]
+    STREAM["/api/stream<br/>JioSaavn 320kbps + VISIONOS / IOS"]
     MV_RESOLVE["Official MV Resolver<br/>/next OMV + YTM Videos Filter + getBasicInfo"]
     VPROXY["/api/video/:id<br/>ytdl.download (2MB RFC 7233 Range)"]
     LYRICS["10+ Provider Lyrics Engine"]
@@ -107,7 +107,7 @@ flowchart TB
 ## Quick Start
 
 ### Prerequisites
-- [Bun](https://bun.sh/) (`>= 1.2`) or Node.js (`>= 20`)
+- [Bun](https://bun.sh/) (`>= 1.2`) or Node.js (`>= 22.18`)
 
 ### Installation & Launch
 
@@ -178,14 +178,14 @@ bun run test:e2e
 ```text
 vyune/
 ├── server/                      # Bun + Hono backend
-│   ├── index.js                 # Routes, /api/home, /api/stream, /api/mv/resolve, /api/video/:id
-│   ├── yt.js                    # InnerTube search/browse, VISIONOS audio & Official MV Resolver
-│   ├── videoStream.js           # ytdl.getInfo + ytdl.download (<=2MB Range video proxy) + YTDL_PO audio
-│   ├── saavn.js / feeds.js      # JioSaavn 320 kbps search, matching & playlist feeds
-│   ├── appleart.js              # Apple Music charts, albums, artist banners & motion HLS
-│   ├── curated.js / globalcharts.js  # Global Home shelves & billboard/global top tracks
-│   ├── match.js / identify.js   # Strict recording identity & metadata matcher
-│   ├── proxy.js / cache.js      # Same-origin media/image proxy & SWR TTL caches
+│   ├── index.ts                 # Routes, /api/home, /api/stream, /api/mv/resolve, /api/video/:id
+│   ├── yt.ts                    # InnerTube search/browse, VISIONOS audio & Official MV Resolver
+│   ├── videoStream.ts           # MP4 range proxy and ytdl handoff
+│   ├── saavn.ts / feeds.ts      # JioSaavn 320 kbps search, matching & playlist feeds
+│   ├── appleart.ts              # Apple Music charts, albums, artist banners & motion HLS
+│   ├── curated.ts / globalcharts.ts  # Global Home shelves & billboard/global top tracks
+│   ├── match.ts / identify.ts   # Strict recording identity & metadata matcher
+│   ├── proxy.ts / cache.ts      # Same-origin media/image proxy & SWR TTL caches
 │   └── lyrics/                  # 10+ provider concurrent lyrics engine & TTML/LRC/karaoke parsers
 ├── web/                         # React + Tailwind v4 SPA
 │   ├── src/components/music/    # OfficialMvPlayer, AppleMotionArtwork, HomeHero, ShelfView, TrackList

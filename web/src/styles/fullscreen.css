@@ -202,3 +202,15 @@
     justify-self: end;
   }
 }
+
+.vy-full[data-view="lyrics"] :is(header, .stage-controls, .lyric-source, .film-status) {
+  transition: opacity 200ms ease;
+}
+.vy-full[data-view="lyrics"][data-idle="true"] :is(header, .stage-controls, .lyric-source, .film-status) {
+  opacity: 0;
+  transition-duration: 420ms;
+  pointer-events: none;
+}
+.vy-full[data-view="lyrics"][data-idle="true"] :is(header, .stage-controls) * {
+  pointer-events: none;
+}

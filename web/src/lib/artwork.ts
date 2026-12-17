@@ -1,3 +1,4 @@
+import type { Track } from "./types";
 /* artwork.ts — size-snapping for the image CDNs the catalogue answers with.
  *
  * The square sizes YouTube Music's own pages request: googleusercontent
@@ -10,7 +11,6 @@ const SQUARE_SIZES = [300, 544, 1080];
 
 const RESIZABLE = /googleusercontent\.com|ggpht\.com/;
 const SAAVN = /saavncdn\.com/;
-const YTIMG = /ytimg\.com/i;
 const MZSTATIC = /mzstatic\.com/i;
 
 export const isVideoThumbnail = (url?: string | null) =>
@@ -33,13 +33,6 @@ export function sizedArtwork(
     const size =
       [60, 120, 240, 480, 640, 960, 1200].find((px) => px >= needed) ?? 1200;
     return artworkAtPixels(url, size);
-  }
-  if (YTIMG.test(url) && cssPx >= 280) {
-    // Keep hqdefault as reliable high quality (480x360), avoiding 404s/deleted placeholder icons from missing maxresdefault
-    return url.replace(
-      /(?:hqdefault|mqdefault|default|sddefault)\.(jpg|webp)/i,
-      "hqdefault.$1",
-    );
   }
   if (!RESIZABLE.test(url)) return url;
   const size =
@@ -72,7 +65,7 @@ export function artworkAtPixels(url: string, px: number): string {
   }
   if (!RESIZABLE.test(url)) return url;
   const base = url.split(/[=?]/)[0];
-  return `${base}=w${px}-h${px}-l${px <= 300 ? 85 : px <= 544 ? 88 : 90}-rj`;
+  return `${base}=w${px}-h${px}-l90-rj`;
 }
 
 /** A JioSaavn CDN artwork at one of its ladder sizes. */
@@ -92,8 +85,9 @@ export function artworkSources(
   size: number,
   original?: string | null,
   videoId?: string,
+  originalFirst = false,
 ) {
-  const hd = sizedArtwork(url, size);
+  const hd = originalFirst ? url : sizedArtwork(url, size);
   const video =
     videoId && /^[\w-]{11}$/.test(videoId)
       ? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg"
@@ -108,6 +102,7 @@ export function artworkSources(
     ...new Set(
       [
         hd,
+        originalFirst ? video : "",
         proxy(hd),
         original || "",
         url,
@@ -118,4 +113,10 @@ export function artworkSources(
       ].filter(Boolean),
     ),
   ];
+}
+
+/** Artwork belongs to the selected video or playlist row, even when audio is matched elsewhere. */
+export function ownsArtwork(t: Track) {
+  return !!t.thumb && !!(t.isVideo || t.isLive || t.playlistItem || t.fromPlaylist ||
+    t.officialVideoId || t.mvVideoId === t.id || isVideoThumbnail(t.thumb));
 }

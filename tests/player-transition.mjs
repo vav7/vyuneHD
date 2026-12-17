@@ -64,7 +64,7 @@ function presentedFrames(trace, lostForeground) {
   return gaps.length ? frameBudget(gaps, lostForeground) : null;
 }
 
-const server = spawn(process.execPath, ['server/index.js'], { env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
+const server = spawn(process.execPath, ['server/index.ts'], { env: { ...process.env, PORT: String(port) }, stdio: 'ignore' });
 let browser;
 try {
   for (let attempt = 0; attempt < 80; attempt++) {

@@ -7,9 +7,7 @@
   padding: 0 var(--gutter) calc(104px + env(safe-area-inset-bottom));
   position: relative;
   isolation: isolate;
-  background: var(--vy-base);
 }
-.artist-page > .ambient:after { content: none; }
 .artist-banner {
   position: relative;
   margin-inline: calc(-1 * var(--gutter));
@@ -17,20 +15,35 @@
   isolation: isolate;
   color: white;
 }
-.artist-banner :is(img, video) {
+.artist-banner > :is(img, video), .artist-banner::after {
   position: absolute;
-  inset: 0;
-  width: 100%;
+  inset: 0 0 0 calc(-1 * var(--web-navigation-width));
+  max-width: none;
+  width: calc(100% + var(--web-navigation-width));
   height: 100%;
   z-index: -2;
-}
-.artist-banner :is(img, video) {
   object-fit: cover;
   object-position: center 32%;
-  mask-image: linear-gradient(black 62%, #000f 72%, #000a 86%, transparent);
+  mask-image: linear-gradient(black 65%, #000d 80%, transparent);
+  transition: opacity .45s ease-out;
 }
-.artist-banner :is(img, video) {
-  transition: opacity 0.45s ease-out;
+.artist-banner:has(> video) {
+  height: max(480px, 100dvh);
+}
+.artist-banner::after {
+  content: "";
+  pointer-events: none;
+  z-index: -1;
+  background: linear-gradient(90deg, rgba(var(--glass-rgb), .65), transparent 42%),
+    linear-gradient(transparent 30%, #07060a21 45%, #07060ae0 82%, #07060ab0);
+  mask-image: linear-gradient(black 82%, transparent);
+}
+.artist-banner:has(> video) .artist-title {
+  bottom: max(17%, 118px);
+}
+@media (max-width: 639px) {
+  .artist-banner:has(> video) { margin-top: -52px; }
+  .artist-banner:has(> video) .artist-back { top: 66px; }
 }
 .artist-banner img:has(+ video[data-ready]),
 .artist-banner video {

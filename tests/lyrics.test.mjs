@@ -1,14 +1,14 @@
 /* Lyrics engine, end to end, with the network replaced by canned provider responses. */
 import assert from 'node:assert/strict';
-import { parseLrc, parsePlain } from '../server/lyrics/parse/lrc.js';
-import { parseYrc, parseKrc, parseQrc } from '../server/lyrics/parse/karaoke.js';
-import { parsePayload } from '../server/lyrics/parse/envelope.js';
-import { cleanTitle, cleanIsrc } from '../server/lyrics/text.js';
-import { sheetScore, tierOf } from '../server/lyrics/model.js';
-import { joinMarks, respaced, present } from '../server/lyrics/shape.js';
-import { bestHit } from '../server/lyrics/verify.js';
-import { parseTTML } from '../server/lyrics/parse/ttml.js';
-import { GLOBAL_HTTP_CACHE } from '../server/lyrics/io.js';
+import { parseLrc, parsePlain } from '../server/lyrics/parse/lrc.ts';
+import { parseYrc, parseKrc, parseQrc } from '../server/lyrics/parse/karaoke.ts';
+import { parsePayload } from '../server/lyrics/parse/envelope.ts';
+import { cleanTitle, cleanIsrc } from '../server/lyrics/text.ts';
+import { sheetScore, tierOf } from '../server/lyrics/model.ts';
+import { joinMarks, respaced, present } from '../server/lyrics/shape.ts';
+import { bestHit } from '../server/lyrics/verify.ts';
+import { parseTTML } from '../server/lyrics/parse/ttml.ts';
+import { GLOBAL_HTTP_CACHE } from '../server/lyrics/io.ts';
 
 /* ---- parsers ---- */
 const lrc = parseLrc('[ar:x]\n[00:10.00]hello\n[00:12.50][01:00.00]world\n');
@@ -82,7 +82,7 @@ globalThis.fetch = async (url) => {
   return new Response('nope', { status: 404 });
 };
 
-const { fetchLyrics } = await import('../server/lyrics/engine.js');
+const { fetchLyrics } = await import('../server/lyrics/engine.ts');
 const p = Object.fromEntries(SONG); p.duration = 200;
 const t0 = Date.now();
 let r = await fetchLyrics({ ...p, title: 'Test Song (feat. X)' });
@@ -106,7 +106,7 @@ const again = await fetchLyrics({ ...p });
 console.log('after upgrade hunt:', again.upgrading, again.primary.source);
 
 // A lower-priority provider may deliver more complete timing after an initial response.
-const { PROVIDERS } = await import('../server/lyrics/providers/index.js');
+const { PROVIDERS } = await import('../server/lyrics/providers/index.ts');
 const saved = PROVIDERS.splice(0);
 try {
   const sheet = { lines: parseLrc(lrcWord) };
@@ -127,7 +127,7 @@ try {
   assert.equal(upgraded.primary.isWordSynced, true);
   assert.ok(!upgraded.upgrading);
 
-  const { availableSources } = await import('../server/lyrics/engine.js');
+  const { availableSources } = await import('../server/lyrics/engine.ts');
   assert.deepEqual(availableSources(request).map(p=>p.id).sort(), ['complete','fast']);
   assert.deepEqual(availableSources({...request, isrc:'GBABC1234567'}), []);
   const calls = [];

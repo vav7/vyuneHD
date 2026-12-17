@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { socialLinks, wikiSocial } from "../server/social.js";
+import { socialLinks, wikiSocial } from "../server/social.ts";
 
 test("channel links only accept profile URLs on the five social networks", () => {
   expect(

@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { streamMedia } from "../server/proxy.js";
+import { streamMedia, warmOpening } from "../server/proxy.ts";
 
 const original = globalThis.fetch;
 const url = "https://fixture.googlevideo.com/audio?mime=audio";
-const read = (range) =>
+const read = (range, source = url) =>
   streamMedia(
     {
       req: {
@@ -13,7 +13,7 @@ const read = (range) =>
       body: (_, status) => new Response(null, { status }),
       header() {},
     },
-    url,
+    source,
     8,
   );
 let requests = 0;
@@ -37,7 +37,34 @@ try {
   assert.equal(await seek.text(), "cde");
   assert.equal((await read("bytes=8-")).status, 416);
   assert.equal(requests, 1);
-  console.log("One audio transfer served initial playback and seek");
+  const warmed = url + "&track=2";
+  await warmOpening({ url: warmed }, async () => new Response("abc", {
+    status: 206, headers: { "Content-Range": "bytes 0-2/8", "Content-Type": "audio/webm" },
+  }));
+  globalThis.fetch = async (_, opts) => {
+    requests++;
+    assert.equal(opts.headers.Range, "bytes=3-7");
+    return new Response("defgh", {
+      status: 206, headers: { "content-length": "5", "content-range": "bytes 3-7/8" },
+    });
+  };
+  assert.equal(await (await read("bytes=3-", warmed)).text(), "defgh");
+  assert.equal(await (await read("bytes=1-5", warmed)).text(), "bcdef");
+  assert.equal(requests, 2);
+  const shortPlay = url + "&track=3";
+  globalThis.fetch = async () => {
+    requests++;
+    return new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array(65536).fill(7)); },
+    }), { status: 206, headers: { "Content-Range": "bytes 0-99999/100000" } });
+  };
+  const reader = (await read("bytes=0-", shortPlay)).body.getReader();
+  assert.equal((await reader.read()).value.byteLength, 65536);
+  await reader.cancel();
+  const replay = await read("bytes=0-1", shortPlay);
+  assert.deepEqual([...new Uint8Array(await replay.arrayBuffer())], [7, 7]);
+  assert.equal(requests, 3);
+  console.log("Complete, prewarmed and cancelled audio replayed from RAM");
 } finally {
   globalThis.fetch = original;
 }

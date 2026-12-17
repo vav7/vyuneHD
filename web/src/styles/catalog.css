@@ -156,10 +156,6 @@ form.vy-query input {
 .album-artist {
   max-width: 100%;
 }
-.route-content:has(.vy-detail) .ambient {
-  height: min(100%, 900px);
-  mask-image: linear-gradient(black 32%, transparent);
-}
 .route-content:has(.vy-detail) {
   color: var(--vy-ink);
   --vy-ink: inherit;
@@ -167,9 +163,6 @@ form.vy-query input {
 }
 .route-content:has(.vy-detail) .vy-back {
   color: var(--vy-soft);
-}
-html[data-vy-theme="light"] .route-content .ambient:after {
-  background: linear-gradient(120deg, #ffffffbf, #ffffffe8);
 }
 .vy-detail + .vy-list {
   border-color: var(--vy-line);
@@ -463,18 +456,7 @@ html[data-vy-theme="light"] .route-content .ambient:after {
 .vy-full .ambient:after {
   background: linear-gradient(130deg, #00000024, #0000006b 78%);
 }
-.route-content:has(.vy-detail) .ambient:after {
-  background: linear-gradient(105deg, #00000075, #00000054 62%, #00000088);
-}
-html[data-vy-theme="light"] .route-content:has(.vy-detail) .ambient:after {
-  background: linear-gradient(125deg, #ffffff9e, #fff9 60%, #fffc);
-}
 .route-content:has(.vy-spotlight) {
   position: relative;
   isolation: isolate;
-}
-.route-content:has(.vy-spotlight) > .ambient {
-  height: 95dvh;
-  opacity: 0.52;
-  mask-image: linear-gradient(black, transparent);
 }
