@@ -10,7 +10,7 @@ import { playerStore as p, thumbCandidates } from "@/store/player";
 import type { Track } from "@/lib/types";
 import { Ambient } from "./Ambient";
 import { Art, Tracks } from "./Music";
-import { Transport } from "./Transport";
+import { Transport, playerSpring } from "./Transport";
 import { Lyrics, LyricStrip } from "./Lyrics";
 import { usePanel } from "./panel";
 const MotionCover = lazy(() => import("./MotionCover"));
@@ -214,13 +214,17 @@ export default function PlayerStage({ track }: { track: Track }) {
               ? "lyrics"
               : "art"
       }
-      initial={{ opacity: 0.95, y: "100%" }}
-      exit={{ opacity: 0.9, scale: 0.97, y: "100%" }}
-      transition={{ duration: 0.38, ease: [0.32, 0.72, 0, 1] }}
-      animate={{ y: 0, opacity: 1 }}
     >
-      <Ambient src={thumbCandidates(track)[0]} />
-      <div aria-hidden="true" className="stage-film" ref={setFilm} />
+      <motion.div
+        className="stage-backdrop"
+        initial={{ opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.97 }}
+        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
+      >
+        <Ambient src={thumbCandidates(track)[0]} />
+        <div aria-hidden="true" className="stage-film" ref={setFilm} />
+      </motion.div>
       {((watching && !videoId) || failed) && (
         <div className="film-status" role="status">
           {failed ? "Video unavailable" : "Loading video…"}
@@ -254,18 +258,16 @@ export default function PlayerStage({ track }: { track: Track }) {
         </div>
       </header>
       <motion.div
-        layout={direct}
         className="vy-album"
         data-mv={watching}
         data-mv-ready={watching && ready}
       >
-        <div className="vy-poster">
+        <motion.div layoutId="vy-active-art" transition={playerSpring} style={{ borderRadius: cinema ? 0 : 12 }} className="vy-poster">
           <Suspense fallback={<Art item={track} size={900} />}>
             <MotionCover
               watching={watching}
               videoId={videoId}
               onReady={setReady}
-              onFailure={fail}
               film={film}
               key={track.id}
               track={track}
@@ -281,7 +283,7 @@ export default function PlayerStage({ track }: { track: Track }) {
               }}
             />
           )}
-        </div>
+        </motion.div>
         {!lyrics && !watching && !panel && (
           <LyricStrip key={track.id} track={track} />
         )}

@@ -119,12 +119,7 @@
   text-overflow: ellipsis;
   vertical-align: middle;
 }
-.mini-credit .track-credits {
-  grid-column: 2;
-  grid-row: 2;
-  color: var(--vy-soft);
-  font-size: 12px;
-}
+
 .track-credits a {
   position: relative;
   z-index: 1;
@@ -264,16 +259,14 @@
   display: flex;
   height: 42px;
 }
-.vy-full .stage-name .track-credits {
-  font-size: 16px;
-  color: var(--vy-soft);
-}
+
 .vy-player:has(.more-sheet) {
   overflow: visible;
 }
 
 .track-credits .credit-links {
   display: inline;
+  opacity: 1;
 }
 .track-credits a.artist-link {
   z-index: 2;
@@ -527,7 +520,7 @@ html[data-vy-theme]
   border-radius: 999px;
   background: linear-gradient(white, white) left center no-repeat
     rgba(255, 255, 255, 0.18);
-  transition: height 0.22s cubic-bezier(0.2, 1.5, 0.35, 1);
+  transition: transform 0.22s cubic-bezier(0.2, 1.5, 0.35, 1);
   cursor: pointer;
   padding-block: 9px;
   background-clip: content-box;
@@ -535,7 +528,7 @@ html[data-vy-theme]
   box-sizing: content-box;
 }
 .inline-volume input[type="range"]:is(:hover, :active, :focus-visible) {
-  height: 7px;
+  transform: scaleY(1.75);
 }
 .inline-volume input::-webkit-slider-thumb {
   appearance: none;
@@ -741,4 +734,17 @@ html[data-vy-theme]
   background: #ff375f24;
   font-size: 11px;
   font-weight: 650;
+}
+
+.vy-album[data-mv="true"] .vy-poster :is(video, .mv-freeze) {
+  transform: scale(var(--mv-crop, 1));
+  transition: transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mv-freeze {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  pointer-events: none;
 }

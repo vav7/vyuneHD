@@ -14,7 +14,6 @@ import {
   ArrowUp,
   ArrowDown,
 } from "@/components/icons/SfIcons";
-import { GlassButton } from "@/experience/Glass";
 
 import {
   artistLink,
@@ -105,8 +104,6 @@ export function ArtistLinks({
     </span>
   );
 }
-import { albumLink } from "@/components/music/links";
-import { albumTitle } from "@/lib/types";
 export function Credits({ track: t }: { track: Track }) {
   const credits = artistCredits(t);
   return (
@@ -115,25 +112,6 @@ export function Credits({ track: t }: { track: Track }) {
         names={credits.map(c => c.name)}
         ids={credits.map(c => c.id)}
       />
-      {albumTitle(t) && (
-        <>
-          {" "}
-          ·{" "}
-          <a
-            className="artist-link"
-            href={albumLink(t)}
-            onClick={(e) => {
-              e.stopPropagation();
-              if (e.ctrlKey || e.metaKey) return;
-              e.preventDefault();
-              p.setFullscreen(false);
-              go(albumLink(t));
-            }}
-          >
-            {albumTitle(t)}
-          </a>
-        </>
-      )}
     </span>
   );
 }
@@ -377,18 +355,16 @@ export function Actions({
   if (!tracks.length) return null;
   return (
     <div className="vy-buttons">
-      <GlassButton
-        material="tinted"
+      <button
         className="play-album bg-white text-black"
-        icon={<Play fill="currentColor" />}
         onClick={() => {
           tap();
           p.playQueue(tracks, index);
         }}
       >
-        Play
-      </GlassButton>
-      <GlassButton
+        Play <Play size={16} />
+      </button>
+      <button
         aria-label="Shuffle"
         className="shuffle-album"
         onClick={() =>
@@ -397,8 +373,8 @@ export function Actions({
           })
         }
       >
-        <Shuffle />
-      </GlassButton>
+        <Shuffle size={19} />
+      </button>
     </div>
   );
 }

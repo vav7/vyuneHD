@@ -200,7 +200,7 @@ export function Chrome({ path, go }: ChromeProps) {
           </GlassDialog>
         </div>
       </nav>
-      {!player.fullscreen && <Transport />}
+      <Transport />
     </MotionConfig>
   );
 }

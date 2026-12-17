@@ -1,5 +1,4 @@
 import { Ytdl, createPoTokenProvider } from '@distube/ytdl-core';
-import { Readable } from 'node:stream';
 
 let ytdlPromise = null;
 export async function getYtdl() {
@@ -18,8 +17,6 @@ export async function getYtdl() {
 }
 
 const videoFormatCache = new Map();
-const ytdlReadyCache = new Map();
-const ytdlWarmupMap = new Map();
 const resolving = new Map();
 const INITIAL_BYTES = 256 * 1024;
 
@@ -40,62 +37,17 @@ function cacheOpening(body, entry, length) {
   }));
 }
 function remember(cache, id, entry) {
-  // ytdl metadata includes a full player response. Bound memory for long listening sessions.
+  // Bound memory for long listening sessions.
   if (!cache.has(id) && cache.size >= 16) cache.delete(cache.keys().next().value);
   cache.set(id, entry);
 }
 function sameRendition(left, right) {
-  return left?.itag && left.itag === right?.itag && left.contentLength &&
+  return left?.itag && Number(left.itag) === Number(right?.itag) && left.contentLength &&
     Number(left.contentLength) === Number(right?.contentLength);
 }
-const IOS_SAFE_LIMIT = 16 * 1024 * 1024;
-const warmTimers = new Map();
-
-function isClientDisconnect(err, signal) {
-  if (signal?.aborted) return true;
-  const msg = err?.message || String(err || '');
-  return /connection was closed|aborted|econnreset/i.test(msg);
-}
-
-function scheduleYtdlWarmup(videoId) {
-  if (Date.now() < ytdlReadyCache.get(videoId)?.expiresAt || ytdlWarmupMap.has(videoId)) return;
-  const old=warmTimers.get(videoId);
-  if(old)clearTimeout(old);
-  warmTimers.delete(videoId);
-  if(warmTimers.size>=4){
-    const oldest=warmTimers.keys().next().value;
-    clearTimeout(warmTimers.get(oldest));warmTimers.delete(oldest);
-  }
-  const itag=videoFormatCache.get(videoId)?.format.itag;
-  warmTimers.set(videoId,setTimeout(()=>{
-    warmTimers.delete(videoId);
-    if(ytdlWarmupMap.size>=4){scheduleYtdlWarmup(videoId);return}
-    void warmYtdlEntry(videoId,false,itag);
-  },2500));
-}
-
-// Read just the first chunk so an empty 206 can still fall through to ytdl.
-async function nonEmptyStream(body) {
-  const reader = body.getReader();
-  const first = await reader.read();
-  if (first.done || !first.value?.byteLength) {
-    await reader.cancel();
-    throw new Error('Empty IOS response');
-  }
-  return new ReadableStream({
-    start(controller) { controller.enqueue(first.value); },
-    async pull(controller) {
-      const chunk = await reader.read();
-      if (chunk.done) controller.close();
-      else controller.enqueue(chunk.value);
-    },
-    cancel(reason) { return reader.cancel(reason); },
-  });
-}
-
 function pickBestVideoFormat(videoFormats) {
-  videoFormats = videoFormats.filter(f => f.height >= 360 && f.height <= 1080 &&
-    /mp4|webm|avc1|h264/i.test(f.mimeType || f.container || f.codecs || ''));
+  videoFormats = videoFormats.filter(f => Number(f.contentLength) > 0 && f.height >= 360 && f.height <= 1080 &&
+    /mp4|avc1|h264/i.test(f.mimeType || f.container || f.codecs || ''));
   if (!videoFormats?.length) return null;
   const isAv1 = (f) => /av01/i.test(f.codecs || f.mimeType || '');
   const nonAv1 = videoFormats.some((f) => !isAv1(f) && (f.height || 0) >= 480)
@@ -118,7 +70,7 @@ function pickBestVideoFormat(videoFormats) {
   })[0];
 }
 
-async function resolveIosFastEntry(videoId) {
+async function resolveIosFastEntry(videoId, pinned) {
   try {
     const { getYT } = await import('./yt.js');
     const yt = await getYT();
@@ -128,7 +80,7 @@ async function resolveIosFastEntry(videoId) {
     ]);
     const adaptive = raw?.data?.streamingData?.adaptiveFormats || [];
     const videos = adaptive.filter((f) => f.mimeType?.includes('video') && f.url);
-    const chosen = pickBestVideoFormat(videos);
+    const chosen = pinned ? videos.find(f => sameRendition(f, pinned)) : pickBestVideoFormat(videos);
     if (!chosen?.url) return null;
     return {
       directUrl: chosen.url,
@@ -145,83 +97,94 @@ async function resolveIosFastEntry(videoId) {
   }
 }
 
-function warmYtdlEntry(videoId, force = false, itag=videoFormatCache.get(videoId)?.format.itag) {
-  const now = Date.now();
-  if (!force) {
-    const hit = ytdlReadyCache.get(videoId);
-    if (hit && now < hit.expiresAt) return Promise.resolve(hit);
+// Resolve before serving the MP4 header. Never change encodings inside a response.
+async function resolveEntry(videoId, pinned) {
+  try {
+    const ytdl = await getYtdl();
+    const info = await ytdl.getInfo(`https://www.youtube.com/watch?v=${videoId}`, { signal: AbortSignal.timeout(7000) });
+    const formats = info.formats.filter(f => f.hasVideo && f.container === 'mp4' && f.url && !f.isHLS && !f.isDashMPD);
+    const format = pinned ? formats.find(f => sameRendition(f, pinned)) : pickBestVideoFormat(formats);
+    if (format) return { format, directUrl: format.url, expiresAt: Date.now() + 3 * 3600_000 };
+  } catch (error) {
+    console.warn('[videoStream] MP4 lookup failed', videoId, error.message);
   }
-  const inflight = ytdlWarmupMap.get(videoId);
-  if (inflight && !force) return inflight;
-
-  const task = (async () => {
-    try {
-      const ytdl = await getYtdl();
-      const info = await ytdl.getInfo(`https://www.youtube.com/watch?v=${videoId}`);
-      const videoFormats = (info.formats || []).filter(
-        (f) => f.hasVideo && (f.container === 'mp4' || f.container === 'webm')
-      );
-      const chosen = videoFormats.find(f=>itag && Number(f.itag)===Number(itag)) || pickBestVideoFormat(videoFormats);
-      if (!chosen) return null;
-      const entry = {
-        info,
-        format: chosen,
-        expiresAt: Date.now() + 4 * 3600_000,
-      };
-      remember(ytdlReadyCache, videoId, entry);
-      return entry;
-    } catch (err) {
-      console.warn(`[videoStream] ytdl.getInfo failed for ${videoId}:`, err?.message || err);
-      return null;
-    }
-  })().finally(() => {
-    if (ytdlWarmupMap.get(videoId) === task) ytdlWarmupMap.delete(videoId);
-  });
-
-  ytdlWarmupMap.set(videoId, task);
-  return task;
+  return resolveIosFastEntry(videoId, pinned);
 }
 
-async function resolveYtdlVideoEntry(videoId, refresh = false, skipFast = false) {
-  const now = Date.now();
-  if (refresh) videoFormatCache.delete(videoId);
-
-  if (skipFast) {
-    const warmed = await warmYtdlEntry(videoId, refresh && !ytdlReadyCache.has(videoId));
-    if (warmed) remember(videoFormatCache, videoId, warmed);
-    return warmed;
-  }
-
-  const existing = videoFormatCache.get(videoId);
-  if (existing && now < existing.expiresAt) {
-    return existing;
-  }
-
-  const fastEntry = await resolveIosFastEntry(videoId);
-  if (fastEntry) {
-    remember(videoFormatCache, videoId, fastEntry);
-    scheduleYtdlWarmup(videoId);
-    return fastEntry;
-  }
-
-  const warmed = await warmYtdlEntry(videoId, refresh);
-  if (warmed) remember(videoFormatCache, videoId, warmed);
-  return warmed;
-}
-
-// HEAD, metadata and range requests from a single playback share one lookup.
-function resolveShared(videoId, refresh) {
-  const key = videoId + (refresh ? ':refresh' : '');
+function resolveShared(videoId, pinned, ios = false) {
+  const key = [videoId, pinned?.itag, pinned?.contentLength, ios].join(':');
   if (resolving.has(key)) return resolving.get(key);
-  const task = resolveYtdlVideoEntry(videoId, refresh, refresh && ytdlReadyCache.has(videoId)).finally(() => resolving.delete(key));
+  const lookup = ios ? resolveIosFastEntry : resolveEntry;
+  const task = lookup(videoId, pinned).then(entry => {
+    if (entry && (!pinned || sameRendition(videoFormatCache.get(videoId)?.format, pinned)))
+      remember(videoFormatCache, videoId, entry);
+    return entry;
+  }).finally(() => resolving.delete(key));
   resolving.set(key, task);
   return task;
 }
 
-function changed(videoId,entry) {
-  remember(videoFormatCache,videoId,entry);
-  return new Response(null,{status:409,headers:{'X-Vyune-Rendition-Changed':'1','Cache-Control':'no-store'}});
+// Stream with backpressure. Even after headers have gone out, a dropped CDN
+// connection can be replaced at the exact next offset without resetting video.
+function rangeBody(videoId, entry, start, end, signal) {
+  const stop = new AbortController();
+  const connection = signal ? AbortSignal.any([signal, stop.signal]) : stop.signal;
+  const total = Number(entry.format.contentLength);
+  let offset = start, failures = 0, reader, deadline;
+  return new ReadableStream({
+    start(controller) {
+      // Browser media elements request bytes=0- even after our explicit prefetch.
+      if (start === 0 && entry.opening && entry.opening.length <= end) {
+        controller.enqueue(entry.opening.slice());
+        offset = entry.opening.length;
+      }
+    },
+    async pull(controller) {
+      while (!connection.aborted) {
+        const timer = setTimeout(() => deadline?.abort(), 8000);
+        try {
+          if (!reader) {
+            deadline = new AbortController();
+            const up = await fetch(entry.directUrl, {
+              headers: { Range: 'bytes=' + offset + '-' + end },
+              signal: AbortSignal.any([connection, deadline.signal]),
+            });
+            const expected = 'bytes ' + offset + '-' + end + '/' + total;
+            const length = up.headers.get('content-length');
+            if (up.status !== 206 || !up.body || up.headers.get('content-range') !== expected ||
+                (length !== null && Number(length) !== end - offset + 1)) {
+              await up.body?.cancel();
+              throw new Error('Invalid upstream range: ' + up.status);
+            }
+            reader = up.body.getReader();
+          }
+          const { value, done } = await reader.read();
+          if (done || !value?.length || offset + value.length > end + 1)
+            throw new Error('Incomplete or oversized MP4 range');
+          controller.enqueue(value);
+          offset += value.length;
+          if (offset === end + 1) {
+            controller.close();
+            void reader.cancel().catch(() => {});
+          }
+          return;
+        } catch (error) {
+          deadline?.abort();
+          reader = null;
+          if (connection.aborted || ++failures > 2) throw error;
+          clearTimeout(timer);
+          const fresh = await resolveShared(videoId, entry.format, failures === 1);
+          if (fresh) entry = fresh;
+        } finally {
+          clearTimeout(timer);
+        }
+      }
+      throw connection.reason;
+    },
+    cancel() { stop.abort(); },
+  });
 }
+
 export async function proxyVideoStream(videoId, rangeHeader, method = 'GET', signal = null, refresh = false) {
   if (!videoId || !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
     return new Response(JSON.stringify({ error: 'invalid_video_id' }), { status: 400 });
@@ -232,9 +195,14 @@ export async function proxyVideoStream(videoId, rangeHeader, method = 'GET', sig
   }
 
   // A refreshed URL is reused for every subsequent browser range or seek.
-  let cached = await resolveShared(videoId, refresh && (!rangeHeader || /^bytes=0-/i.test(rangeHeader)));
+  const previous = videoFormatCache.get(videoId);
+  const openingRequest = !rangeHeader || /^bytes=0-/i.test(rangeHeader);
+  const restart = refresh && openingRequest;
+  const cached = !restart && previous?.expiresAt > Date.now()
+    ? previous
+    : await resolveShared(videoId, openingRequest ? null : previous?.format);
   if (signal?.aborted) return new Response(null, { status: 499 });
-  if (!cached?.format || (!cached.directUrl && !cached.info)) {
+  if (!cached) {
     return new Response(JSON.stringify({ error: 'no_video_format' }), { status: 404 });
   }
 
@@ -249,40 +217,23 @@ export async function proxyVideoStream(videoId, rangeHeader, method = 'GET', sig
       (total > 0 && start >= total))) {
     return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + (total || '*') } });
   }
-  // Proactively switch to already-warmed ytdl entry past 16MB so IOS never hits its ~18-20MB 403 wall.
-  if (cached.directUrl && start >= IOS_SAFE_LIMIT) {
-    const ready = await warmYtdlEntry(videoId,false,cached.format.itag);
-    if(ready && !sameRendition(cached.format,ready.format)) return changed(videoId,ready);
-    if (ready && Date.now() < ready.expiresAt && sameRendition(cached.format, ready.format)) {
-      cached = ready;
-      remember(videoFormatCache, videoId, ready);
-    }
-  }
-
   const format = cached.format;
   const mimeType = format.mimeType?.split(';')[0] || (format.container === 'mp4' ? 'video/mp4' : 'video/webm');
   const resHeaders = new Headers();
   resHeaders.set('Content-Type', mimeType);
   resHeaders.set('Content-Disposition', 'inline');
   resHeaders.set('Accept-Ranges', 'bytes');
-  resHeaders.set('Cache-Control', 'public, max-age=7200');
+  resHeaders.set('Cache-Control', 'private, no-store');
   resHeaders.set('Access-Control-Allow-Origin', '*');
   resHeaders.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
   resHeaders.set('Access-Control-Allow-Headers', 'Range, Content-Range, Accept-Ranges, Content-Type');
   resHeaders.set('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length');
 
-  // Cap Range requests to <=2 MB and clamp to total - 1 so Chrome open-ended Range requests never stall.
-  const MAX_CHUNK = start === 0 ? INITIAL_BYTES : 2 * 1024 * 1024;
-  const rawEnd = isRange
-    ? (end !== undefined ? Math.min(end, start + MAX_CHUNK - 1) : start + MAX_CHUNK - 1)
-    : undefined;
-  const actualEnd = rawEnd !== undefined
-    ? (total > 0 ? Math.min(total - 1, rawEnd) : rawEnd)
-    : undefined;
-  if (isRange && actualEnd !== undefined) {
+  const actualEnd = Math.min(total - 1, end ?? total - 1);
+  if (isRange) {
     resHeaders.set('Content-Range', `bytes ${start}-${actualEnd}/${total || '*'}`);
     resHeaders.set('Content-Length', String(actualEnd - start + 1));
-  } else if (total > 0) {
+  } else {
     resHeaders.set('Content-Length', String(total));
   }
 
@@ -293,8 +244,8 @@ export async function proxyVideoStream(videoId, rangeHeader, method = 'GET', sig
     });
   }
 
-  if (isRange && !start && cached.opening?.length > actualEnd) {
-    return new Response(cached.opening.subarray(0, actualEnd + 1), { status: 206, headers: resHeaders });
+  if (!start && cached.opening?.length > actualEnd) {
+    return new Response(cached.opening.slice(0, actualEnd + 1), { status: isRange ? 206 : 200, headers: resHeaders });
   }
   const response = (body) => {
     const opening = isRange && !start && actualEnd === Math.min(total, INITIAL_BYTES) - 1;
@@ -304,85 +255,5 @@ export async function proxyVideoStream(videoId, rangeHeader, method = 'GET', sig
     });
   };
 
-  const rangeOpt = actualEnd !== undefined ? { start, end: actualEnd } : (isRange ? { start } : undefined);
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    try {
-      // Stream as soon as headers arrive. Buffering the entire first range delayed the first frame.
-      const url = cached.directUrl || (!cached.useDownloader && cached.format.url);
-      if (url) {
-        try {
-          const headers = isRange ? { Range: 'bytes=' + start + '-' + actualEnd } : {};
-          const deadline = cached.directUrl ? new AbortController() : null;
-          const timer = deadline && setTimeout(() => deadline.abort(), 3000);
-          const upstreamSignal = deadline ? (signal ? AbortSignal.any([signal,deadline.signal]) : deadline.signal) : signal;
-          let up, body;
-          try {
-            up = await fetch(url, { headers, signal: upstreamSignal });
-            if (!up.ok || !up.body || up.headers.get("content-length") === "0" || (isRange && up.status !== 206)) {
-              await up.body?.cancel();
-              throw new Error('Upstream HTTP ' + up.status);
-            }
-            body = deadline ? await nonEmptyStream(up.body) : up.body;
-          } catch (err) {
-            if (deadline?.signal.aborted) throw new Error('IOS timeout');
-            throw err;
-          } finally {
-            if (timer) clearTimeout(timer);
-          }
-          for (const name of ['Content-Length', 'Content-Range']) {
-            if (up.headers.has(name)) resHeaders.set(name, up.headers.get(name));
-          }
-          return response(body);
-        } catch (err) {
-          if (cached.directUrl || isClientDisconnect(err, signal)) throw err;
-          cached.useDownloader = true;
-        }
-      }
-
-      const ytdl = await getYtdl();
-      const nodeStream = await ytdl.download(cached.info, {
-        format: cached.format,
-        range: rangeOpt,
-      });
-
-      let destroyed = false;
-      const cleanup = () => {
-        if (destroyed) return;
-        destroyed = true;
-        try {
-          if (!nodeStream.destroyed) {
-            nodeStream.destroy();
-          }
-        } catch {}
-      };
-
-      if (signal) {
-        signal.addEventListener('abort', cleanup, { once: true });
-      }
-      nodeStream.on('close', cleanup);
-      nodeStream.on('end', cleanup);
-      nodeStream.on('error', cleanup);
-
-      return response(Readable.toWeb(nodeStream));
-    } catch (err) {
-      if (isClientDisconnect(err, signal)) return new Response(null, { status: 499 });
-      if (attempt > 0) {
-        console.warn('[videoStream] download failed', videoId, err?.message || err);
-        break;
-      }
-      const fallback = await resolveYtdlVideoEntry(videoId, !cached.directUrl, true);
-      if (!fallback?.info || !fallback.format) break;
-      if (!sameRendition(format, fallback.format)) {
-        // Never splice different encodings. Restart from a fresh header on the first range only.
-        if(start)return changed(videoId,fallback);
-        if(!cached.directUrl)break;
-        return proxyVideoStream(videoId, rangeHeader, method, signal);
-      }
-      cached = fallback;
-    }
-  }
-
-  videoFormatCache.delete(videoId);
-  return new Response(JSON.stringify({error:'stream_unavailable'}),{status:502});
+  return response(rangeBody(videoId, cached, start, actualEnd, signal));
 }

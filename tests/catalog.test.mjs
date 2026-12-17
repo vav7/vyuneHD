@@ -124,6 +124,11 @@ const film = 'Zindagi Na Milegi Dobara';
 const song = {id:'video',title:'Senorita Full Video Song | ' + film,channel:'T-Series',duration:232};
 const pick = v => officialVideo([v], 'Senorita', 'Farhan Akhtar', 230, film);
 assert.equal(pick(song), song);
+const verified = {...song, channel: 'Studio', verified: true};
+assert.equal(pick(verified), verified);
+assert.equal(pick({...verified, title: 'Senorita Official Video'}), null);
+for (const term of ['Jukebox', 'Karaoke', 'Audio', 'Remix', 'Reaction', 'Slowed', 'Reverb', 'Shorts', 'Cover', 'Mashup', 'Teaser'])
+  assert.equal(pick({...verified, title: song.title + ' ' + term}), null);
 assert.equal(pick({...song, channel:'T-Series Fan'}), null);
 assert.equal(pick({...song, title:'Different Song | ' + film}), null);
 assert.equal(pick({...song, title:song.title + ' Lyrical'}), null);

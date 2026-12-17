@@ -47,10 +47,16 @@
 .vy-full .vy-album {
   min-width: 0;
 }
-.stage-controls .stage-name .credit-links {
-  color: var(--vy-soft);
-  font-size: 16px;
-  line-height: 1.45;
+.stage-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  isolation: isolate;
+  pointer-events: none;
+}
+.mc-frame[inert] .vy-player {
+  opacity: 0;
+  pointer-events: none;
 }
 .stage-controls .vy-time input {
   opacity: 1;

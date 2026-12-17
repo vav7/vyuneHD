@@ -868,7 +868,8 @@ app.get('/api/artist-images', async (c) => {
 
 /** Apple album motion for the full-screen player; falls back to 30s Apple MV preview when no motion art exists. */
 app.get('/api/apple/motion', async c => {
-  const { title, artist, album } = c.req.query();
+  const { title, album } = c.req.query();
+  const artist = c.req.query('artist') || (c.req.query('artists') || '').split('|')[0] || '';
   if (!title) return c.json({ error: 'title required' }, 400);
   const art = await withTimeout(trackMotionArt({ title, artist, album }).catch(() => null), 8500, null);
   return c.json(art || { url: null });

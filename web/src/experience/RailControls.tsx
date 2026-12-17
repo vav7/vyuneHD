@@ -20,9 +20,11 @@ export function RailControls({
       (chart && !box.parentElement?.classList.contains("vy-chart"))
     )
       return;
+    let maxScroll = 0;
     const measure = () => {
       const art = box.querySelector(".lockup-frame,.vy-scene") || box;
       const bounds = art.getBoundingClientRect();
+      maxScroll = box.scrollWidth - box.clientWidth;
       controls.style.top =
         bounds.top +
         bounds.height / 2 -
@@ -30,33 +32,33 @@ export function RailControls({
         "px";
     };
     const edges = () => {
-      const { scrollLeft, clientWidth, scrollWidth } = box;
+      const { scrollLeft } = box;
       const previous = String(scrollLeft > 1);
-      const next = String(scrollLeft + clientWidth < scrollWidth - 1);
+      const next = String(scrollLeft < maxScroll - 1);
       if (controls.dataset.previous !== previous) controls.dataset.previous = previous;
       if (controls.dataset.next !== next) controls.dataset.next = next;
     };
     let frame = 0;
+    let dirty = true;
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(() => {
         frame = 0;
+        if (dirty) measure();
+        dirty = false;
         edges();
       });
     };
-    const observer = new ResizeObserver(() => {
-      measure();
-      edges();
-    });
+    const invalidate = () => {
+      dirty = true;
+      schedule();
+    };
+    const observer = new ResizeObserver(invalidate);
     observer.observe(box);
     if (box.firstElementChild) observer.observe(box.firstElementChild);
     box.addEventListener("scroll", schedule, { passive: true });
-    const changes = new MutationObserver(() => {
-      measure();
-      edges();
-    });
+    const changes = new MutationObserver(invalidate);
     changes.observe(box, { childList: true });
-    measure();
-    edges();
+    schedule();
     return () => {
       cancelAnimationFrame(frame);
       changes.disconnect();

@@ -171,9 +171,6 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
     height: 62px;
     padding-inline: 16px 10px;
   }
-  .vy-player .vy-now .vy-cover {
-    width: 35px;
-  }
 }
 @media (max-width: 359px) {
   .vy-player {
@@ -210,14 +207,20 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
   text-overflow: ellipsis;
   min-width: 0;
 }
+.mini-meta {
+  min-width: 0;
+  display: grid;
+  grid-row: span 2;
+}
 .mini-credit strong {
-  font-weight: 620;
+  font-size: 13.5px;
+  font-weight: 600;
 }
 .mini-credit .credit-links,
 .mini-credit small {
-  font-size: 0.95em;
-  color: inherit;
-  opacity: 0.78;
+  font-size: 12.5px;
+  font-weight: 450;
+  color: rgba(255, 255, 255, 0.68);
 }
 .song-link {
   color: inherit;

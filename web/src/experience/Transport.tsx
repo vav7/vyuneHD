@@ -22,6 +22,8 @@ import { LyricsSymbol, TransportSymbol } from "@/components/icons/SfIcons";
 
 import { albumLink } from "@/components/music/links";
 import { albumTitle } from "@/lib/types";
+export const playerSpring = { type: "spring", stiffness: 320, damping: 32, mass: 0.85 } as const;
+
 function SongTitle({ track }: { track: Track }) {
   const href = albumLink(track);
   return (
@@ -129,7 +131,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
       className={stage ? "stage-controls" : "vy-player mc-col-chrome"}
       data-playing-track={!!t}
     >
-      <div className="vy-actions vy-transport">
+      <motion.div layoutId="vy-active-controls" transition={playerSpring} className="vy-actions vy-transport">
         <button
           aria-label="Shuffle"
           aria-pressed={player.shuffle}
@@ -161,13 +163,13 @@ export function Transport({ stage = false }: { stage?: boolean }) {
         >
           {player.repeat === 2 ? <Repeat1 /> : <Repeat />}
         </button>
-      </div>
+      </motion.div>
       <div className="vy-now">
         {stage ? (
-          <div className="stage-name">
+          <motion.div layoutId="vy-active-meta" transition={playerSpring} className="stage-name">
             <strong>{t && <SongTitle track={t} />}</strong>
             {t && <Credits track={t} />}
-          </div>
+          </motion.div>
         ) : (
           <div className="mini-credit">
             <button
@@ -176,12 +178,14 @@ export function Transport({ stage = false }: { stage?: boolean }) {
               aria-label={"Open full screen player"}
               onClick={() => player.setFullscreen(!player.fullscreen)}
             >
-              <span className="vy-cover">
+              <motion.span layoutId="vy-active-art" transition={playerSpring} style={{ borderRadius: 6 }} className="vy-cover">
                 {t ? <Art item={t} size={120} /> : <Music2 />}
-              </span>
+              </motion.span>
             </button>
-            <strong>{t ? <SongTitle track={t} /> : "Nothing playing"}</strong>
-            {t ? <Credits track={t} /> : <small>Choose a song</small>}
+            <motion.div className="mini-meta" layoutId="vy-active-meta" transition={playerSpring}>
+              <strong>{t ? <SongTitle track={t} /> : "Nothing playing"}</strong>
+              {t ? <Credits track={t} /> : <small>Choose a song</small>}
+            </motion.div>
           </div>
         )}
         <Timeline />
