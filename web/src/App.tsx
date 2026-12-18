@@ -2,7 +2,7 @@ import { BackgroundContext, Ambient } from "./experience/Ambient";
 import { Skeleton } from "./experience/Skeleton";
 import { createPortal } from "react-dom";
 import {
-  lazy,
+  forwardRef, lazy,
   useCallback,
   useLayoutEffect,
   Suspense,
@@ -10,7 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { AnimatePresence, motion, MotionConfig, LayoutGroup } from "motion/react";
+import { useIsPresent, AnimatePresence, motion, MotionConfig, LayoutGroup } from "motion/react";
 import X from "framework7-icons/react/esm/Xmark.js";
 import { GlassButton } from "@/experience/Glass";
 
@@ -28,6 +28,16 @@ const Chrome = lazy(() =>
   import("./experience/Chrome").then((m) => ({ default: m.Chrome })),
 );
 
+const Route = forwardRef<HTMLDivElement, {children: React.ReactNode}>(({children}, ref) => {
+  const active = useIsPresent();
+  return <motion.div ref={ref} inert={!active} className="route-content"
+    initial={{opacity:0,y:8}} animate={{opacity:1,y:0}}
+    exit={{opacity:0,y:-4,pointerEvents:"none"}}
+    transition={{duration:.24,ease:[.22,1,.36,1]}}>
+    {children}
+  </motion.div>;
+});
+
 export default function App() {
   const p = usePlayer();
   const [url, setUrl] = useState(location.pathname + location.search);
@@ -35,6 +45,7 @@ export default function App() {
   const [panel, setPanel] = useState<Panel | null>(null);
 
   const main = useRef<HTMLElement>(null);
+  const queueScroll = useRef(0);
   const track = p.current;
 
   const [lyrics, setLyrics] = useState(
@@ -46,7 +57,7 @@ export default function App() {
     if (remember) localStorage.setItem("vy-view", enabled ? "lyrics" : "art");
   }
   const path = url.split("?")[0];
-  const setPageArt = useCallback((src?: string | null) => setArt({ path, src: src ?? null }), [path]);
+  const setPageArt = useCallback((src?: string | null) => location.pathname === path && setArt({ path, src: src ?? null }), [path]);
   const full = !!track && p.fullscreen;
   // Warm the lazy stage while the mini-player is visible.
   useEffect(() => {
@@ -65,7 +76,7 @@ export default function App() {
       if (
         e.key === "Escape" &&
         !e.defaultPrevented &&
-        !document.querySelector("[role=menu],.vy-dialog")
+        !document.querySelector("[role=menu],.vy-dialog:not(dialog),dialog[open]")
       ) {
         if (p.fullscreen) {
           e.preventDefault();
@@ -91,7 +102,42 @@ export default function App() {
     };
   }, [p.fullscreen]);
   useLayoutEffect(() => {
-    main.current?.scrollTo(0, 0);
+    const scroller = main.current!;
+    const plane = document.getElementById("artist-plane")!;
+    const target = Number(history.state?.scrollTop) || 0;
+    let persistTimer = 0;
+    const fade = () => {
+      const opacity = Math.max(0, 1 - scroller.scrollTop / Math.max(1, scroller.clientHeight));
+      plane.style.opacity = String(opacity);
+      plane.style.visibility = opacity ? "visible" : "hidden";
+    };
+    const restore = () => {
+      scroller.scrollTop = target;
+      if (scroller.scrollTop >= target) observer.disconnect();
+      fade();
+    };
+    const observer = new ResizeObserver(restore);
+    if (scroller.lastElementChild) observer.observe(scroller.lastElementChild);
+    const cancel = () => observer.disconnect();
+    const scroll = () => {
+      fade();
+      clearTimeout(persistTimer);
+      persistTimer = window.setTimeout(() => {
+        if (url === location.pathname + location.search)
+          history.replaceState({...history.state, scrollTop: scroller.scrollTop}, "");
+      }, 120);
+    };
+    scroller.addEventListener("scroll", scroll);
+    scroller.addEventListener("wheel", cancel);
+    scroller.addEventListener("touchstart", cancel);
+    restore();
+    return () => {
+      cancel();
+      clearTimeout(persistTimer);
+      scroller.removeEventListener("scroll", scroll);
+      scroller.removeEventListener("wheel", cancel);
+      scroller.removeEventListener("touchstart", cancel);
+    };
   }, [url]);
   useEffect(() => {
     if (full) {
@@ -124,6 +170,7 @@ export default function App() {
           }}
         >
           <div className="mc-frame" inert={full}>
+            <div id="artist-plane" aria-hidden="true" />
             <Ambient src={art?.path === path ? art.src : track?.thumb} />
             <Suspense
               fallback={
@@ -136,18 +183,11 @@ export default function App() {
             </Suspense>
             <main id="scrollable-page" ref={main} className="mc-col-page">
               <AnimatePresence initial={false} mode="popLayout">
-                <motion.div
-                  className="route-content"
-                  key={path}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -4, pointerEvents: "none" }}
-                  transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
-                >
+                <Route key={path}>
                   <BackgroundContext.Provider value={setPageArt}>
                     <Suspense fallback={<Skeleton />}><Catalog path={path} /></Suspense>
                   </BackgroundContext.Provider>
-                </motion.div>
+                </Route>
               </AnimatePresence>
             </main>
             <AnimatePresence mode="popLayout">
@@ -155,12 +195,17 @@ export default function App() {
                 <motion.aside
                   key={panel}
                   className="vy-panel vy-pane"
+                  onScrollCapture={event => {
+                    if (panel === "up-next" && event.target instanceof HTMLElement && event.target.matches(".vy-list"))
+                      queueScroll.current = event.target.scrollTop;
+                  }}
                   initial={{ x: "110%" }}
                   animate={{ x: 0 }}
-                  exit={{ x: "110%" }}
+                  exit={{ x: "110%", pointerEvents: "none" }} transition={{duration: .29}}
                 >
                   <header>
                     <h2>{panel === "lyrics" ? "Lyrics" : "Up next"}</h2>
+                    {panel === "up-next" && !!p.queue.length && <button className="clear-queue" onClick={() => p.clearQueue()}>Clear</button>}
                     <GlassButton
                       aria-label="Close panel"
                       onClick={() => setPanel(null)}
@@ -177,7 +222,8 @@ export default function App() {
                       <p>Play a song to see lyrics.</p>
                     )
                   ) : (
-                    <Suspense fallback={null}><Tracks tracks={p.queue} queue /></Suspense>
+                    p.queue.length ? <Suspense fallback={<Skeleton />}><Tracks tracks={p.queue} queue initialScroll={queueScroll.current} /></Suspense>
+                      : <p className="vy-empty">Your queue is empty.</p>
                   )}
                 </motion.aside>
               )}
@@ -200,7 +246,7 @@ export default function App() {
                     exit={{ opacity: 0 }}
                     transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
                   />
-                  <Suspense fallback={null}>
+                  <Suspense fallback={<button className="stage-loading" onClick={() => p.setFullscreen(false)}>Close player</button>}>
                     <PlayerStage track={track} />
                   </Suspense>
                 </motion.div>

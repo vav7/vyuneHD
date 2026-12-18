@@ -120,9 +120,6 @@
   }
 }
 @media (max-height: 590px) and (min-width: 721px) {
-  .vy-full[data-idle="true"][data-view="lyrics"] .vy-album {
-    translate: 0 50px;
-  }
   .vy-full[data-idle="true"][data-view="art"] .vy-poster {
     translate: 25vw 0;
   }
@@ -203,10 +200,10 @@
   }
 }
 
-.vy-full[data-view="lyrics"] :is(header, .stage-controls, .lyric-source, .film-status) {
+.vy-full[data-view="lyrics"] :is(header, .stage-controls, .lyric-source, .film-status, .expand-mv, [role=status]) {
   transition: opacity 200ms ease;
 }
-.vy-full[data-view="lyrics"][data-idle="true"] :is(header, .stage-controls, .lyric-source, .film-status) {
+.vy-full[data-view="lyrics"][data-idle="true"] :is(header, .stage-controls, .lyric-source, .film-status, .expand-mv, [role=status]) {
   opacity: 0;
   transition-duration: 420ms;
   pointer-events: none;

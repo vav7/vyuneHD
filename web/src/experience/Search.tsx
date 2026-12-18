@@ -18,6 +18,24 @@ const filters: SearchFilter[] = [
   "videos",
   "saavn",
 ];
+function useResults(query: string, filter: SearchFilter, enabled = true) {
+  return useInfiniteQuery({
+    queryKey: ["results", query, filter],
+    enabled: enabled && !!query,
+    retry: false,
+    staleTime: 300000,
+    initialPageParam: "",
+    queryFn: ({ signal, pageParam }) =>
+      pageParam
+        ? api.searchMore(pageParam, filter, signal)
+        : api.searchPage(query, filter, signal),
+    getNextPageParam: (last, _pages, _current, loaded) =>
+      last.continuation && !loaded.includes(last.continuation)
+        ? last.continuation
+        : undefined,
+  });
+}
+
 export function Search({ children }: { children: React.ReactNode }) {
   const params = new URLSearchParams(location.search);
   const query = params.get("q")?.trim() || "";
@@ -61,22 +79,15 @@ export function Search({ children }: { children: React.ReactNode }) {
         : "/search",
     );
   }
-  const results = useInfiniteQuery({
-    queryKey: ["results", query, filter],
-    enabled: !!query,
-    retry: false,
-    staleTime: 300000,
-    initialPageParam: "",
-    queryFn: ({ signal, pageParam }) =>
-      pageParam
-        ? api.searchMore(pageParam, filter, signal)
-        : api.searchPage(query, filter, signal),
-    getNextPageParam: (last, _pages, _current, loaded) =>
-      last.continuation && !loaded.includes(last.continuation)
-        ? last.continuation
-        : undefined,
-  });
-  const rows = results.data?.pages.flatMap((page) => page.rows) || [];
+  const results = useResults(query, filter);
+  const pages = results.data?.pages.flatMap((page) => page.rows) || [];
+  // Some mixed responses contain only artist cards. Reuse the Songs
+  // filter cache so the right column still offers playable recordings.
+  const missingSongs = filter === "all" && pages.length > 0 && pages.every(row => row.kind === "browse");
+  const songs = useResults(query, "songs", missingSongs);
+  const rows = missingSongs
+    ? [...pages, ...(songs.data?.pages[0]?.rows.filter(row => row.kind !== "browse").slice(0, 4) || [])]
+    : pages;
   const [active, setActive] = useState(-1);
   const choices: (SearchRow | string)[] =
     focused && draft === value.trim() && draft !== query

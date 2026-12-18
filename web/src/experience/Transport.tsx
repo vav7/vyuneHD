@@ -8,7 +8,7 @@ import {
   Volume2,
   VolumeX,
   List,
-  Music2,
+  VyuneMark,
   Shuffle,
   Repeat,
   Repeat1,
@@ -125,7 +125,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
   const volumeDrag = useRef(false);
   const [volume, setVolume] = useState(false);
   return (
-    <section
+    <motion.section layout={stage ? false : "position"} transition={{duration:.28,ease:[.22,1,.36,1]}}
       aria-label="Now playing"
       data-player-pill={!stage || undefined}
       className={stage ? "stage-controls" : "vy-player mc-col-chrome"}
@@ -179,11 +179,11 @@ export function Transport({ stage = false }: { stage?: boolean }) {
               onClick={() => player.setFullscreen(!player.fullscreen)}
             >
               <motion.span layoutId="vy-active-art" transition={playerSpring} style={{ borderRadius: 6 }} className="vy-cover">
-                {t ? <Art item={t} size={120} /> : <Music2 />}
+                {t ? <Art item={t} size={120} /> : <VyuneMark />}
               </motion.span>
             </button>
             <motion.div className="mini-meta" layoutId="vy-active-meta" transition={playerSpring}>
-              <strong>{t ? <SongTitle track={t} /> : "Nothing playing"}</strong>
+              <strong>{t ? <><SongTitle track={t} />{t.explicit && <sup className="explicit">E</sup>}</> : "Nothing playing"}</strong>
               {t ? <Credits track={t} /> : <small>Choose a song</small>}
             </motion.div>
           </div>
@@ -292,6 +292,6 @@ export function Transport({ stage = false }: { stage?: boolean }) {
           </AnimatePresence>
         </div>
       </div>
-    </section>
+    </motion.section>
   );
 }

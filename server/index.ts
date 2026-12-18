@@ -469,12 +469,12 @@ app.get('/api/playlist', async (c) => {
   // (≈1 round trip) and finish the rest behind it. The client asks again with full=1 and
   // finds the complete list already cached.
   const wantFull = c.req.query('full') === '1';
-  const fullKey = `pl2:${id}`;
+  const fullKey = `pl3:${id}`;
   let pl;
   if (wantFull || playlistCache.cache.get(fullKey) !== undefined) {
     pl = await playlistCache.resolve(fullKey, () => yt.getPlaylist(id));
   } else {
-    pl = await playlistCache.resolve(`pl2-page:${id}`, () => yt.getPlaylist(id, { pages: 0 }));
+    pl = await playlistCache.resolve(`pl3-page:${id}`, () => yt.getPlaylist(id, { pages: 0 }));
     if (pl && !pl.partial) {
       playlistCache.cache.set(fullKey, pl);
     } else if (pl?.partial) {

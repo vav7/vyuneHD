@@ -32,8 +32,10 @@ import F7ListBullet from "framework7-icons/react/esm/ListBullet.js";
 import F7Repeat from "framework7-icons/react/esm/Repeat.js";
 import F7Repeat1 from "framework7-icons/react/esm/Repeat1.js";
 import F7QuoteBubbleFill from "framework7-icons/react/esm/QuoteBubbleFill.js";
-import F7Heart from "framework7-icons/react/esm/Heart.js";
-import F7HeartFill from "framework7-icons/react/esm/HeartFill.js";
+import F7Info from "framework7-icons/react/esm/InfoCircle.js";
+import F7Share from "framework7-icons/react/esm/SquareArrowUp.js";
+import F7Star from "framework7-icons/react/esm/Star.js";
+import F7StarFill from "framework7-icons/react/esm/StarFill.js";
 import F7BackwardFill from "framework7-icons/react/esm/BackwardFill.js";
 import F7ForwardFill from "framework7-icons/react/esm/ForwardFill.js";
 import F7PauseFill from "framework7-icons/react/esm/PauseFill.js";
@@ -75,13 +77,15 @@ export const Volume = symbol(F7SpeakerFill);
 export const Volume1 = symbol(F7Speaker1Fill);
 export const Volume2 = symbol(F7Speaker2Fill);
 export const VolumeX = symbol(F7SpeakerSlashFill);
+export const Info = symbol(F7Info);
+export const Share = symbol(F7Share);
 export const List = symbol(F7ListBullet);
 export const Repeat = symbol(F7Repeat);
 export const Repeat1 = symbol(F7Repeat1);
 export const LyricsSymbol = symbol(F7QuoteBubbleFill);
 
-const Outline = symbol(F7Heart);
-const Filled = symbol(F7HeartFill);
+const Outline = symbol(F7Star);
+const Filled = symbol(F7StarFill);
 export function Star({ fill, ...props }: Props) {
   const Icon = fill && fill !== "none" ? Filled : Outline;
   return <Icon {...props} />;
@@ -92,3 +96,5 @@ export function TransportSymbol({ name }: { name: keyof typeof transport }) {
   const Glyph = transport[name];
   return <Glyph aria-hidden />;
 }
+
+export function VyuneMark() { return <svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 22 22" fill="currentColor"><path d="M0 3h5.5L11 16 16.5 3H22l-9 17H9zM9 3h4l-2 8z"/></svg>; }

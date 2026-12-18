@@ -11,7 +11,7 @@ import { prewarmArtworkColor } from '@/lib/artworkColor';
 import { ownsArtwork } from '@/lib/artwork';
 import { getCachedArtwork, setCachedArtwork, warmTrackArtwork } from '@/lib/artworkCache';
 import { readLS, writeLS } from './persist';
-import { api, warmVideo } from '../lib/api';
+import { api, warmVideo, mvQueryKey } from '../lib/api';
 import type { StreamResult, Track } from '../lib/types';
 
 let releaseIframeFallback: () => void = () => {};
@@ -103,6 +103,8 @@ export interface PlayerState {
   prefetch: (track: Track, priority?:boolean) => void;
   nextTrack: () => Track | null;
   enqueue: (t: Track) => void;
+  enqueueAll: (tracks: Track[]) => void;
+  restoreQueueItem: (t: Track, index: number) => void;
   enqueueNext: (t: Track) => void;
   removeFromQueue: (i: number) => void;
   moveInQueue: (from: number, to: number) => void;
@@ -218,6 +220,18 @@ export let playerStore: PlayerState = {
     }
     const at = shuffle ? shuffleOrder[next] ?? 0 : next;
     return queue[at] ?? null;
+  },
+  restoreQueueItem(t, position) {
+    const {queue, index, autoStart} = snap();
+    const next = [...queue];
+    next.splice(position, 0, t);
+    setPlayerStore({queue: next, index: position <= index ? index + 1 : index,
+      autoStart: autoStart != null && position <= autoStart ? autoStart + 1 : autoStart});
+    shuffleOrder = makeShuffleOrder(next.length);
+  },
+  enqueueAll(tracks) {
+    setPlayerStore({queue: [...snap().queue, ...tracks]});
+    shuffleOrder = makeShuffleOrder(snap().queue.length);
   },
   enqueue(t) {
     setPlayerStore({ queue: [...snap().queue, t] });
@@ -453,18 +467,24 @@ function playbackSource(stream: StreamResult) {
   return stream.proxy || stream.url;
 }
 
+function recordingKey(track: Track) {
+  return JSON.stringify([mvQueryKey(track), track.mvVideoId, track.isUpload, track.explicit,
+    track.playlistItem || track.fromPlaylist, ownsArtwork(track)]);
+}
+
 async function resolveStream(track: Track, refresh = false,warm: boolean | "next" = false): Promise<StreamResult> {
+  const identity = recordingKey(track);
   const direct = liveTrack(track) || track.mvVideoId === track.id;
   if (!refresh && !direct) {
-    const ready = prefetched.get(track.id);
+    const ready = prefetched.get(identity);
     if (ready) {
-      prefetched.delete(track.id);
-      const cachedAt = prefetchedAt.get(track.id) || 0;
-      prefetchedAt.delete(track.id);
+      prefetched.delete(identity);
+      const cachedAt = prefetchedAt.get(identity) || 0;
+      prefetchedAt.delete(identity);
       if (Date.now() - cachedAt < PREFETCH_TTL_MS) return ready;
     }
   }
-  const key = track.id + (warm==='next'?':next':'') + (direct?':video':'') + (refresh?':refresh':'');
+  const key = identity + (refresh?':refresh':'');
   const pending = streamRequests.get(key);
   if (pending) return pending;
   // Share overlapping prefetch/play requests. A failed normal request is
@@ -554,7 +574,7 @@ function warmNowPlaying(track: Track) {
     });
     if (track.officialVideoId) warmVideo(track.officialVideoId);
     if (!track.mvVideoId && !track.officialVideoId && !liveTrack(track)) void queryClient.fetchQuery({
-      queryKey: ['mv-resolve-v10', track.id, track.title, track.artists.join('|')],
+      queryKey: mvQueryKey(track),
       queryFn: ({ signal }) => api.resolveMv(track, signal),
       staleTime: (query) => query.state.data?.videoId ? 6 * 3600_000 : 300_000,
     }).then(mv => {
@@ -570,8 +590,9 @@ function queuePrefetch(track: Track, priority = false) {
     void resolveStream(track, false, true).catch(() => {});
     return;
   }
-  if (track.mvVideoId || prefetched.has(track.id) || streamRequests.has(track.id) || streamRequests.has(track.id+':next')) return;
-  if (prefetchQueue.some((queued) => queued.track.id === track.id)) return;
+  const identity = recordingKey(track);
+  if (prefetched.has(identity) || streamRequests.has(identity)) return;
+  if (prefetchQueue.some((queued) => recordingKey(queued.track) === identity)) return;
 
   // Pre-warm artwork for the upcoming track
   if (!track.thumb) {
@@ -589,13 +610,14 @@ function queuePrefetch(track: Track, priority = false) {
 function drainPrefetchQueue() {
   while (prefetchesActive < 2 && prefetchQueue.length) {
     const { track, priority } = prefetchQueue.shift()!;
-    if (snap().current?.id === track.id || prefetched.has(track.id) || streamRequests.has(track.id)) continue;
+    const identity = recordingKey(track);
+    if (snap().current?.id === track.id || prefetched.has(identity) || streamRequests.has(identity)) continue;
     prefetchesActive++;
     void resolveStream(track,false,priority ? "next" : true)
       .then((stream) => {
         if (snap().current?.id === track.id) return;
-        prefetched.set(track.id, stream);
-        prefetchedAt.set(track.id, Date.now());
+        prefetched.set(identity, stream);
+        prefetchedAt.set(identity, Date.now());
         while (prefetched.size > 3) {
           const oldest = prefetched.keys().next().value!;
           prefetched.delete(oldest);
@@ -629,8 +651,7 @@ async function loadTrack(index: number, autoplay = true) {
   // Put audio ahead of the artwork and album lookups on the browser connection pool.
   const streamRequest = resolveStream(track);
   void queryClient.prefetchQuery(lyricsQuery(track));
-  const upcoming = playerStore.nextTrack();
-  if (upcoming) void queryClient.prefetchQuery(lyricsQuery(upcoming));
+
   prewarmArtworkColor(track.thumb);
   updateNowPlaying(track);
 
@@ -786,6 +807,8 @@ audio.addEventListener('playing', () => {
   clearStallTimer();
   setPlayerStore({ playing: true, loading: false });
   schedulePrefetch();
+  const upcoming = playerStore.nextTrack();
+  if (upcoming) void queryClient.prefetchQuery(lyricsQuery(upcoming));
   const track = snap().current;
   if (!track) return;
   warmNowPlaying(track);

@@ -54,7 +54,6 @@ h2 {
   flex-direction: column;
   position: relative;
   z-index: 25;
-  background: var(--sidebar);
   border-right: 1px solid var(--vy-line);
   padding: 24px 14px 18px;
   gap: 28px;
@@ -78,29 +77,6 @@ h2 {
   gap: 4px;
   background: none;
   padding: 0;
-}
-.vy-tabs button {
-  height: 36px;
-  justify-content: flex-start;
-  gap: 9px;
-  color: var(--vy-ink);
-  font: 400 14px var(--font-display);
-  padding-inline: 12px;
-  border-radius: 8px;
-}
-.vy-tabs button svg {
-  color: var(--vy-accent);
-  width: 18px;
-  height: 18px;
-}
-.vy-tabs button:has([data-glass-highlight]) {
-  color: var(--vy-ink);
-  font-weight: 600;
-}
-.vy-tabs [data-glass-highlight] {
-  background: #8882;
-  border-radius: 8px;
-  box-shadow: none;
 }
 .vy-settings {
   margin-top: auto;
@@ -389,12 +365,11 @@ button.vy-more svg,
     right: 0;
     top: 52px;
     padding: 10px 14px 18px;
-    background: var(--sidebar);
+    background: rgba(var(--glass-rgb), .28);
+    backdrop-filter: blur(28px) saturate(160%);
     border-radius: 0 0 20px 20px;
   }
-  .vy-tabs button {
-    height: 44px;
-  }
+
   .vy-scrim {
     position: fixed;
     inset: 0;

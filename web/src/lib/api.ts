@@ -10,7 +10,7 @@ import type {
 import { isVideoThumbnail } from './artwork';
 
 async function getJSON<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const r = await fetch(url, { signal });
+  const r = await fetch(url, { signal, priority: url.startsWith("/api/stream?") ? "high" : "auto" });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return r.json() as Promise<T>;
 }
@@ -166,6 +166,9 @@ export const api = {
     }
   },
 };
+
+export const mvQueryKey = (track:Track) => ["mv-resolve-v11", track.source, track.id, track.title,
+  track.artists, albumTitle(track), track.duration, track.isrc, track.officialVideoId, liveTrack(track)] as const;
 
 export const videoStreamUrl = (videoId: string) => `/api/video/${encodeURIComponent(videoId)}`;
 

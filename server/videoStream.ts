@@ -83,7 +83,7 @@ function resolveShared(videoId: string, pinned?: Format) {
   if (pending) return pending;
   const request = (async () => {
     const ios = resolveIosFastEntry(videoId, pinned).catch(() => null);
-    const fast = await withTimeout(ios, 450, null);
+    const fast = await withTimeout(ios, 220, null);
     // Hedge only slow or unavailable IOS player calls. Never wait on a
     // full ytdl lookup while either fast client can supply the header.
     const direct = fast ?? await Promise.any([ios, visionEntry(videoId, pinned)].map(async task => {
@@ -133,7 +133,10 @@ function rangeBody(id: string, entry: Entry, start: number, end: number, signal:
         if (!reader) {
           if (!failures && !entry.info && offset >= IOS_SAFE_LIMIT && ytdlReadyCache.has(id))
             entry = await warmYtdlEntry(id, entry.format) ?? entry;
-          limit = Math.min(end, offset + MAX_CHUNK - 1);
+          // Browser ranges start after the 256 KiB opening, so a 2 MiB
+          // read can straddle the handoff. Split the upstream read only.
+          const boundary = !entry.info && offset < IOS_SAFE_LIMIT ? IOS_SAFE_LIMIT - 1 : end;
+          limit = Math.min(end, boundary, offset + MAX_CHUNK - 1);
           deadline = new AbortController();
         }
         const timer = setTimeout(() => deadline.abort(), !reader && !failures ? 2400 : 8000);

@@ -1,17 +1,26 @@
 import { useEffect, useRef } from "react";
 import { useReducedMotion } from "motion/react";
 import { attachHlsClip, type ClipHandle } from "@/lib/hlsClip";
-import { currentTier } from "@/lib/perf";
-import { playerStore } from "@/store/player";
 
-export function BannerFilm({
+import { usePlayer } from "@/store/player";
+
+export function ArtistPlane({src, poster, onError}: {
+  src: string; poster?: string; onError: () => void;
+}) {
+  return <>
+    {poster && <img src={poster} alt="" fetchPriority="high" onError={onError} />}
+    {src && <BannerFilm key={src} src={src} />}
+  </>;
+}
+
+function BannerFilm({
   src,
 }: {
   src: string;
 }) {
   const ref = useRef<HTMLVideoElement>(null);
   const reduced = useReducedMotion();
-  const inactive = playerStore.fullscreen || reduced || currentTier() === "low";
+  const inactive = usePlayer().fullscreen || reduced;
   useEffect(() => {
     const el = ref.current;
     if (!el || inactive) return;

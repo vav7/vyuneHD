@@ -1,9 +1,11 @@
 import { sizedBanner } from "@/lib/artwork";
-import { BannerFilm } from "./BannerFilm";
+import { createPortal } from "react-dom";
+import { useIsPresent } from "motion/react";
+import { ArtistPlane } from "./BannerFilm";
 import { useState, useLayoutEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
-  ChevronDown,
+  Info, X, ChevronDown,
   Star,
   Play,
   Shuffle,
@@ -20,6 +22,9 @@ import { Skeleton } from "./Skeleton";
 import { PageArtwork } from "./Ambient";
 
 export function Artist({ id }: { id: string }) {
+  const info = useRef<HTMLDialogElement>(null);
+  const present = useIsPresent();
+  const plane = document.getElementById("artist-plane");
   const preview = useQuery({
     queryKey: ["artist", id, "preview"],
     queryFn: ({ signal }) => api.artistPreview(id, signal),
@@ -49,15 +54,21 @@ export function Artist({ id }: { id: string }) {
   );
   const [expanded, setExpanded] = useState(false);
   const width = 1920;
+  const [phone, setPhone] = useState(() => matchMedia("(max-width:639px)").matches);
+  useLayoutEffect(() => {
+    const media = matchMedia("(max-width:639px)");
+    const update = () => setPhone(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const clip = (phone && photo?.portraitMotion) || photo?.wideMotion || photo?.motion;
   const src = [
-    // Some motion previews include white pillarboxing. Prefer the uncropped photo.
+    phone && photo?.portraitMotion ? photo.portraitPreview : photo?.widePreview || photo?.preview,
     photo?.wide,
     !a?.portrait ? a?.thumb : undefined,
     photo?.banner,
     photo?.hero,
     a?.thumb,
-    photo?.widePreview,
-    photo?.preview,
   ]
     .flatMap((s) => (s ? [sizedBanner(s, width), s, proxiedImg(s)] : []))
     .find((s) => !failed.includes(s));
@@ -106,7 +117,7 @@ export function Artist({ id }: { id: string }) {
     <article className="artist-page">
       <PageArtwork src={src} />
       <header
-        className="artist-banner"
+        className="artist-banner" data-motion={!!clip}
         data-portrait={
           !photo?.wide &&
           !photo?.wideMotion &&
@@ -114,7 +125,7 @@ export function Artist({ id }: { id: string }) {
           (photo?.bannerAspect || photo?.heroAspect || 1) < 1.4
         }
       >
-        {src && (
+        {src && !clip && (
           <img
             fetchPriority="high"
             decoding="async"
@@ -124,8 +135,9 @@ export function Artist({ id }: { id: string }) {
             onError={() => setFailed((old) => [...old, src])}
           />
         )}
-        {(photo?.wideMotion || photo?.motion) && (
-          <BannerFilm src={photo.wideMotion || photo.motion!} />
+        {present && plane && clip && createPortal(
+          <ArtistPlane src={clip} poster={src}
+            onError={() => src && setFailed(old => [...old, src])} />, plane
         )}
         <button
           className="artist-back"
@@ -155,6 +167,8 @@ export function Artist({ id }: { id: string }) {
             )}
           </div>
           <div className="artist-actions">
+            {about && <button className="artist-info" aria-label="Artist information"
+              onClick={() => info.current?.showModal()}><Info /></button>}
             {!!songs.length && (
               <>
                 <button
@@ -212,6 +226,12 @@ export function Artist({ id }: { id: string }) {
           </div>
         </div>
       </header>
+      <dialog className="artist-sheet" ref={info} aria-label={"About " + a.name}>
+        <button aria-label="Close artist information" onClick={() => info.current?.close()}><X /></button>
+        {(portrait || src) && <img alt="" src={portrait || src} />}
+        <h2>{a.name}</h2>
+        <p>{about}</p>
+      </dialog>
       <div className="artist-first" data-split={!!newest && !!songs.length}>
         {newest && (
           <section>

@@ -1,4 +1,4 @@
-import { createContext, useContext, useLayoutEffect, useEffect, useRef } from "react";
+import { createContext, useContext, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { useArtworkColor } from "@/lib/artworkColor";
 import { artworkSources } from "@/lib/artwork";
 
@@ -10,7 +10,7 @@ export function PageArtwork({ src }: { src?: string | null }) {
   return null;
 }
 
-function CoverWash({ src }: { src: string }) {
+function CoverWash({ src, fading, onReady }: { src: string; fading: boolean; onReady: (src: string) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const node = canvas.current;
@@ -44,15 +44,23 @@ function CoverWash({ src }: { src: string }) {
       }
       ctx.putImageData(frame, 0, 0);
       node.dataset.ready = "true";
+      onReady(src);
     };
     load();
     return () => { image.onload = image.onerror = null; };
-  }, [src]);
-  return <canvas width={512} height={512} ref={canvas} />;
+  }, [src, onReady]);
+  return <canvas width={512} height={512} ref={canvas} style={fading ? {opacity:0} : undefined} />;
 }
 
 export function Ambient({ src }: { src?: string | null }) {
-  const palette = useArtworkColor(src);
+  const [ready, setReady] = useState<string>();
+  const [previous, setPrevious] = useState<string>();
+  useEffect(() => {
+    if (!ready) return;
+    const timer = setTimeout(() => setPrevious(ready), 720);
+    return () => clearTimeout(timer);
+  }, [ready]);
+  const palette = useArtworkColor(ready || src);
   const [a, b, c] = palette?.palette || [];
   return (
     <div
@@ -73,7 +81,9 @@ export function Ambient({ src }: { src?: string | null }) {
             ",#100605)",
         }}
       >
-        {src && <CoverWash key={src} src={src} />}
+        {src && Array.from(new Set([previous, ready, src])).map(url =>
+          url && <CoverWash key={url} src={url} fading={url !== ready && url !== src} onReady={setReady} />
+        )}
       </div>
     </div>
   );

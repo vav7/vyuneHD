@@ -1,17 +1,17 @@
 import { useRef, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 export default function LongList({
-  height,
+  height, initialScroll,
   count,
   row,
 }: {
-  height: number;
+  height: number; initialScroll: number;
   count: number;
   row: (i: number) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const list = useVirtualizer({
-    count,
+    count, initialOffset: initialScroll,
     getScrollElement: () => box.current,
     estimateSize: () => height,
     overscan: 5,

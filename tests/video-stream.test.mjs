@@ -98,6 +98,21 @@ test('large seeks stay on the original rendition and cap upstream ranges at 2 Mi
   }
 });
 
+test('unaligned reads split at the IOS boundary without changing the browser range', async () => {
+  const originalFetch = globalThis.fetch;
+  const ranges = [];
+  try {
+    globalThis.fetch = (url, init) => {
+      ranges.push(init.headers.Range);
+      return originalFetch(url, init);
+    };
+    const response = await proxyVideoStream('crossformat', 'bytes=16777206-16777225');
+    expect(response.headers.get('content-range')).toBe('bytes 16777206-16777225/33554432');
+    expect((await response.arrayBuffer()).byteLength).toBe(20);
+    expect(ranges).toEqual(['bytes=16777206-16777215', 'bytes=16777216-16777225']);
+  } finally { globalThis.fetch = originalFetch; }
+});
+
 test('403 and empty responses retry without changing the requested bytes', async () => {
   const upstream = globalThis.fetch;
   try {

@@ -27,8 +27,8 @@
   mask-image: linear-gradient(black 65%, #000d 80%, transparent);
   transition: opacity .45s ease-out;
 }
-.artist-banner:has(> video) {
-  height: max(480px, 100dvh);
+.artist-banner[data-motion="true"] {
+  height: 100vh; height: 100dvh;
 }
 .artist-banner::after {
   content: "";
@@ -38,21 +38,13 @@
     linear-gradient(transparent 30%, #07060a21 45%, #07060ae0 82%, #07060ab0);
   mask-image: linear-gradient(black 82%, transparent);
 }
-.artist-banner:has(> video) .artist-title {
+.artist-banner[data-motion="true"] .artist-title {
   bottom: max(17%, 118px);
 }
 @media (max-width: 639px) {
-  .artist-banner:has(> video) { margin-top: -52px; }
-  .artist-banner:has(> video) .artist-back { top: 66px; }
+  .artist-banner[data-motion="true"] { margin-top: -52px; }
+  .artist-banner[data-motion="true"] .artist-back { top: 66px; }
 }
-.artist-banner img:has(+ video[data-ready]),
-.artist-banner video {
-  opacity: 0;
-}
-.artist-banner video[data-ready] {
-  opacity: 1;
-}
-
 .artist-title {
   display: flex;
   align-items: center;
@@ -223,3 +215,31 @@
 .bio-socials { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px }
 .bio-socials:empty {display:none}
 .bio-socials a {display:inline-flex; align-items:center; gap:8px; border-radius:999px; padding:10px 14px; color:inherit; text-decoration:none; font-size:14px}
+
+.artist-banner[data-motion="true"]::after { content: none; }
+#artist-plane {
+  position: absolute;
+  inset: 0;
+  height: 100vh;
+  height: 100dvh;
+  pointer-events: none;
+  overflow: hidden;
+}
+#artist-plane > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 32%;
+}
+#artist-plane video { opacity: 0; transition: opacity .42s ease; }
+#artist-plane video[data-ready] { opacity: 1; }
+#artist-plane:not(:empty)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgba(var(--glass-rgb), .44), transparent 41%),
+    linear-gradient(transparent 44%, #090714ab 85%, #090714e0);
+}
+#artist-plane { mask-image: linear-gradient(black 85%, transparent); }

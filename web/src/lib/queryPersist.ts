@@ -25,6 +25,9 @@ export function restoreQueryCache() {
     const now = Date.now();
     for (const entry of saved) {
       if (!entry?.key || now - entry.at > MAX_AGE) continue;
+      // Older playlist DTOs lost original video artwork and playback identity.
+      if (entry.key[0] === "detail" && entry.key[1] === "playlist" &&
+          (entry.data as {tracks?: {source:string; playlistItem?:boolean}[]})?.tracks?.some(t => t.source === "yt" && !t.playlistItem)) continue;
       queryClient.setQueryData(entry.key, entry.data, { updatedAt: entry.at });
     }
   } catch {

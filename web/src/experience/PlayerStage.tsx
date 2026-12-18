@@ -1,6 +1,6 @@
 import { liveTrack } from "@/lib/types";
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, mvQueryKey } from "@/lib/api";
 import { change, useOptions } from "@/store/preferences";
 import { useCallback, useLayoutEffect } from "react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -16,7 +16,7 @@ import { usePanel } from "./panel";
 const MotionCover = lazy(() => import("./MotionCover"));
 
 // Keep the audio clock independent of the controls' visibility.
-function useStageVisibility() {
+function useStageVisibility(isLyrics: boolean) {
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = root.current;
@@ -25,23 +25,43 @@ function useStageVisibility() {
     let timer = 0,
       dragging = false,
       keyboard = false;
+    const chrome = "header,.stage-controls,.expand-mv,.lyric-source,.film-status,[role=status]";
+    const setIdle = (idle: boolean) => {
+      if (isLyrics) {
+        if (idle && document.activeElement?.closest(chrome)) el.focus({preventScroll:true});
+        el.querySelectorAll<HTMLElement>(chrome).forEach(node => node.inert = idle);
+      }
+      el.dataset.idle = String(idle);
+    };
     const hide = () => {
       if (
         dragging ||
         keyboard ||
-        el.querySelector("[aria-expanded=true],[role=menu]")
+        (isLyrics
+          ? el.querySelector("[aria-expanded=true]:not([aria-label=Volume]),[role=menu]") || document.querySelector(".provider-sheet,[role=menu]")
+          : el.querySelector("[aria-expanded=true],[role=menu]"))
       ) {
         timer = window.setTimeout(hide, 500);
         return;
       }
-      el.dataset.idle = "true";
+      setIdle(true);
     };
     const wake = () => {
       window.clearTimeout(timer);
-      el.dataset.idle = "false";
+      if (el.dataset.idle !== "false") setIdle(false);
       timer = window.setTimeout(hide, 3500);
     };
+    // Touch browsers can hit-test again for the synthetic click after
+    // the controls become visible. Consume just that wake gesture.
+    let wakeTap = false;
+    const blockWakeClick = (event: MouseEvent) => {
+      if (!wakeTap || !event.detail) return;
+      wakeTap = false;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
     const down = () => {
+      wakeTap = isLyrics && el.dataset.idle === "true";
       keyboard = false;
       dragging = true;
       wake();
@@ -67,26 +87,37 @@ function useStageVisibility() {
         p.toggle();
       }
     };
+    const reset = () => { keyboard = false; release(); };
+    const menus = new MutationObserver(() => {
+      if (isLyrics && !el.querySelector("[aria-expanded=true]")) wake();
+    });
+    if (isLyrics) menus.observe(el, {subtree:true, attributes:true, attributeFilter:["aria-expanded"]});
+    window.addEventListener("blur", reset);
     el.addEventListener("pointermove", move);
     el.addEventListener("touchstart", move, { passive: true });
-    el.addEventListener("pointerdown", down);
+    el.addEventListener("pointerdown", down, true);
+    el.addEventListener("click", blockWakeClick, true);
     window.addEventListener("pointerup", release);
     window.addEventListener("pointercancel", release);
     document.addEventListener("fullscreenchange", wake);
     window.addEventListener("keydown", key);
     wake();
     return () => {
+      menus.disconnect();
+      setIdle(false);
+      window.removeEventListener("blur", reset);
       clearTimeout(timer);
       el.removeEventListener("pointermove", move);
       el.removeEventListener("touchstart", move);
-      el.removeEventListener("pointerdown", down);
+      el.removeEventListener("pointerdown", down, true);
+      el.removeEventListener("click", blockWakeClick, true);
       window.removeEventListener("pointerup", release);
       window.removeEventListener("pointercancel", release);
 
       document.removeEventListener("fullscreenchange", wake);
       window.removeEventListener("keydown", key);
     };
-  }, []);
+  }, [isLyrics]);
   return root;
 }
 
@@ -131,12 +162,7 @@ function ScreenToggle() {
 export default function PlayerStage({ track }: { track: Track }) {
   const { view, lyrics, sidePanel: panel } = usePanel();
   const mv = useQuery({
-    queryKey: [
-      "mv-resolve-v10",
-      track.id,
-      track.title,
-      track.artists.join("|"),
-    ],
+    queryKey: mvQueryKey(track),
     queryFn: ({ signal }) => api.resolveMv(track, signal),
     enabled: !track.mvVideoId && !track.officialVideoId && !liveTrack(track),
 
@@ -198,7 +224,7 @@ export default function PlayerStage({ track }: { track: Track }) {
       return () => clearTimeout(t);
     }
   }, [failed]);
-  const root = useStageVisibility();
+  const root = useStageVisibility(lyrics && panel !== "up-next");
   const [film, setFilm] = useState<HTMLDivElement | null>(null);
   return (
     <motion.div

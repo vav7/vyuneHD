@@ -199,6 +199,8 @@ export interface AppleArtistArt {
   /** A still from the motion clip, for the poster and for the fallback. */
   preview?: string | null;
   /** A landscape still matching Apple's wide artist motion clip. */
+  portraitMotion?: string | null;
+  portraitPreview?: string | null;
   widePreview?: string | null;
   /** The wide motion clip, when the artist has one. */
   wideMotion?: string | null;

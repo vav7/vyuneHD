@@ -66,17 +66,17 @@ form.vy-query {
   display: flex;
   align-items: center;
   gap: 9px;
-  max-width: 440px;
+  max-width: 500px;
   margin: 0 auto 24px;
   background: var(--surface);
   border: 1px solid var(--vy-line);
   border-radius: 10px;
   padding: 0 14px;
-  height: 42px;
+  height: 38px;
   color: var(--vy-soft);
 }
 .vy-query:focus-within {
-  outline: 2px solid var(--vy-accent);
+  outline: 2px solid #3291ff;
 }
 form.vy-query input {
   min-width: 0;

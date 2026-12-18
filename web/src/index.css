@@ -15,3 +15,4 @@
 @custom-variant dark (&:where([data-vy-theme=dark], [data-vy-theme=dark] *));
 
 @import "./styles/polish.css";
+@import "./styles/interface.css";

@@ -1,11 +1,11 @@
 import { queryClient } from "@/lib/queryClient";
 import { api } from "@/lib/api";
 import { RailControls } from "./RailControls";
-import { lazy, Suspense, useState, Fragment, useRef } from "react";
+import { useLayoutEffect, lazy, Suspense, useState, Fragment, useRef } from "react";
 const LongList = lazy(() => import("./LongList"));
 
 import {
-  Ellipsis,
+  ListEnd, Share, Ellipsis,
   Star,
   Music2,
   Play,
@@ -172,13 +172,24 @@ export function hoverWarm(track: Track) {
 export function Tracks({
   tracks,
   queue = false,
-  numbered = false,
+  numbered = false, initialScroll = 0, playlist = false,
 }: {
   tracks: Track[];
   queue?: boolean;
-  numbered?: boolean;
+  numbered?: boolean; initialScroll?: number; playlist?: boolean;
 }) {
+  const [removed, setRemoved] = useState<{track:Track; index:number; queue:Track[]}>();
+  useLayoutEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => setRemoved(undefined), 5000);
+    return () => clearTimeout(timer);
+  }, [removed]);
+  const undo = removed && removed.queue === tracks && <button className="undo-remove" onClick={() => {
+    p.restoreQueueItem(removed.track, removed.index);
+    setRemoved(undefined);
+  }}>Undo remove</button>;
   const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (list.current) list.current.scrollTop = initialScroll; }, []);
   const count = (value: Track["playCount"]) =>
     parseFloat(String(value || 0).replaceAll(",", "")) *
     ({ k: 1e3, m: 1e6, b: 1e9 }[String(value).trim().slice(-1).toLowerCase()] ||
@@ -195,6 +206,7 @@ export function Tracks({
       data-popular={numbered && !!t.playCount && t.playCount === mostPlayed}
       className="track-row"
       {...hoverWarm(t)}
+      data-queue={queue} data-playlist={playlist}
       data-current={queue ? p.index === i : p.current?.id === t.id}
     >
       <div className="vy-info">
@@ -212,6 +224,7 @@ export function Tracks({
             if (t.isVideo || t.mvVideoId === t.id) p.setFullscreen(true);
           }}
         />
+        {playlist && <span className="row-index">{i+1}</span>}
         {numbered ? (
           <span className="track-number">{t.trackNumber || i + 1}</span>
         ) : (
@@ -232,6 +245,7 @@ export function Tracks({
           </small>
         </span>
       </div>
+      {playlist && <span className="row-album">{typeof t.album === "string" ? t.album : t.album?.title}</span>}
       {queue && (
         <>
           <button
@@ -248,7 +262,7 @@ export function Tracks({
           >
             <ArrowDown />
           </button>
-          <button aria-label="Remove" onClick={() => p.removeFromQueue(i)}>
+          <button aria-label="Remove" disabled={i === p.index} onClick={() => { p.removeFromQueue(i); setRemoved({track:t,index:i,queue:p.queue}); }}>
             <X />
           </button>
         </>
@@ -270,8 +284,9 @@ export function Tracks({
   if (tracks.length > 40)
     return (
       <Suspense fallback={<p>Loading tracks…</p>}>
+        {undo}
         <LongList
-          height={numbered ? 46 : 58}
+          initialScroll={initialScroll} height={numbered ? 46 : playlist || queue ? 54 : 58}
           count={tracks.length}
           row={(i) => row(tracks[i], i)}
         />
@@ -279,6 +294,7 @@ export function Tracks({
     );
   return (
     <>
+      {undo}
       <div className="vy-list" ref={list}>
         {tracks.map(row)}
       </div>
@@ -338,6 +354,13 @@ export function Shelf({
               </div>
               <strong>{item.title}</strong>
             </button>
+            {"artists" in item && <div className="shelf-actions">
+              <button aria-label={"Play " + item.title} onClick={() => {
+                p.playQueue([item]);
+                if (item.isVideo || item.mvVideoId === item.id) p.setFullscreen(true);
+              }}><Play /></button>
+              <TrackMenu track={item} />
+            </div>}
             <small>
               {"artists" in item ? <Credits track={item} /> : item.subtitle}
             </small>
@@ -349,10 +372,10 @@ export function Shelf({
 }
 export function Actions({
   tracks,
-  index = 0,
+  index = 0, collection = false,
 }: {
   tracks: Track[];
-  index?: number;
+  index?: number; collection?: boolean;
 }) {
   if (!tracks.length) return null;
   return (
@@ -377,6 +400,18 @@ export function Actions({
       >
         <Shuffle size={19} />
       </button>
+      {collection && <>
+        <button className="share-collection" title="Copy link" aria-label="Copy link" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(location.href);
+            p.showToast("Link copied");
+          } catch { p.showToast("Could not copy link"); }
+        }}><Share /></button>
+        <button title="Add all to queue" aria-label="Add all to queue" onClick={() => {
+          p.enqueueAll(tracks);
+          p.showToast("Added to queue");
+        }}><ListEnd /></button>
+      </>}
     </div>
   );
 }

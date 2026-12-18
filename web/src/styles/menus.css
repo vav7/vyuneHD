@@ -7,7 +7,7 @@ html[data-vy-theme] .song-menu[data-glass-popup] {
     inset 0 1px #ffffff25;
   min-width: min(226px, calc(100vw - 24px));
   background: linear-gradient(145deg, #ffffff20, transparent 55%, #ffffff0d);
-  border-radius: 19px;
+  border-radius: 15px;
   padding: 5px;
   color: var(--vy-ink);
   font-size: 14px;
@@ -31,7 +31,7 @@ html[data-vy-theme] .song-menu[data-glass-off] {
   border: 1px solid var(--vy-line);
 }
 .song-menu [role="menuitem"] {
-  height: 39px;
+  height: 36px;
   flex: none;
   padding: 0 11px;
   border-radius: 11px;

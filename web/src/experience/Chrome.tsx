@@ -8,9 +8,9 @@ import {
   Search,
   Star,
   Settings,
-  AudioLines,
+  VyuneMark,
 } from "@/components/icons/SfIcons";
-import { GlassTabs } from "@/components/liquid-glass/glass-tabs";
+import { motion } from "motion/react";
 import {
   GlassDialog,
   GlassDialogTrigger,
@@ -98,7 +98,7 @@ export function Chrome({ path, go }: ChromeProps) {
         data-open={open}
       >
         <div className="vy-brand">
-          <AudioLines />
+          <VyuneMark />
           Vyune
         </div>
         {compact && (
@@ -113,19 +113,23 @@ export function Chrome({ path, go }: ChromeProps) {
         )}
         {(!compact || open) && (
           <div className="vy-navigation">
-            <GlassTabs
-              size="lg"
-              highlightClassName="bg-rose-500/40"
-              className="vy-tabs"
-              aria-label="Navigation"
-              orientation="vertical"
-              options={links}
-              value={links.some((l) => l.value === path) ? path : null}
-              onValueChange={(value) => {
-                go(value);
-                setOpen(false);
-              }}
-            />
+            <div className="vy-tabs">
+              {links.map(link => (
+                <a key={link.value} href={link.value}
+                  aria-current={path === link.value ? "page" : undefined}
+                  onPointerEnter={() => void import("./Library").catch(() => {})}
+                  onFocus={() => void import("./Library").catch(() => {})}
+                  onClick={event => {
+                    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+                    event.preventDefault();
+                    go(link.value);
+                    setOpen(false);
+                  }}>
+                  {path === link.value && <motion.span layoutId="navigation-selection" data-glass-highlight="" />}
+                  {link.icon}{link.label}
+                </a>
+              ))}
+            </div>
           </div>
         )}
         <div className="vy-settings">

@@ -143,6 +143,13 @@ function Collection({
     queryFn: () => api.playlist(id, true),
     enabled: kind === "playlist" && !!q.data?.partial,
   });
+  const openingTrack = q.data?.tracks?.[0];
+  useEffect(() => {
+    if (kind === "playlist" && openingTrack && !p.playing &&
+        !matchMedia("(prefers-reduced-data: reduce)").matches &&
+        !(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData)
+      p.prefetch(openingTrack, true);
+  }, [kind, openingTrack]);
   if (!q.data) return <Status error={q.isError} retry={q.refetch} />;
   const d: Detail = q.data.partial && full.data ? full.data : q.data;
   const credits = d.artists?.length
@@ -225,10 +232,10 @@ function Collection({
               <p>{d.description}</p>
             </details>
           )}
-          <Actions tracks={d.tracks} />
+          <Actions tracks={d.tracks} collection />
         </div>
       </header>
-      <Tracks tracks={d.tracks} numbered={kind === "album"} />
+      <Tracks tracks={d.tracks} playlist={kind === "playlist"} numbered={kind === "album"} />
       {(d.label || d.copyright) && (
         <p>
           {d.label} {d.copyright}

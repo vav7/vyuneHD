@@ -876,6 +876,8 @@ function parseArtistPage(html) {
     // the video does not letterbox or crop Apple's square motion artwork.
     motion: wideMotion?.video || squareMotion?.video || null,
     preview: wideMotion?.preview || squareMotion?.preview || null,
+    portraitMotion: squareMotion?.video || null,
+    portraitPreview: squareMotion?.preview || null,
     widePreview: wideMotion?.preview || null,
     wideMotion: wideMotion?.video || null,
     background: hexColor(colours?.bgColor) || hexColor(wide?.bgColor) || hexColor(still?.bgColor) || null,
