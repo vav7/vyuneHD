@@ -178,11 +178,11 @@ button:disabled {
 }
 html[data-vy-theme="light"] .mc-frame { --glass-rgb: 255, 255, 255; }
 .mc-frame > .ambient {
-  opacity: .55;
+  opacity: .94;
   transition: background-color .6s ease;
 }
 .mc-frame > .ambient::after {
-  background: linear-gradient(120deg, #12101b38, #090810b0 78%);
+  background: linear-gradient(120deg, #0002, #0009 78%);
 }
 html[data-vy-theme="light"] .mc-frame > .ambient::after {
   background: linear-gradient(125deg, #ffffff8a, #fffc);

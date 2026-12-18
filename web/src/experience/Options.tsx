@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { lyricsQuery } from "@/lib/lyricsQuery";
-import { liveTrack, type Track } from "@/lib/types";
+import { exactCaptions, type Track } from "@/lib/types";
 import { playerStore } from "@/store/player";
 import { useRef, useState, useEffect } from "react";
 import { Check, Ellipsis } from "@/components/icons/SfIcons";
@@ -15,7 +15,7 @@ export function LyricsSource() {
 
 function TrackOptions({ track }: { track: Track }) {
   const prefs = useOptions();
-  const live = liveTrack(track);
+  const live = exactCaptions(track);
   const [sources, showSources] = useState(false);
   const [open, setOpen] = useState(false);
   const automatic = useQuery({ ...lyricsQuery(track), enabled: open && !live });

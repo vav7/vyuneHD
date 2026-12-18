@@ -2189,14 +2189,9 @@ export function officialVideo(videos, title, artist, duration, album = '') {
   return pickBestMusicVideo(videos, { cleanTitle: videoCore(title), cleanArtist: artist, targetDuration: duration, album });
 }
 
-async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targetDuration) {
-  try {
+export async function linkedCounterpart(songVideoId: string, kind: 'ATV' | 'OMV') {
     const yt = await getYT();
-
-    // Tier 0: Direct /next counterpartRenderer (if songVideoId is an ATV track with an OMV link)
-
-    const counterpartPromise =
-      songVideoId && /^[\w-]{11}$/.test(songVideoId)
+    return songVideoId && /^[\w-]{11}$/.test(songVideoId)
         ? withTimeout(
             yt.actions.execute('/next', { videoId: songVideoId, client: 'YTMUSIC', parse: false }),
             2_500,
@@ -2212,9 +2207,8 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
                 )) {
                   const type = entry?.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs
                     ?.watchEndpointMusicConfig?.musicVideoType;
-                  if (entry?.videoId && type === 'MUSIC_VIDEO_TYPE_OMV') {
-                    const result = videoResult(entry.videoId, runsText(entry.title) || cleanTitle, pickThumb(entry.thumbnail?.thumbnails, 'original'));
-                    return result;
+                  if (entry?.videoId !== songVideoId && /^[\w-]{11}$/.test(entry?.videoId || '') && type === 'MUSIC_VIDEO_TYPE_' + kind) {
+                    return entry;
                   }
                 }
               }
@@ -2222,6 +2216,17 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
             })
             .catch(() => null)
         : Promise.resolve(null);
+}
+
+async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targetDuration) {
+  try {
+    const yt = await getYT();
+
+    // Tier 0: Direct /next counterpartRenderer (if songVideoId is an ATV track with an OMV link)
+
+    const counterpartPromise = linkedCounterpart(songVideoId, 'OMV')
+      .then(entry => entry ? videoResult(entry.videoId, runsText(entry.title) || cleanTitle,
+        pickThumb(entry.thumbnail?.thumbnails, 'original')) : null);
 
     // Search in parallel while giving the linked counterpart priority.
     const primaryArtist = splitArtists(cleanArtist)[0] || '';

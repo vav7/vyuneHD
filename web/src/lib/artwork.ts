@@ -87,7 +87,8 @@ export function artworkSources(
   videoId?: string,
   originalFirst = false,
 ) {
-  const hd = originalFirst ? url : sizedArtwork(url, size);
+  const resize = RESIZABLE.test(url) && !/=w(\d+)-h(?!\1(?:-|$))\d+/.test(url);
+  const hd = originalFirst && !resize ? url : sizedArtwork(url, size);
   const video =
     videoId && /^[\w-]{11}$/.test(videoId)
       ? "https://i.ytimg.com/vi/" + videoId + "/hqdefault.jpg"
@@ -102,7 +103,7 @@ export function artworkSources(
     ...new Set(
       [
         hd,
-        originalFirst ? video : "",
+        originalFirst ? url : "",
         proxy(hd),
         original || "",
         url,
@@ -117,6 +118,6 @@ export function artworkSources(
 
 /** Artwork belongs to the selected video or playlist row, even when audio is matched elsewhere. */
 export function ownsArtwork(t: Track) {
-  return !!t.thumb && !!(t.isVideo || t.isLive || t.playlistItem || t.fromPlaylist ||
+  return !!t.thumb && !!(t.source === "yt" || t.isVideo || t.isLive || t.playlistItem || t.fromPlaylist ||
     t.officialVideoId || t.mvVideoId === t.id || isVideoThumbnail(t.thumb));
 }

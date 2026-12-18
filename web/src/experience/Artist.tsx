@@ -125,7 +125,7 @@ export function Artist({ id }: { id: string }) {
           (photo?.bannerAspect || photo?.heroAspect || 1) < 1.4
         }
       >
-        {src && !clip && (
+        {src && (!clip || !plane) && (
           <img
             fetchPriority="high"
             decoding="async"
@@ -146,6 +146,39 @@ export function Artist({ id }: { id: string }) {
         >
           <ChevronLeft />
         </button>
+        {!!songs.length && (
+          <div className="artist-extra">
+            <button
+              className="vy-pane artist-shuffle" aria-label="Shuffle"
+              onClick={() =>
+                playerStore.playQueue(
+                  songs,
+                  Math.floor(Math.random() * songs.length),
+                  { shuffle: true },
+                )
+              }
+            >
+              <Shuffle />
+            </button>
+            <button
+              className="vy-pane artist-radio" aria-label="Radio"
+              onClick={async () => {
+                if (a.radioId) {
+                  const radio = await api
+                    .playlist(a.radioId)
+                    .catch(() => null);
+                  if (radio?.tracks.length) {
+                    playerStore.playQueue(radio.tracks);
+                    return;
+                  }
+                }
+                void playerStore.startRadio(songs[0]);
+              }}
+            >
+              <Radio />
+            </button>
+          </div>
+        )}
         <div className="artist-title">
           <div className="artist-credit">
             {photo?.logo && !failed.includes(photo.logo) ? (
@@ -167,8 +200,8 @@ export function Artist({ id }: { id: string }) {
             )}
           </div>
           <div className="artist-actions">
-            {about && <button className="artist-info" aria-label="Artist information"
-              onClick={() => info.current?.showModal()}><Info /></button>}
+            <button className="artist-info" aria-label="Artist information"
+              onClick={() => info.current?.showModal()}><Info /></button>
             {!!songs.length && (
               <>
                 <button
@@ -180,35 +213,6 @@ export function Artist({ id }: { id: string }) {
                   }}
                 >
                   <Play fill="currentColor" />
-                </button>
-                <button
-                  className="vy-pane"
-                  onClick={() =>
-                    playerStore.playQueue(
-                      songs,
-                      Math.floor(Math.random() * songs.length),
-                      { shuffle: true },
-                    )
-                  }
-                >
-                  <Shuffle /> Shuffle
-                </button>
-                <button
-                  className="vy-pane"
-                  onClick={async () => {
-                    if (a.radioId) {
-                      const radio = await api
-                        .playlist(a.radioId)
-                        .catch(() => null);
-                      if (radio?.tracks.length) {
-                        playerStore.playQueue(radio.tracks);
-                        return;
-                      }
-                    }
-                    void playerStore.startRadio(songs[0]);
-                  }}
-                >
-                  <Radio /> Radio
                 </button>
               </>
             )}

@@ -89,8 +89,7 @@ export function mergeCatalog(list) {
           appleMusicId: t.appleMusicId,
           genre: t.genre,
           year: t.year,
-          title: t.title,
-          thumb: t.thumb || prev.thumb,
+          thumb: prev.thumb || t.thumb,
           trackNumber: t.trackNumber,
           discNumber: t.discNumber,
         });

@@ -18,6 +18,7 @@ mock.module('../server/saavn.ts', () => ({
 }));
 mock.module('../server/yt.ts', () => ({
   ...yt,
+  linkedCounterpart: async () => ({videoId: studio.id}),
   searchSongs: async () => {
     calls.push('search');
     return found ? [{...studio, title: 'Blue Hour Live', id: 'concert1234'}, studio] : [];
@@ -30,6 +31,12 @@ mock.module('../server/yt.ts', () => ({
 const { resolveAudio } = await import('../server/audio.ts');
 beforeEach(() => { calls.length = 0; match = found = false; });
 afterAll(() => mock.restore());
+
+test('playlist OMV prefers its paired ATV even when a catalogue match exists', async () => {
+  match = true;
+  expect((await resolveAudio({...track, officialVideo: true}))?.videoId).toBe(studio.id);
+  expect(calls).not.toContain('search');
+});
 
 test('a Saavn ID uses the direct details path', async () => {
   const stream = await resolveAudio({ ...track, source: 'saavn', id: 'saavn123', playlist: false });

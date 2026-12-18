@@ -36,11 +36,10 @@ export function registerLyricsRoutes(app) {
       q: text(c, 'q') || undefined,
     };
     try {
-      const recording = !isLive && !params.isrc && await deezerRecording({
+      const recording = !isLive && !params.isrc && await withTimeout(deezerRecording({
         title: cleanTitle(title,params.artist), artist: cleanArtist(params.artist), duration: params.duration
-      });
-      if (recording) Object.assign(params, { title: recording.title, artist: recording.primaryArtist,
-        duration: recording.durationSec, album: recording.album || params.album, isrc: recording.isrc });
+      }).catch(() => null), 350, null);
+      if (recording?.isrc) params.isrc = recording.isrc;
       const result = await withTimeout(
         fetchLyrics(params, { refresh: c.req.query('refresh') === '1', forceSource: source || null }),
         BUDGET.response,

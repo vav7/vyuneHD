@@ -1,5 +1,5 @@
 import { queryClient } from "./queryClient";
-import {liveTrack} from "./types";
+import { exactCaptions, liveTrack } from "./types";
 /* api.ts — typed API client (thin fetch layer; TanStack React Query owns caching) */
 
 import {albumTitle} from "@/lib/types";
@@ -53,6 +53,7 @@ export const api = {
     if (track.explicit === true) p.set('explicit', '1');
     if (supportsOpusMse()) p.set('codec', 'opus');
     if (track.source === 'saavn') p.set('source', 'saavn');
+    if (track.officialVideoId === track.id) p.set('omv', '1');
     if (track.playlistItem || track.fromPlaylist) p.set('playlist', '1');
     else if((liveTrack(track) || track.mvVideoId===track.id) && track.source==='yt')p.set('videoAudio','1');
     // An upload or video-still track is not a guaranteed studio recording:
@@ -73,7 +74,7 @@ export const api = {
       album: albumTitle(track) || '',
       duration: track.duration ? String(track.duration) : '',
     });
-    if(liveTrack(track)) p.set('live','1');
+    if(exactCaptions(track)) p.set('live','1');
     if (track.source === 'yt') p.set('videoId', track.id);
     if(track.isrc) p.set('isrc',track.isrc);
     if(track.appleMusicId) p.set('musicId',track.appleMusicId);

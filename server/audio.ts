@@ -21,6 +21,7 @@ interface RequestTrack {
   duration: number;
   isUpload: boolean;
   playlist: boolean;
+  officialVideo?: boolean;
   videoAudio: boolean;
   preferOpus: boolean;
   explicit: boolean | null;
@@ -91,7 +92,13 @@ export async function resolveAudio(track: RequestTrack, failedClient?: string) {
   // Keep a video cut for last-resort
   // playlist playback without performing a second player lookup.
   const direct = youtube ? tryVideo(id, true) : null;
-  if (direct && !isUpload) {
+  const linked = youtube && track.officialVideo
+    ? yt.linkedCounterpart(id, 'ATV').then(entry => entry ? tryVideo(entry.videoId) : null).catch(() => null)
+    : Promise.resolve(null);
+  if (track.officialVideo) {
+    const preferred = await withTimeout(linked, 650, null);
+    if (preferred) return preferred;
+  } else if (direct && !isUpload) {
     const winner = await withTimeout(firstStream(saavnPromise, direct.then(s => s && !s.isVideoCut ? s : null)), 2500);
     if (winner) return winner;
   } else if (isUpload) {
@@ -103,7 +110,7 @@ export async function resolveAudio(track: RequestTrack, failedClient?: string) {
     .then(songs => studioSongs(songs ?? [], title, artist, album, duration, explicit, isUpload)
       .filter(hit => hit.id !== id).slice(0, 3)).catch(() => []);
   const studio = matches.then(hits => hits.length ? tryVideo(hits[0].id) : null);
-  const studioRace = firstStream(withTimeout(saavnLookup, 4500), studio);
+  const studioRace = firstStream(linked, withTimeout(saavnLookup, 4500), studio);
   // Resolve the original concurrently, but give the studio cut priority.
   const winner = direct && (isUpload || track.playlist)
     ? await withTimeout(studioRace, 950, null)

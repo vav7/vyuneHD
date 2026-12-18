@@ -3,6 +3,10 @@
 export function liveTrack(t:Track) {
   return t.source === 'yt' && (!!t.isVideo || t.mvVideoId === t.id || !!t.isLive);
 }
+// Only live performances require the selected video's own captions.
+export function exactCaptions(t: Track) {
+  return t.source === "yt" && (!!t.isLive || /\b(live (at|in|from|on)|tiny desk|unplugged|concert|acoustic session)\b|[(\[]live\b/i.test(t.title));
+}
 export interface Track {
   lyricMatch?: string;
   isLive?: boolean;

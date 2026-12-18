@@ -63,7 +63,7 @@ const RECORDINGS_MAX = 500;
 
 /* ---------------------------- context ---------------------------- */
 
-const songKey = (p) => (p.isrc || p.videoId || "") + "|" + `${normKey(cleanTitle(p.title || '') || p.title || '')}|${normKey(p.artist || '')}|${Math.round(p.duration || 0)}`;
+const songKey = (p) => ([p.isrc, p.videoId, p.album].join("|")) + "|" + `${normKey(cleanTitle(p.title || '') || p.title || '')}|${normKey(p.artist || '')}|${Math.round(p.duration || 0)}`;
 
 /** Title/artist as providers want them; an artist-less upload recovers its artist from the search that found it. */
 export function contextFrom(params) {
@@ -301,18 +301,18 @@ async function forced(name, ctx, bk, started, io, watchMetaP) {
     const found = await Promise.all(
       artistVariants(base).map((artist) => attempt({ ...ctx, title, artist, duration: identity.canonical?.duration || ctx.duration, isrc: ctx.isrc || identity.isrc || undefined }, 4500)),
     );
-    return found.find((s) => s?.lines?.length) || null;
+    return found.find(usable) || null;
   });
-  const first = (settled) => settled.find((s) => s.status === 'fulfilled' && s.value?.lines?.length)?.value ?? null;
-
-  let settled = await withTimeout(Promise.allSettled([attempt(ctx, 5000), canonicalP]), left(), []);
-  let sheet = first(settled);
-  if (!sheet) {
-    const meta = await watchMetaP;
-    if (meta && left() > 0) {
-      settled = await withTimeout(Promise.allSettled([attempt(withWatchMeta(ctx, meta), 3500), canonicalP]), left(), []);
-      sheet = first(settled);
-    }
+  // A slow metadata lookup must never discard a usable provider response.
+  const firstUsable = (requests) => withTimeout(Promise.any(requests.map(async request => {
+    const result = await request;
+    if (!usable(result)) throw new Error("No lyrics");
+    return result;
+  })).catch(() => null), left(), null);
+  let sheet = await firstUsable([attempt(ctx, 5000), canonicalP]);
+  if (!sheet && left() > 0) {
+    const meta = await withTimeout(watchMetaP, left(), null);
+    if (meta && left() > 0) sheet = await firstUsable([attempt(withWatchMeta(ctx, meta), 3500)]);
   }
   if (!sheet || !usable(sheet)) return null;
   remember(bk, [sheet]);
@@ -438,7 +438,7 @@ export function fetchLyrics(params, { refresh = false, forceSource = null } = {}
       return hit && hasLineSync(hit) ? {status:'ok',primary:present(hit),alternates:[]} : null;
     },answerTtl);
   }
-  const key = `ly4:${params.isrc || params.videoId || ""}|${normKey(cleanTitle(params.title || '') || params.title)}|${normKey(params.artist)}|${normKey(params.q || '')}|${Math.round(params.duration || 0)}|${forceSource || ''}`;
+  const key = `ly5:${songKey(params)}|${normKey(params.q || '')}|${forceSource || ''}`;
   if (refresh) answers.cache.delete(key);
   return answers.resolve(key, () => lookup(params, forceSource, key), answerTtl);
 }

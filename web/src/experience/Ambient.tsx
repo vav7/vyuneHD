@@ -14,7 +14,7 @@ function CoverWash({ src, fading, onReady }: { src: string; fading: boolean; onR
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const node = canvas.current;
-    const ctx = node?.getContext("2d", { willReadFrequently: true });
+    const ctx = node?.getContext("2d");
     if (!node || !ctx) return;
     const image = new Image();
     image.crossOrigin = "anonymous";
@@ -30,19 +30,8 @@ function CoverWash({ src, fading, onReady }: { src: string; fading: boolean; onR
       const scale = 840 / Math.min(image.naturalWidth, image.naturalHeight);
       const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
       ctx.imageSmoothingQuality = "high";
-      ctx.filter = "blur(56px) saturate(165%)";
+      ctx.filter = "blur(39px) saturate(185%)";
       ctx.drawImage(image, (512 - w) / 2, (512 - h) / 2, w, h);
-      // Add a single triangular luma sample per pixel after blur. Use the
-      // same value for all channels to avoid chroma speckles on dark covers.
-      const frame = ctx.getImageData(0, 0, 512, 512);
-      const pixels = frame.data;
-      for (let i = 0; i < pixels.length; i += 4) {
-        const d = (Math.random() - Math.random()) * 1.2;
-        pixels[i] += d;
-        pixels[i+1] += d;
-        pixels[i+2] += d;
-      }
-      ctx.putImageData(frame, 0, 0);
       node.dataset.ready = "true";
       onReady(src);
     };

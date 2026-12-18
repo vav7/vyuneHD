@@ -118,6 +118,24 @@ function Timeline() {
     </div>
   );
 }
+function ScrollingCredits({ track }: { track: Track }) {
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = frame.current!;
+    const line = box.firstElementChild as HTMLElement;
+    const observer = new ResizeObserver(() => {
+      const distance = Math.ceil(line.scrollWidth - box.clientWidth);
+      box.dataset.scroll = String(distance > 1);
+      line.style.setProperty("--offset", -distance + "px");
+      line.style.setProperty("--travel", Math.max(5, distance / 26 + 3) + "s");
+    });
+    observer.observe(box);
+    observer.observe(line);
+    return () => observer.disconnect();
+  }, []);
+  return <div className="credit-window" ref={frame}><Credits track={track} /></div>;
+}
+
 export function Transport({ stage = false }: { stage?: boolean }) {
   const ui = usePanel();
   const t = player.current;
@@ -184,7 +202,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
             </button>
             <motion.div className="mini-meta" layoutId="vy-active-meta" transition={playerSpring}>
               <strong>{t ? <><SongTitle track={t} />{t.explicit && <sup className="explicit">E</sup>}</> : "Nothing playing"}</strong>
-              {t ? <Credits track={t} /> : <small>Choose a song</small>}
+              {t ? <ScrollingCredits key={t.id} track={t} /> : <small>Choose a song</small>}
             </motion.div>
           </div>
         )}

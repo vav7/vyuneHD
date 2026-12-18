@@ -12,7 +12,7 @@ import {
 } from "react";
 import { lyricsQuery } from "@/lib/lyricsQuery";
 import { AnimatePresence, motion } from "motion/react";
-import { liveTrack, albumTitle, type Track } from "@/lib/types";
+import { exactCaptions, albumTitle, type Track } from "@/lib/types";
 import { subscribeProgress, audio, playerStore as p } from "@/store/player";
 import { ensureIndicFonts } from "@/lib/fonts";
 import { useOptions } from "@/store/preferences";
@@ -113,10 +113,10 @@ function LyricsView({ track }: { track: Track }) {
     [track, artist, ttml, isrc],
   );
   if (q.isPending) return <p role="status">Finding lyrics…</p>;
-  if ((prefs.source || liveTrack(track)) && !sheet && !ttml)
+  if ((prefs.source || exactCaptions(track)) && !sheet && !ttml)
     return (
       <p role="status">
-        {liveTrack(track)
+        {exactCaptions(track)
           ? "No timed captions for this performance."
           : "No lyrics from this source. Try Automatic."}
       </p>

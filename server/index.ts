@@ -250,6 +250,7 @@ app.get('/api/stream', async (c) => {
   const playlist = c.req.query('playlist') === '1' && /^[\w-]{11}$/.test(id);
   const track = {
     id, title: rawTitle, artist: rawArtist, album, duration, isUpload, playlist, videoAudio,
+    officialVideo: playlist && c.req.query('omv') === '1',
     explicit: isExplicit, preferOpus, source: c.req.query('source'),
   };
   const key = JSON.stringify(track);

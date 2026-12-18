@@ -233,7 +233,7 @@ form.vy-query input {
 }
 
 .vy-full .ambient-field canvas[data-ready="true"] {
-  opacity: 0.94;
+  opacity: 0.62;
 }
 @media (max-width: 720px) {
   .vy-full:not([data-view="art"]) {

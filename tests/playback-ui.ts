@@ -73,6 +73,8 @@ try {
   console.log('Motion bounds',heroBox);
   assert(heroBox && heroBox.x===0 && heroBox.width===1280 && heroBox.height===800);
   assert.deepEqual(await page.locator('[data-video=true] .lockup-frame img').evaluateAll(els=>els.map(e=>e.getAttribute('src'))),covers);
+  assert.deepEqual(await page.locator('.artist-actions button').evaluateAll(nodes => nodes.map(n=>n.getAttribute('aria-label'))),
+    ['Artist information','Play','Favorite']);
   await capture('artist');
   assert.equal(await hero.evaluate(el=>el.parentElement?.parentElement?.className),'mc-frame');
   const scroller=page.locator('#scrollable-page');
@@ -112,6 +114,11 @@ try {
   await page.locator('.play-row').first().click();
   await page.waitForFunction(()=>window.__mcAudio.currentTime>.2);
   assert.equal(await page.locator('.mini-credit img').getAttribute('src'),track.thumb);
+  const credits = page.locator('.mini-meta .credit-window');
+  await credits.evaluate(node => { node.style.width = '35px'; });
+  await page.waitForFunction(() => document.querySelector('.credit-window')?.getAttribute('data-scroll') === 'true');
+  assert.equal(await credits.locator('.track-credits').evaluate(node => getComputedStyle(node).animationName), 'credit-slide');
+  await credits.evaluate(node => { node.style.width = ''; });
   await page.locator('.vy-player [aria-label="Queue"]').click();
   await page.waitForTimeout(380);
   await capture('queue');

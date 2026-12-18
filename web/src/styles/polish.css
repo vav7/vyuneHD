@@ -748,3 +748,84 @@ html[data-vy-theme]
   object-fit: cover;
   pointer-events: none;
 }
+
+.mini-meta .credit-window {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 17px;
+}
+.credit-window .track-credits {
+  display: block;
+  width: max-content;
+  max-width: none;
+  overflow: visible;
+}
+.mini-meta .credit-window :is(.credit-links, .artist-link) {
+  font-size: inherit;
+  font-weight: 500;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .credit-window[data-scroll=true] .track-credits {
+    animation: credit-slide var(--travel) linear infinite alternate;
+  }
+  .credit-window:hover .track-credits { animation-play-state: paused; }
+}
+.credit-window:focus-within .track-credits { animation: none; }
+.credit-window:focus-within { overflow-x: auto; scrollbar-width: none; }
+@media (prefers-reduced-motion: reduce) {
+  .mini-meta .credit-window { overflow-x: auto; scrollbar-width: none; }
+}
+@keyframes credit-slide {
+  0%, 14% { transform: translateX(0); }
+  86%, 100% { transform: translateX(var(--offset)); }
+}
+
+.artist-page .artist-banner .artist-title {
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 16px;
+}
+.artist-page .artist-credit .signature {
+  display: block;
+  margin: auto;
+  max-width: min(76vw, 360px);
+}
+.artist-page .artist-title .artist-credit h1 {
+  font-size: clamp(32px, 4vw, 52px);
+}
+.artist-page .artist-banner .artist-title .artist-actions {
+  width: auto;
+  justify-content: center;
+  gap: clamp(8px, 2vw, 16px);
+  overflow: visible;
+}
+.artist-page .artist-banner .artist-title .artist-actions button {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  margin: 0;
+  border-radius: 50%;
+  background: #14141455;
+  backdrop-filter: blur(18px) saturate(160%);
+  color: white;
+  order: 0;
+}
+.artist-page .artist-banner .artist-title .artist-actions .artist-play {
+  width: 56px;
+  height: 56px;
+  background: white;
+  color: #161416;
+}
+.artist-banner .artist-extra {
+  position: absolute;
+  top: 20px;
+  right: var(--gutter);
+  display: flex;
+  gap: 10px;
+}
+@media (max-width: 639px) {
+  .artist-banner[data-motion="true"] .artist-extra { top: 66px; }
+}
+.artist-page .artist-title .artist-actions button[aria-pressed=true] { color: #ffcc61; }

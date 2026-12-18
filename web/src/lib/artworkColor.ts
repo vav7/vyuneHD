@@ -15,7 +15,7 @@ export interface ArtworkColor {
 
 const cache = new Map<string, ArtworkColor>();
 const pending = new Map<string, Promise<ArtworkColor>>();
-const STORAGE_PREFIX = 'vyune-artwork-color-v4:';
+const STORAGE_PREFIX = 'vyune-artwork-color-v5:';
 
 /** Every size of one picture is one colour: key on the 16px copy that is measured. */
 const colorKey = (url: string) => sizedArtwork(url, 16);
@@ -79,7 +79,7 @@ function deepTone(r: number, g: number, b: number): string {
   }
   const rawSat = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * l - 1));
   const sat = Math.min(0.9, rawSat * 1.2 + 0.12);
-  const light = Math.min(0.34, Math.max(0.16, l * 0.7));
+  const light = Math.min(0.42, Math.max(0.23, l * 0.85));
   const c = (1 - Math.abs(2 * light - 1)) * sat;
   const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
   const m = light - c / 2;

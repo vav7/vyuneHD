@@ -53,12 +53,12 @@
   height: clamp(56px, 4vw, 60px);
   border-radius: 999px;
   background:
-    linear-gradient(158deg, #ffffff21, transparent 40%, #ffffff09),
-    rgba(34, 32, 34, 0.62);
+    linear-gradient(158deg, #ffffff30, transparent 40%, #ffffff12),
+    rgb(12 8 10 / 42%);
   border-color: #ffffff2e;
   box-shadow:
     0 6px 24px #0003,
-    inset 0 1px #ffffff0c;
+    inset 0 1px #ffffff42, inset 0 -1px #ffffff14;
 }
 html[data-vy-theme="light"] .mc-frame .vy-player {
   background: #ffffffaa;
