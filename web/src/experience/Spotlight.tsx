@@ -48,7 +48,7 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
     960,
   );
   return (
-    <div ref={node} className="vy-feature" {...hoverWarm(track)}>
+    <div ref={node} className="vy-feature" style={{ "--art-tone": palette?.palette?.[0] || palette?.background || "#303034" } as React.CSSProperties} {...hoverWarm(track)}>
       <button
         className="feature-action"
         aria-label={"Play " + track.title}
@@ -56,7 +56,7 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
           tap();
           playerStore.playQueue(tracks, index);
         }}
-      />
+      ><span className="feature-cta"><Play fill="currentColor" />Play</span></button>
       <span className="vy-eyebrow">Chart spotlight · No. {index + 1}</span>
       <strong><a href={albumLink(track)} onClick={event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -69,14 +69,8 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
       <span
         className="vy-scene"
         data-portrait={!!picture && loaded === picture}
-        style={
-          {
-            "--art-tone":
-              palette?.palette?.[0] || palette?.background || "#303034",
-          } as React.CSSProperties
-        }
       >
-        {visible && <Art item={track} size={520} />}
+        {visible && <Art item={track} size={960} />}
         {picture && visible && (
           <img
             className="vy-portrait"

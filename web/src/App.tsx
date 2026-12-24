@@ -45,6 +45,7 @@ export default function App() {
   const p = usePlayer();
   const [url, setUrl] = useState(location.pathname + location.search);
   const [art, setArt] = useState<{ path: string; src: string | null }>();
+  const [queueWidth, setQueueWidth] = useState(332);
   const [panel, setPanel] = useState<Panel | null>(null);
 
   const main = useRef<HTMLElement>(null);
@@ -210,7 +211,7 @@ export default function App() {
                 : setPanel((old) => (old === next ? null : next)),
           }}
         >
-          <div className="mc-frame" inert={full}>
+          <div className="mc-frame" style={{ "--queue-width": queueWidth + "px" } as React.CSSProperties} inert={full}>
             <div id="artist-plane" aria-hidden="true" />
             {art?.path === path && art.src && <Ambient key={path} src={art.src} />}
             <Suspense
@@ -247,6 +248,24 @@ export default function App() {
                   animate={{x:0,y:0}}
                   exit={{x:phone ? 0 : "110%", y:phone ? "110%" : 0, pointerEvents:"none"}} transition={{duration: .29}}
                 >
+                  {panel === "up-next" && !phone && (
+                    <div role="separator" tabIndex={0} aria-label="Resize Up next"
+                      aria-orientation="vertical" aria-valuemin={300} aria-valuemax={360}
+                      aria-valuenow={queueWidth} className="queue-resize"
+                      onPointerDown={e => e.currentTarget.setPointerCapture(e.pointerId)}
+                      onPointerMove={e => {
+                        if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                          const right = e.currentTarget.parentElement!.getBoundingClientRect().right;
+                          setQueueWidth(Math.max(300, Math.min(360, Math.round(right - e.clientX))));
+                        }
+                      }}
+                      onKeyDown={e => {
+                        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                        e.preventDefault();
+                        setQueueWidth(w => Math.max(300, Math.min(360, w + (e.key === "ArrowLeft" ? 8 : -8))));
+                      }}
+                    />
+                  )}
                   <header>
                     <h2>{panel === "lyrics" ? "Lyrics" : "Up next"}</h2>
                     {panel === "up-next" && !!p.queue.length && <button className="clear-queue" onClick={() => { if (p.queue.length <= 2 || confirm("Clear the queue?")) p.clearQueue(); }}>Clear</button>}

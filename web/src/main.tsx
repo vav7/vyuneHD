@@ -38,7 +38,9 @@ if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
   );
 }
 
-createRoot(root).render(
+if (process.env.NODE_ENV === "development" && location.search === "?board") {
+  import("./experience/Board").then(({ Board }) => createRoot(root).render(<Board />));
+} else createRoot(root).render(
   <QueryClientProvider client={queryClient}>
     <App />
   </QueryClientProvider>,

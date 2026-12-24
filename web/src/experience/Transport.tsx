@@ -1,3 +1,4 @@
+import { Range, ActionGroup } from "./Signature";
 import { playerSpring } from "./motion";
 import { AnimatePresence, motion } from "motion/react";
 import type { Track } from "@/lib/types";
@@ -82,8 +83,7 @@ function Timeline() {
   return (
     <div className="vy-time">
       <span ref={elapsed}>0:00</span>
-      <input
-        type="range"
+      <Range
         role="slider"
         ref={input}
         aria-label="Playback position"
@@ -150,7 +150,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
       className={stage ? "stage-controls" : "vy-player mc-col-chrome"}
       data-playing-track={!!t}
     >
-      <motion.div layoutId="vy-active-controls" transition={playerSpring} className="vy-actions vy-transport">
+      <ActionGroup layoutId="vy-active-controls">
         <button
           disabled={!t} aria-label="Shuffle"
           aria-pressed={player.shuffle}
@@ -182,7 +182,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
         >
           {player.repeat === 2 ? <Repeat1 /> : <Repeat />}
         </button>
-      </motion.div>
+      </ActionGroup>
       <div className="vy-now">
         {stage ? (
           <motion.div layoutId="vy-active-meta" transition={playerSpring} className="stage-name">
@@ -268,6 +268,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
             if (e.key === "Escape") {
               e.preventDefault();
               e.stopPropagation();
+              e.currentTarget.querySelector("button")?.focus({ preventScroll: true });
               setVolume(false);
             }
           }}
@@ -297,8 +298,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
                 exit={{ opacity: 0, scaleX: 0 }}
                 transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               >
-                <input
-                  type="range"
+                <Range
                   style={{
                     backgroundSize:
                       (player.muted ? 0 : player.volume * 100) + "% 100%",
