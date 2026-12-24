@@ -50,7 +50,7 @@ html[data-vy-theme] {
   border-radius: 8px;
 }
 .choices[aria-label="Search filters"] button {
-  position:relative; isolation:isolate; background:none; border-radius:24px; min-height:44px;
+  position:relative; isolation:isolate; background:none; border-radius:24px; height:34px;padding:4px 14px;
 }
 .filter-pill { position:absolute; inset:3px 0; background:var(--vy-ink); border-radius:inherit; z-index:-1 }
 .choices button[aria-pressed="true"] { color:var(--vy-base) }
@@ -62,12 +62,12 @@ form.vy-query {
   align-items: center;
   gap: 9px;
   max-width: 500px;
-  margin: 0 auto 24px;
+  margin: 0 0 16px;
   background: var(--surface);
   border: 1px solid var(--vy-line);
   border-radius: 10px;
   padding: 0 14px;
-  height: 46px;
+  height: 36px;
   color: var(--vy-soft);
 }
 .vy-query:focus-within {
@@ -87,22 +87,22 @@ form.vy-query input {
   display: none;
 }
 .suggestions {
-  position: absolute;
-  top: 48px;
-  left: 0;
-  right: 0;
-  padding: 6px;
+  width:var(--anchor-width);
+  max-height:min(360px,var(--available-height));
+  overflow:auto;
+  padding:6px;
 }
-.suggestions button {
+.suggestions [role=option] {
   display: flex;
   align-items: center;
   gap: 10px;
   text-align: left;
-  padding: 11px;
+  padding: 8px 10px;cursor:pointer;border-radius:7px;
   width: 100%;
   color: var(--vy-ink);
 }
-.suggestions button:hover,
+.suggestions [data-highlighted],
+.suggestions [role=option]:hover,
 .top-results .result-cell:is(:hover, :focus-within),
 .choices button[aria-pressed="false"]:hover {
   background: var(--vy-line);
@@ -227,9 +227,7 @@ form.vy-query input {
   height: 25px;
 }
 
-.vy-full .ambient-field canvas[data-ready="true"] {
-  opacity: 0.62;
-}
+
 @media (max-width: 720px) {
   .vy-full:not([data-view="art"]) {
     grid-template-rows: minmax(0, 1fr) auto;
@@ -284,7 +282,7 @@ form.vy-query input {
   inset: 0;
 }
 .vy-detail + .vy-list .track-row:has(.track-number) {
-  height: 58px;
+  height: 50px;
 }
 .vy-detail + .vy-list .track-row > button.vy-more:not(.vy-info) {
   opacity: 1;
@@ -351,7 +349,6 @@ form.vy-query input {
 }
 /* Artwork is the color surface. Use smaller corners than interactive controls. */
 
-.vy-spotlight .vy-feature,
 .vy-feature .vy-scene,
 .vy-detail .vy-poster,
 .vy-album .vy-poster,

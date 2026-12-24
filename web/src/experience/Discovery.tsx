@@ -13,6 +13,7 @@ export function Discovery() {
     retry: 1,
   });
   const base = useQuery({
+    enabled: !!mood,
     queryKey: ["discovery", ""],
     queryFn: ({ signal }) => api.discovery("", signal),
     staleTime: 600000,
@@ -21,6 +22,7 @@ export function Discovery() {
   if (!filters.length && !feed.isError && !feed.data?.rows?.length) return null;
   return (
     <section className="discovery" aria-label="Discover music">
+      <h2>Discover</h2>
       <div className="choices" role="group" aria-label="Music by mood">
         {["", ...filters].map((f) => (
           <button

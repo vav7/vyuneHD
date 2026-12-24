@@ -1,9 +1,7 @@
-/* Catalog search owns songs, artists and albums. InnerTube supplies the
- * explicit video and playlist filters and internal entity lookups. */
 import { collectRenderers, getYT, kindForBrowseId, parseDuration, pickThumb } from './yt.ts';
 import { mergeSearchPages } from './search-quality.ts';
-import { catalog } from './catalog.ts';
-import { continuePage, dropdown, paginate } from './search-pages.ts';
+import { AsyncResolver, TTLCache } from './cache.ts';
+import { continuePage, paginate } from './search-pages.ts';
 import { withTimeout } from './cache.ts';
 
 /** SearchFilter: the label and the `params` YouTube filters with. */
@@ -368,14 +366,20 @@ export function searchContinuation(token:string, filter:string, query:string) {
   return continuePage(token,query,filter,nextYTPage);
 }
 
+const prefixes = new AsyncResolver(new TTLCache({max:512}), {ttl:600_000});
 export async function searchSuggestions(query:string) {
-  const page = await catalog(query,'all').catch(()=>null);
-  return page && dropdown(page,query);
+  const input = query.normalize('NFKC').trim();
+  return prefixes.resolve('ytm-search-v2:en-'+(process.env.YT_LOCATION || 'US')+':'+input.toLowerCase(), async () => {
+    const response = await withTimeout(getYT().then(yt =>
+      yt.actions.execute('/music/get_search_suggestions', {input, client:'YTMUSIC'})
+    ), 3000, null);
+    if (!response?.data || response.data.error) return null;
+    return {items:parseSearchSuggestions(response.data), rows:[]};
+  }).catch(()=>null);
 }
 
 export async function searchPage(query:string,filter='all',size=40) {
-  const page = ['videos','playlists'].includes(filter)
-    ? await ytPage(query,filter).catch(()=>null)
-    : await catalog(query,'all').catch(()=>null);
-  return page && paginate(filterPage(page,filter),query,filter,size);
+  const name = normalizeFilter(filter);
+  const page = await ytPage(query.normalize('NFKC'),name).catch(()=>null);
+  return page && paginate(page,query,name,size);
 }

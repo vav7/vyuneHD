@@ -117,7 +117,7 @@ button:disabled {
   position: fixed;
   right: 14px;
   top: 14px;
-  width: min(390px, 100vw - 28px);
+  width: min(360px, 100vw - 28px);
   display: flex;
   flex-direction: column;
   z-index: 26;
@@ -175,19 +175,10 @@ button:disabled {
 .mc-frame {
   position: relative;
   isolation: isolate;
-  --glass-rgb: 18, 17, 24;
+  --glass-rgb: 30, 30, 30;
 }
 html[data-vy-theme="light"] .mc-frame { --glass-rgb: 255, 255, 255; }
-.mc-frame > .ambient {
-  opacity: .24;
-  mask-image: linear-gradient(black, transparent 86%);
-}
-.mc-frame:has(.vy-spotlight) > .ambient { opacity: .13; }
-.mc-frame > .ambient::after { content:none }
-.mc-frame > .vy-nav {
-  background: color-mix(in srgb, var(--sidebar) 74%, transparent);
-  backdrop-filter: blur(24px) saturate(130%);
-}
+.mc-frame > .vy-nav { background:var(--sidebar) }
 @media (max-width:639px) {
   .mc-frame > .vy-nav {
     background: linear-gradient(var(--vy-base) 64%, transparent);

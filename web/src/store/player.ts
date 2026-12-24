@@ -11,7 +11,7 @@ import { prewarmArtworkColor } from '@/lib/artworkColor';
 import { isVideoThumbnail, ownsArtwork } from '@/lib/artwork';
 import { getCachedArtwork, setCachedArtwork, warmTrackArtwork } from '@/lib/artworkCache';
 import { readLS, writeLS } from './persist';
-import { api, warmVideo, mvQueryKey } from '../lib/api';
+import { api, mvQueryKey } from '../lib/api';
 import type { StreamResult, Track } from '../lib/types';
 
 let releaseIframeFallback: () => void = () => {};
@@ -576,21 +576,13 @@ function warmNowPlaying(track: Track) {
       queryFn: ({ signal }) => api.appleMotion(track, signal),
       staleTime: 24 * 60 * 60_000,
     });
-    if (track.officialVideoId) warmVideo(track.officialVideoId);
-    if (!track.mvVideoId && !track.officialVideoId && !liveTrack(track)) void queryClient.fetchQuery({
-      queryKey: mvQueryKey(track),
-      queryFn: ({ signal }) => api.resolveMv(track, signal),
-      staleTime: (query) => query.state.data?.videoId ? 6 * 3600_000 : 300_000,
-    }).then(mv => {
-      if (mv.videoId && snap().current?.id === track.id && !audio.paused) warmVideo(mv.videoId);
-    }).catch(() => {});
+
   }, 400);
 }
 
 function queuePrefetch(track: Track, priority = false) {
   if (!track?.id || snap().current?.id === track.id) return;
   if (liveTrack(track)) {
-    warmVideo(track.id);
     void resolveStream(track, false, true).catch(() => {});
     return;
   }

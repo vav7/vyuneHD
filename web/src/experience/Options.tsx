@@ -60,8 +60,8 @@ function TrackOptions({ track }: { track: Track }) {
       }}
     >
       <button
-        title="Lyrics Source"
-        aria-label="Lyrics options"
+        title="Player options"
+        aria-label="Player options"
         className="source-pill"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
@@ -105,6 +105,11 @@ function TrackOptions({ track }: { track: Track }) {
               </>
             ) : (
               <>
+                <div className="compact-actions">
+                  <button onClick={()=>playerStore.toggleFavorite(track)}>{playerStore.isFavorite(track.id) ? "Remove from Favorites" : "Add to Favorites"}</button>
+                  <button aria-pressed={playerStore.shuffle} onClick={()=>playerStore.toggleShuffle()}>Shuffle</button>
+                  <button aria-pressed={!!playerStore.repeat} onClick={()=>playerStore.cycleRepeat()}>Repeat {playerStore.repeat===2 ? "one" : ""}</button>
+                </div>
                 <button disabled={!!live} onClick={() => showSources(true)}>
                   Lyrics Source ·{" "}
                   {live ? "YouTube captions" : prefs.source || "Automatic"}

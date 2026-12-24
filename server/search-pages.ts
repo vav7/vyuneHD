@@ -11,7 +11,7 @@ type Row = {
   section?:string; correction?:string;
 };
 type Page = {rows:Row[]; continuation?:string|null; partial?:boolean; stale?:boolean};
-type Cursor = {query:string; filter:string; page:Page; seen:Row[]; size:number};
+type Cursor = {query:string; filter:string; page:Page; seen:Row[]; size:number; tokens:string[]};
 const cursors = new TTLCache<Cursor>({max:500, ttl:15*60_000});
 
 function key({track:t,item}:Row) {
@@ -33,13 +33,13 @@ export function uniqueRows(rows:Row[], prior:Row[] = []) {
   });
 }
 
-export function paginate(page:Page, query:string, filter:string, size=40, prior:Row[]=[]):Page {
+export function paginate(page:Page, query:string, filter:string, size=40, prior:Row[]=[], tokens:string[]=[]):Page {
   const unique = uniqueRows(page.rows, prior);
   const rows = unique.slice(0,size);
   let continuation:string|null = null;
   if (unique.length > size || page.continuation) {
-    continuation = randomUUID();
-    cursors.set(continuation,{query,filter,size,seen:[...prior,...rows],
+    continuation = 'ytm-search-v2:en-'+(process.env.YT_LOCATION || 'US')+':'+randomUUID();
+    cursors.set(continuation,{query,filter,size,tokens,seen:[...prior,...rows],
       page:{...page,rows:unique.slice(size)}});
   }
   return {...page,rows,continuation};
@@ -50,13 +50,17 @@ export async function continuePage(token:string, query:string, filter:string,
   const cursor = cursors.get(token);
   if (!cursor || cursor.query !== query || cursor.filter !== filter) return undefined;
   let page = cursor.page;
-  if (!page.rows.length && page.continuation) {
-    if (!fetchMore || !['videos','playlists'].includes(filter)) return undefined;
+  const tokens = [...cursor.tokens];
+  for (let attempt=0; !page.rows.length && page.continuation; attempt++) {
+    if (!fetchMore) return undefined;
+    if (attempt===3 || tokens.length>=50 || tokens.includes(page.continuation)) return {rows:[],continuation:null};
+    tokens.push(page.continuation);
     page = await fetchMore(page.continuation,filter,query);
     if (!page) return null;
-    if (page.continuation === cursor.page.continuation) page = {...page,continuation:null};
+    page = {...page, rows:uniqueRows(page.rows,cursor.seen),
+      continuation:tokens.includes(page.continuation) ? null : page.continuation};
   }
-  return paginate(page,query,filter,cursor.size,cursor.seen);
+  return paginate(page,query,filter,cursor.size,cursor.seen,tokens);
 }
 
 export function dropdown(page:Page, query:string) {

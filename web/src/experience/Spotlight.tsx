@@ -8,20 +8,13 @@ import { Play } from "@/components/icons/SfIcons";
 import { api } from "@/lib/api";
 import type { Track } from "@/lib/types";
 import { playerStore } from "@/store/player";
-import { Credits,hoverWarm, Art } from "./Music";
+import { Credits, Art } from "./Music";
 import { tap } from "./haptics";
 import { useArtworkColor } from "@/lib/artworkColor";
 
 function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
   const track = tracks[index];
   const artist = track.artists[0];
-  // Give the first play target a head start without warming the entire rail.
-  useEffect(() => {
-    if (index || document.hidden || playerStore.current ||
-        (navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData ||
-        matchMedia("(prefers-reduced-data: reduce)").matches) return;
-    playerStore.prefetch(track,true);
-  }, [index,track.id]);
   const node = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(index < 2);
   const palette = useArtworkColor(visible ? track.thumb : undefined);
@@ -44,19 +37,12 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
     retry: false,
   });
   const picture = sizedBanner(
-    data?.wide || data?.hero || data?.banner || data?.widePreview || "",
+    data?.wide || data?.widePreview || ((data?.bannerAspect || 0) >= 1.45 ? data?.banner : "") || "",
     960,
   );
   return (
-    <div ref={node} className="vy-feature" style={{ "--art-tone": palette?.palette?.[0] || palette?.background || "#303034" } as React.CSSProperties} {...hoverWarm(track)}>
-      <button
-        className="feature-action"
-        aria-label={"Play " + track.title}
-        onClick={() => {
-          tap();
-          playerStore.playQueue(tracks, index);
-        }}
-      ><span className="feature-cta"><Play fill="currentColor" />Play</span></button>
+    <div ref={node} className="vy-feature" style={{ "--art-tone": palette?.palette?.[0] || palette?.background || "#303030" } as React.CSSProperties}>
+
       <span className="vy-eyebrow">Chart spotlight · No. {index + 1}</span>
       <strong><a href={albumLink(track)} onClick={event => {
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -70,7 +56,8 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
         className="vy-scene"
         data-portrait={!!picture && loaded === picture}
       >
-        {visible && <Art item={track} size={960} />}
+        <button className="feature-action" aria-label={"Play " + track.title} onClick={() => { tap(); playerStore.playQueue(tracks, index); }} />
+        {visible && (!picture || loaded !== picture) && <Art item={track} size={520} />}
         {picture && visible && (
           <img
             className="vy-portrait"
@@ -79,7 +66,7 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
             alt=""
             src={picture}
             data-ready={loaded === picture}
-            onLoad={() => setLoaded(picture)}
+            onLoad={({currentTarget: img}) => { if (img.naturalWidth >= img.naturalHeight * 1.45) setLoaded(picture); }}
           />
         )}
         <span className="vy-feature-play">

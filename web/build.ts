@@ -73,7 +73,7 @@ export async function buildFrontend({ clean = true, css = true, production = tru
       asset: '[name]-[hash].[ext]',
     },
     publicPath: '/assets/',
-    define: { 'process.env.NODE_ENV': JSON.stringify(production ? 'production' : 'development') },
+    define: { __VY_BUILD__: JSON.stringify((Bun.spawnSync(["git","describe","--always","--dirty"], {cwd:ROOT}).stdout.toString().trim() || "local")), 'process.env.NODE_ENV': JSON.stringify(production ? 'production' : 'development') },
     tsconfig: path.join(WEB, 'tsconfig.json'),
 
   });

@@ -77,8 +77,18 @@ export function mergeSearchPages(pages, query = "") {
       if (artistQuery && row.track && !credited && normalize(row.track.title) === q) continue;
       scored.push({ row, score: score + (credited ? 62 : 0) });
     }
-    scored.sort((a, b) => b.score - a.score);
-    for (const { row } of scored) ranked.push(row);
+    // Keep promoted results and the provider's shelf sequence in their original slots.
+    const kind = row => row.top || row.kind === 'top' ? 'top' :
+      row.item?.kind || (row.track?.isVideo ? 'video' : 'song');
+    for (let start=0;start<scored.length;) {
+      const type=kind(scored[start].row);
+      let end=start+1;
+      while(end<scored.length && kind(scored[end].row)===type) end++;
+      const group=scored.slice(start,end).map((entry,i)=>({...entry,score:entry.score-i*8}));
+      if(type!=='top') group.sort((a,b)=>b.score-a.score);
+      ranked.push(...group.map(entry=>entry.row));
+      start=end;
+    }
   }
 
   // Preserve first-page placement and intentional video selections. Only the

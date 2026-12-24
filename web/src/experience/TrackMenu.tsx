@@ -1,11 +1,7 @@
 import { artistLink } from "@/components/music/links";
-import {
-  GlassDropdownMenu as Menu,
-  GlassDropdownMenuContent as Content,
-  GlassDropdownMenuItem as Item,
-  GlassDropdownMenuSeparator as Separator,
-  GlassDropdownMenuTrigger as Trigger,
-} from "@/components/liquid-glass/glass-dropdown-menu";
+import { Menu } from "@base-ui/react/menu";
+import { ContextMenu } from "@base-ui/react/context-menu";
+import type { ReactElement } from "react";
 import {
   Disc3,
   Ellipsis,
@@ -18,60 +14,49 @@ import {
 import { playerStore as p } from "@/store/player";
 import type { Track } from "@/lib/types";
 import { go } from "./Music";
-export default function TrackMenu({ track: t }: { track: Track }) {
+function Actions({ track: t }: { track: Track }) {
   const artistUrl = artistLink(t.artistIds?.[0], t.artists[0] || "");
   return (
-    <Menu tempo="quick" over="edge">
-      <Trigger asChild>
-        <button aria-label="More options" className="vy-more">
-          <Ellipsis />
-        </button>
-      </Trigger>
-      <Content
-        className="song-menu"
-        aria-label="Player options"
-        align="end"
-        sideOffset={6}
-      >
-        <Item onSelect={() => p.enqueueNext(t)}>
+    <>
+        <Menu.Item onClick={() => p.enqueueNext(t)}>
           <ListStart aria-hidden />
           Play next
-        </Item>
-        <Item onSelect={() => p.enqueue(t)}>
+        </Menu.Item>
+        <Menu.Item onClick={() => p.enqueue(t)}>
           <ListEnd aria-hidden />
           Add to queue
-        </Item>
-        <Item onSelect={() => p.startRadio(t)}>
+        </Menu.Item>
+        <Menu.Item onClick={() => p.startRadio(t)}>
           <Radio aria-hidden />
           Start radio
-        </Item>
-        <Separator />
+        </Menu.Item>
+        <Menu.Separator />
 
         {artistUrl && (
-          <Item
-            onSelect={() => {
+          <Menu.Item
+            onClick={() => {
               p.setFullscreen(false);
               go(artistUrl);
             }}
           >
             <MicVocal aria-hidden />
             Go to artist
-          </Item>
+          </Menu.Item>
         )}
         {t.albumId && (
-          <Item
-            onSelect={() => {
+          <Menu.Item
+            onClick={() => {
               p.setFullscreen(false);
               go("/album/" + encodeURIComponent(t.albumId!));
             }}
           >
             <Disc3 aria-hidden />
             Go to album
-          </Item>
+          </Menu.Item>
         )}
-        <Separator />
-        <Item
-          onSelect={async () => {
+        <Menu.Separator />
+        <Menu.Item
+          onClick={async () => {
             try {
               await navigator.clipboard.writeText(
                 location.origin + "/t/" + encodeURIComponent(t.id),
@@ -84,8 +69,33 @@ export default function TrackMenu({ track: t }: { track: Track }) {
         >
           <Link2 aria-hidden />
           Copy song link
-        </Item>
-      </Content>
-    </Menu>
+        </Menu.Item>
+    </>
   );
+}
+
+export default function TrackMenu({track}: {track: Track}) {
+  return <Menu.Root>
+    <Menu.Trigger aria-label="More options" className="vy-more"><Ellipsis /></Menu.Trigger>
+    <Menu.Portal>
+      <Menu.Positioner className="menu-anchor" align="end" sideOffset={6}>
+        <Menu.Popup className="song-menu" aria-label="Player options">
+          <Actions track={track}/>
+        </Menu.Popup>
+      </Menu.Positioner>
+    </Menu.Portal>
+  </Menu.Root>;
+}
+
+export function TrackContext({track, children}: {track: Track; children: ReactElement}) {
+  return <ContextMenu.Root>
+    <ContextMenu.Trigger render={children} />
+    <ContextMenu.Portal>
+      <ContextMenu.Positioner className="menu-anchor">
+        <ContextMenu.Popup className="song-menu" aria-label="Track actions">
+          <Actions track={track}/>
+        </ContextMenu.Popup>
+      </ContextMenu.Positioner>
+    </ContextMenu.Portal>
+  </ContextMenu.Root>;
 }

@@ -9,15 +9,12 @@ import {
   Settings,
   VyuneMark,
 } from "@/components/icons/SfIcons";
-import {
-  GlassDialog,
-  GlassDialogTrigger,
-  GlassDialogContent,
-  GlassDialogTitle,
-  GlassDialogClose,
-  GlassDialogFooter,
-} from "@/components/liquid-glass/glass-dialog";
-import { Switch } from "./Controls";
+import { Dialog } from "@base-ui/react/dialog";
+import { Switch as Toggle } from "@base-ui/react/switch";
+declare const __VY_BUILD__: string;
+function Switch({label,checked,onChange}:{label:string;checked:boolean;onChange:(checked:boolean)=>void}) {
+  return <label>{label}<Toggle.Root className="setting-switch" checked={checked} onCheckedChange={onChange}><Toggle.Thumb /></Toggle.Root></label>;
+}
 import { playerStore as player } from "@/store/player";
 import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import { Transport } from "./Transport";
@@ -58,19 +55,12 @@ export function Chrome({ path, go }: ChromeProps) {
   const [compact, setCompact] = useState(
     () => matchMedia("(max-width: 639px)").matches,
   );
-  const switchStyle = {
-    theme: light ? "light" : "dark",
-    labelSide: "left",
-    size: "sm",
-    color: light ? "#d60036" : "#ff375f",
-    lensScale: 1.18,
-  } as const;
   useEffect(() => {
     document.documentElement.dataset.vyTheme = light ? "light" : "dark";
     document.documentElement.classList.toggle("dark", !light);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", light ? "#f7f7f8" : "#141416");
+      ?.setAttribute("content", light ? "#ffffff" : "#101010");
     localStorage.setItem("vy-theme", light ? "light" : "dark");
   }, [light]);
   useEffect(() => {
@@ -113,35 +103,28 @@ export function Chrome({ path, go }: ChromeProps) {
           </div>
         </div>
         <div className="vy-settings">
-          <GlassDialog>
-            <GlassDialogTrigger asChild>
-              <button aria-label="Settings">
-                <Settings aria-hidden="true" />
-                {compact ? null : "Settings"}
-              </button>
-            </GlassDialogTrigger>
-            <GlassDialogContent
-              className="vy-dialog"
-              tint={0.72}
-              blur={19}
-              dim={0.24}
-            >
-              <GlassDialogTitle>Player settings</GlassDialogTitle>
+          <Dialog.Root>
+            <Dialog.Trigger aria-label="Settings">
+              <Settings aria-hidden="true" />{compact ? null : "Settings"}
+            </Dialog.Trigger>
+            <Dialog.Portal>
+            <Dialog.Backdrop className="settings-dim"/>
+            <Dialog.Popup className="vy-dialog">
+              <Dialog.Title>Player settings</Dialog.Title>
               <div className="preference-list">
+                <h3>Appearance</h3>
                 <Switch
-                  {...switchStyle}
                   label="Light appearance"
                   checked={light}
                   onChange={setLight}
                 />
+                <h3>Playback</h3>
                 <Switch
-                  {...switchStyle}
                   label="Auto DJ"
                   checked={player.autoDj}
                   onChange={player.setAutoDj}
                 />
                 <Switch
-                  {...switchStyle}
                   label="Sound effects"
                   checked={sound}
                   onChange={(on) => {
@@ -149,11 +132,7 @@ export function Chrome({ path, go }: ChromeProps) {
                     localStorage.setItem("vy-sound", on ? "on" : "off");
                   }}
                 />
-                <Switch {...switchStyle} label="Reduce transparency" checked={opaque}
-                  onChange={value => {
-                    localStorage.setItem("vy-opaque", String(value));
-                    setOpaque(value);
-                  }} />
+
                 <label>
                   Sleep timer{" "}
                   <select
@@ -181,15 +160,19 @@ export function Chrome({ path, go }: ChromeProps) {
                     ))}
                   </select>
                 </label>
+                <h3>Accessibility</h3>
+                <Switch label="Reduce transparency" checked={opaque} onChange={value=>{ localStorage.setItem("vy-opaque", String(value)); setOpaque(value); }} />
               </div>
-              <GlassDialogFooter className="settings-actions">
-                <GlassDialogClose>Done</GlassDialogClose>
-              </GlassDialogFooter>
-            </GlassDialogContent>
-          </GlassDialog>
+              <footer className="settings-actions">
+                <small>Vyune · {typeof __VY_BUILD__ === "string" ? __VY_BUILD__ : "dev"}</small>
+                <Dialog.Close>Done</Dialog.Close>
+              </footer>
+            </Dialog.Popup>
+            </Dialog.Portal>
+          </Dialog.Root>
         </div>
       </nav>
-      <Transport />
+      <div className="desktop-chrome"><Transport /></div>
     </MotionConfig>
   );
 }

@@ -15,10 +15,10 @@ export interface ArtworkColor {
 
 const cache = new Map<string, ArtworkColor>();
 const pending = new Map<string, Promise<ArtworkColor>>();
-const STORAGE_PREFIX = 'vyune-artwork-color-v6:';
+const STORAGE_PREFIX = 'vyune-artwork-color-v7:';
 
-/** Every size of one picture is one colour: key on the 16px copy that is measured. */
-const colorKey = (url: string) => sizedArtwork(url, 16);
+/** Every size of one picture is one colour: key on the 64px copy that is measured. */
+const colorKey = (url: string) => sizedArtwork(url, 64);
 
 function readCached(rawUrl: string): ArtworkColor | null {
   const url = colorKey(rawUrl);
@@ -28,7 +28,7 @@ function readCached(rawUrl: string): ArtworkColor | null {
     const saved = localStorage.getItem(`${STORAGE_PREFIX}${url}`);
     if (!saved) return null;
     const value = JSON.parse(saved) as { background?: unknown; dark?: unknown; lum?: unknown; palette?: unknown };
-    if (typeof value.background !== 'string' || !/^rgb\(\d{1,3},\s*\d{1,3},\s*\d{1,3}\)$/.test(value.background) || typeof value.dark !== 'boolean') return null;
+    if (typeof value.background !== 'string' || !value.background.startsWith('oklch(') || typeof value.dark !== 'boolean') return null;
     const color = { background: value.background, dark: value.dark, lum: typeof value.lum === 'number' ? value.lum : undefined, palette: Array.isArray(value.palette) ? value.palette.filter((c): c is string => typeof c === 'string') : undefined };
     cache.set(url, color);
     return color;
@@ -50,69 +50,34 @@ function writeCached(rawUrl: string, color: ArtworkColor) {
   }
 }
 
-/**
- * The artwork's edge/corner colour, drawn from a tiny copy of it on a canvas.
- *
- * Apple's artist pages tint the whole page from the banner's *edges* — the
- * centre is usually the subject (the artist's face), while the corners carry
- * the ambient scene colour. We downscale to 16x16 and sample the four 4x4
- * corner blocks (64 pixels each) instead of averaging the whole frame. The
- * result is cached in memory and localStorage so repeat visits are instant:
- * the colour is available synchronously during the first render, before any
- * image decodes. A returning visitor never sees a flash of the wrong tint.
- * Read through the server's image proxy so the canvas stays readable for
- * every CDN the catalogue answers with (i.ytimg and saavncdn send no CORS
- * headers of their own).
- */
-/** One hue bucket's average, turned into a deep, saturated glass tone. */
-function deepTone(r: number, g: number, b: number): string {
-  const max = Math.max(r, g, b) / 255;
-  const min = Math.min(r, g, b) / 255;
-  const l = (max + min) / 2;
-  const chroma = max - min;
-  let hue = 0;
-  if (chroma > 0) {
-    if (max === r / 255) hue = (((g - b) / 255 / chroma) % 6 + 6) % 6;
-    else if (max === g / 255) hue = (b - r) / 255 / chroma + 2;
-    else hue = (r - g) / 255 / chroma + 4;
-    hue *= 60;
+// Cluster chromatic pixels in perceptual hue space, weighting coverage by chroma.
+function paletteOf(data: Uint8ClampedArray) {
+  const bins = Array.from({length:24}, (_,i) => ({h:i*15, weight:0, light:0, chroma:0}));
+  const linear = Array.from({length:256}, (_,i) => i <= 10 ? i/3294.6 : ((i/255+.055)/1.055)**2.4);
+  for(let i=0;i<data.length;i+=4) {
+    if(data[i+3]<192) continue;
+    const r=linear[data[i]], g=linear[data[i+1]], b=linear[data[i+2]];
+    const l=Math.cbrt(.412222*r+.536333*g+.051446*b);
+    const m=Math.cbrt(.211903*r+.6807*g+.107397*b);
+    const s=Math.cbrt(.088302*r+.281719*g+.629979*b);
+    const L=.210454*l+.793618*m-.004072*s;
+    const x=1.977998*l-2.428592*m+.450594*s;
+    const y=.025904*l+.782772*m-.808676*s;
+    const C=Math.hypot(x,y);
+    if(L<.16 || L>.96 || C<.035) continue;
+    const bin=bins[Math.round(Math.atan2(y,x)*12/Math.PI+24)%24];
+    const weight=C*C*(bin.h>=30 && bin.h<=75 && C<.11 ? .3 : 1);
+    bin.weight+=weight;
+    bin.light+=L*weight;
+    bin.chroma+=C*weight;
   }
-  const rawSat = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * l - 1));
-  const sat = chroma < .045 ? 0 : Math.min(.74, rawSat * 1.05);
-  const light = Math.min(0.42, Math.max(0.23, l * 0.85));
-  const c = (1 - Math.abs(2 * light - 1)) * sat;
-  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
-  const m = light - c / 2;
-  const [r1, g1, b1] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
-  const to = (v: number) => Math.round((v + m) * 255);
-  return `rgb(${to(r1)}, ${to(g1)}, ${to(b1)})`;
-}
-
-/** Every colour of the picture, not just its edges: the four strongest hues, as deep tones. */
-function paletteOf(data: Uint8ClampedArray): string[] {
-  const buckets = Array.from({ length: 12 }, () => ({ w: 0, r: 0, g: 0, b: 0 }));
-  for (let i = 0; i < data.length; i += 4) {
-    const r = data[i]!, g = data[i + 1]!, b = data[i + 2]!;
-    const max = Math.max(r, g, b), min = Math.min(r, g, b);
-    const l = (max + min) / 510;
-    const chroma = (max - min) / 255;
-    if (chroma < 0.12 || l < 0.08 || l > 0.94) continue; // greys, blacks and whites carry no hue
-    let hue = 0;
-    if (max === r) hue = (((g - b) / (max - min)) % 6 + 6) % 6;
-    else if (max === g) hue = (b - r) / (max - min) + 2;
-    else hue = (r - g) / (max - min) + 4;
-    const bucket = buckets[Math.min(11, Math.floor((hue * 60) / 30))]!;
-    const weight = chroma * (1 - Math.abs(2 * l - 1) * 0.5);
-    bucket.w += weight;
-    bucket.r += r * weight;
-    bucket.g += g * weight;
-    bucket.b += b * weight;
+  const chosen:typeof bins=[];
+  for(const bin of bins.sort((a,b)=>b.weight-a.weight)) {
+    if(bin.weight<.12 || chosen.length===4) break;
+    if(chosen.every(other=>Math.abs(other.h-bin.h)>=45 && Math.abs(other.h-bin.h)<=315)) chosen.push(bin);
   }
-  return buckets
-    .filter((bucket) => bucket.w > 0.6)
-    .sort((a, b) => b.w - a.w)
-    .slice(0, 4)
-    .map((bucket) => deepTone(bucket.r / bucket.w, bucket.g / bucket.w, bucket.b / bucket.w));
+  return chosen.map(({h,weight,light,chroma}) =>
+    'oklch('+(.28+.22*light/weight).toFixed(3)+' '+Math.min(.18,Math.max(.075,1.12*chroma/weight)).toFixed(3)+' '+h+')');
 }
 
 async function measure(url: string): Promise<ArtworkColor> {
@@ -132,64 +97,11 @@ async function measure(url: string): Promise<ArtworkColor> {
     await image.decode();
   }
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 32;
-  const context = canvas.getContext('2d', { willReadFrequently: true })!;
-  context.drawImage(image, 0, 0, 32, 32);
-  const full = context.getImageData(0, 0, 32, 32).data;
-  const palette = paletteOf(full);
-  context.drawImage(image, 0, 0, 16, 16);
-  const { data } = context.getImageData(0, 0, 16, 16);
-
-  // Sample the four 4x4 corners: top-left, top-right, bottom-left, bottom-right.
-  // This is the "edge colour" Apple uses — the centre (the face) is ignored.
-  let r = 0, g = 0, b = 0;
-  const cornerSize = 4;
-  const corners = [
-    { x: 0, y: 0 },
-    { x: 12, y: 0 },
-    { x: 0, y: 12 },
-    { x: 12, y: 12 },
-  ];
-  for (const { x, y } of corners) {
-    for (let dy = 0; dy < cornerSize; dy++) {
-      for (let dx = 0; dx < cornerSize; dx++) {
-        const px = (x + dx);
-        const py = (y + dy);
-        const i = (py * 16 + px) * 4;
-        r += data[i]!;
-        g += data[i + 1]!;
-        b += data[i + 2]!;
-      }
-    }
-  }
-  const n = corners.length * cornerSize * cornerSize; // 64
-  [r, g, b] = [r / n, g / n, b / n];
-
-  // The page is always dark. A pale poster is scattered into a deep tone of
-  // its own hue (lightness held low), while a dark one keeps its richness.
-  const max = Math.max(r, g, b) / 255;
-  const min = Math.min(r, g, b) / 255;
-  const lightness = (max + min) / 2;
-  const chroma = max - min;
-  let hue = 0;
-  if (chroma > 0) {
-    if (max === r / 255) hue = (((g - b) / 255 / chroma) % 6 + 6) % 6;
-    else if (max === g / 255) hue = (b - r) / 255 / chroma + 2;
-    else hue = (r - g) / 255 / chroma + 4;
-    hue *= 60;
-  }
-  const rawSat = chroma === 0 ? 0 : chroma / (1 - Math.abs(2 * lightness - 1));
-  // Greys stay grey; colours gain a touch so a deep tone still reads as the poster's.
-  const sat = chroma < .045 ? 0 : Math.min(.76, rawSat * 1.05);
-  // Deep but alive: a colourful poster keeps its hue at a rich mid-dark; a pale
-  // one is brought down to the same depth rather than left to glare.
-  const light = Math.min(0.3, Math.max(0.13, lightness * 0.62));
-  const c = (1 - Math.abs(2 * light - 1)) * sat;
-  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
-  const m = light - c / 2;
-  const [r1, g1, b1] = hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x] : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
-  const to255 = (v: number) => Math.round((v + m) * 255);
-  return { background: `rgb(${to255(r1)}, ${to255(g1)}, ${to255(b1)})`, dark: true, lum: lightness, palette: palette.length ? palette : undefined };
+  canvas.width = canvas.height = 64;
+  const context = canvas.getContext('2d')!;
+  context.drawImage(image, 0, 0, 64, 64);
+  const palette = paletteOf(context.getImageData(0,0,64,64).data);
+  return {background:palette[0] || 'oklch(.32 0 0)', dark:true, palette};
 }
 
 function measureOnce(url: string): Promise<ArtworkColor> {
@@ -205,7 +117,7 @@ function measureOnce(url: string): Promise<ArtworkColor> {
 
 export function useArtworkColor(url?: string | null) {
   return useQuery({
-    queryKey: ['palette',url],
+    queryKey: ['palette-v7',url && colorKey(url)],
     enabled: !!url,
     initialData: () => url ? readCached(url) ?? undefined : undefined,
     queryFn: () => measureOnce(url!),

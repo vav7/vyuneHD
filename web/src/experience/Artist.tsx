@@ -19,7 +19,6 @@ import { playerStore } from "@/store/player";
 import { tap } from "./haptics";
 
 import { LoadingMusic } from "./LoadingMusic";
-import { PageArtwork } from "./Ambient";
 
 export function Artist({ id }: { id: string }) {
   const info = useRef<HTMLDialogElement>(null);
@@ -62,6 +61,7 @@ export function Artist({ id }: { id: string }) {
     return () => media.removeEventListener("change", update);
   }, []);
   const clip = (phone && photo?.portraitMotion) || photo?.wideMotion || photo?.motion;
+  const [square, setSquare] = useState("");
   const src = [
     phone && photo?.portraitMotion ? photo.portraitPreview : photo?.widePreview || photo?.preview,
     photo?.wide,
@@ -106,15 +106,9 @@ export function Artist({ id }: { id: string }) {
       .join(" · ");
   return (
     <article className="artist-page">
-      <PageArtwork src={a.thumb || portrait || photo?.wide || photo?.banner || photo?.hero} />
       <header
         className="artist-banner" data-motion={!!clip}
-        data-portrait={
-          !photo?.wide &&
-          !photo?.wideMotion &&
-          (a.portrait || !a.thumb) &&
-          (photo?.bannerAspect || photo?.heroAspect || 1) < 1.4
-        }
+        data-portrait={!clip && (!src || square === src)}
       >
         {src && (!clip || !plane) && (
           <img
@@ -123,6 +117,7 @@ export function Artist({ id }: { id: string }) {
             referrerPolicy="no-referrer"
             alt=""
             src={src}
+            onLoad={({currentTarget:img}) => setSquare(img.naturalWidth < img.naturalHeight*1.4 ? src : "")}
             onError={() => setFailed((old) => [...old, src])}
           />
         )}
@@ -305,6 +300,10 @@ export function Artist({ id }: { id: string }) {
             }
           />
         ))}
+      <Shelf
+        title="Fans Might Also Like"
+        items={(a.similar || []).map((t) => ({ ...t, kind: "artist" }))}
+      />
       {(about || Object.keys(a.social || {}).length > 0) && (
         <section className="editorial">
           {portrait && (
@@ -343,10 +342,6 @@ export function Artist({ id }: { id: string }) {
           </div>
         </section>
       )}
-      <Shelf
-        title="Fans Might Also Like"
-        items={(a.similar || []).map((t) => ({ ...t, kind: "artist" }))}
-      />
     </article>
   );
 }
@@ -373,8 +368,8 @@ const paths: Record<string, string> = {
 function SocialIcon({ label }: { label: string }) {
   return (
     <svg
-      width="18"
-      height="18"
+      width="16"
+      height="16"
       viewBox="0 0 24 24"
       fill="currentColor"
       aria-hidden
@@ -394,7 +389,7 @@ function Biography({ text }: { text: string }) {
     observer.observe(node);
     return () => observer.disconnect();
   }, [text]);
-  const overflow = height > 97;
+  const overflow = height > 88;
   return (
     <button
       className="bio-toggle"

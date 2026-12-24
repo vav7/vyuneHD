@@ -1,4 +1,3 @@
-import { queryClient } from "./queryClient";
 import { albumTitle, exactCaptions, liveTrack } from "./types";
 /* api.ts — typed API client (thin fetch layer; TanStack React Query owns caching) */
 
@@ -158,48 +157,24 @@ export const api = {
     return getJSON<AppleMotionArt>(`/api/apple/motion?${p}`, signal);
   },
   resolveMv: async (track: Track, signal?: AbortSignal) => {
-    try {
-      const p = new URLSearchParams({
-        id: track.id || '',
-        title: track.title || '',
-        artist: (track.artists || []).join(', '),
-        album: albumTitle(track) || '',
-        duration: track.duration ? String(track.duration) : '',
-      });
-      if(track.isrc)p.set('isrc',track.isrc);
-      if (track.officialVideoId) p.set('mvVideoId', track.officialVideoId);
-      if (liveTrack(track)) p.set('video', '1');
-      return await getJSON<{ videoId: string | null; title?: string; thumbnail?: string; available?: boolean }>(`/api/mv/resolve?${p}`, signal);
-    } catch {
-      return { videoId: null, available: false };
-    }
+    const p = new URLSearchParams({
+      id: track.source === 'yt' ? track.id : '',
+      title: track.title || '',
+      artist: (track.artists || []).join(', '),
+      album: albumTitle(track) || '',
+      duration: track.duration ? String(track.duration) : '',
+    });
+    if(track.isrc)p.set('isrc',track.isrc);
+    const hint = track.officialVideoId || track.mvVideoId;
+    if (hint) p.set('mvVideoId', hint);
+    if (liveTrack(track)) p.set('video', '1');
+    return await getJSON<{ videoId: string | null; title?: string; thumbnail?: string; channel?:string; provenance?:string; available?: boolean }>(`/api/mv/resolve?${p}`, signal);
   },
 };
 
-export const mvQueryKey = (track:Track) => ["mv-resolve-v11", track.source, track.id, track.title,
+export const mvQueryKey = (track:Track) => ["mv-resolve-v12", navigator.language, track.mvVideoId, track.source, track.id, track.title,
   track.artists, albumTitle(track), track.duration, track.isrc, track.officialVideoId, liveTrack(track)] as const;
 
-export const videoStreamUrl = (videoId: string) => `/api/video/${encodeURIComponent(videoId)}`;
 
 /** Same-origin image proxy (CORS-proof thumbnails for canvas/strict contexts). */
 export const proxiedImg = (url: string) => `/api/img?url=${encodeURIComponent(url)}`;
-
-/** Warm only the MP4 header for a deliberate hover or the current song. */
-export function warmVideo(videoId: string) {
-  if (!/^[\w-]{11}$/.test(videoId) ||
-      (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData ||
-      matchMedia("(prefers-reduced-data: reduce)").matches) return;
-  void queryClient.prefetchQuery({
-    queryKey: ["video-opening", videoId],
-    staleTime: 5 * 60_000,
-    retry: false,
-    queryFn: async ({ signal }) => {
-      const res = await fetch(videoStreamUrl(videoId), { headers: { Range: "bytes=0-262143" }, signal });
-      if (res.status !== 206) {
-        await res.body?.cancel();
-        throw new Error("Video preview unavailable");
-      }
-      return (await res.arrayBuffer()).byteLength;
-    },
-  });
-}

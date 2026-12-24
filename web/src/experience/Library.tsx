@@ -1,5 +1,4 @@
 import { ChevronLeft } from "@/components/icons/SfIcons";
-import { PageArtwork } from "./Ambient";
 import { Search } from "./Search";
 import { Artist } from "./Artist";
 import { Status } from "./Catalog";
@@ -186,7 +185,6 @@ function Collection({
     .join(" · ");
   return (
     <>
-      {d.thumb && <PageArtwork src={d.thumb} />}
       <button
         className="vy-back"
         onClick={() => (history.state?.vy ? history.back() : go("/"))}

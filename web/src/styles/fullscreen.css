@@ -4,7 +4,7 @@
   --vy-ink: #fff;
   --vy-soft: #ffffffc4;
   --vy-line: #ffffff30;
-  --vy-popup: #191918eb;
+  --popup-ink: #191919ed;
   --vy-accent: #ff5972;
   --sidebar: #191919;
   --surface: #ffffff16;
@@ -251,3 +251,8 @@
   .vy-full[data-view="art"] .stage-controls {margin-top:8px; row-gap:8px}
   .vy-full[data-view="art"] .stage-name strong {font-size:19px}
 }
+
+.official-reference {display:block;position:absolute;inset:0;background:#101010;color:white}
+.official-reference img {width:100%;height:100%;object-fit:contain}
+.official-reference span {position:absolute;inset:auto 0 0;padding:44px 64px 18px 20px;background:linear-gradient(transparent,#000d);font-size:13px}
+.official-reference strong {display:block;font-size:17px;margin-bottom:4px}

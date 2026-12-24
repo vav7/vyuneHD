@@ -1,32 +1,7 @@
-/* Keep the artwork wash on a small surface. The compositor scales it once. */
-.ambient {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  z-index: -1;
-  overflow: hidden;
-  isolation: isolate;
-}
-.ambient-field,
-.ambient-field canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-}
-.ambient-field canvas {
-  opacity: 0;
-  transition: opacity 0.6s ease-out;
-}
-.ambient-field canvas[data-ready="true"] {
-  opacity: 0.54;
-}
-.ambient:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(#09090d66, #09090d88);
-}
+.ambient,.ambient-field {position:absolute;inset:0;pointer-events:none}
+.ambient {z-index:-1;background:#202020;overflow:hidden}
+.ambient-field + .ambient-field {animation:field-enter .48s ease-out}
+@keyframes field-enter {from {opacity:0}}
 .mc-col-page:has(.vy-detail) {
   isolation: isolate;
 }
@@ -47,7 +22,7 @@
 .vy-detail {
   margin: 12px 0 clamp(24px, 3vw, 52px);
   gap: clamp(24px, 3vw, 48px);
-  align-items: stretch;
+  align-items: center;
 }
 .vy-detail .vy-poster {
   width: clamp(200px, 23%, 360px);
@@ -65,7 +40,7 @@
   padding-top: 3%;
 }
 .vy-detail h1 {
-  font-size: clamp(23px, 2.1vw, 34px);
+  font-size: clamp(28px, 2.7vw, 40px);
   line-height: 1.15;
   letter-spacing: -0.025em;
 }
@@ -149,26 +124,6 @@ button.vy-more:hover {
   backdrop-filter: blur(8px);
 }
 
-.vy-player {
-  position: fixed;
-  z-index: 30;
-  left: calc(var(--web-navigation-width) + 14px);
-  right: 14px;
-  bottom: calc(18px + env(safe-area-inset-bottom));
-  margin: auto;
-  display: flex;
-  gap: clamp(10px, 1.5vw, 24px);
-  align-items: center;
-  padding: 0 16px;
-
-  backdrop-filter: blur(28px) saturate(135%);
-  border: 1px solid #ffffff30;
-  color: white;
-}
-html[data-vy-theme="light"] .mc-frame .vy-player {
-  color: #191919;
-  border-color: #0002;
-}
 .vy-player .vy-actions {
   display: flex;
   gap: 0;
@@ -197,10 +152,7 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
   height: var(--glyph);
   stroke-width: 1.8;
 }
-.vy-player .vy-transport button:nth-child(-n + 4):not(:first-child) svg {
-  width: calc(var(--glyph) + 3px);
-  height: calc(var(--glyph) + 3px);
-}
+
 .vy-player .vy-actions button[aria-pressed="true"] {
   color: var(--vy-accent);
 }
@@ -272,10 +224,10 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
   --vy-soft: #ffffffc4;
   color: white;
   position: relative;
-  grid-template-columns: min(40vw, calc(100dvh - 184px)) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 40fr) minmax(0, 60fr);
   grid-template-rows: minmax(0, 1fr);
-  gap: 6vw;
-  padding: 0 clamp(28px, 3vw, 60px);
+  gap: 48px;
+  padding: 0 max(32px, (100vw - 1280px)/2);
   height: 100dvh;
 }
 .vy-full header {
@@ -315,20 +267,7 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
   );
   padding-right: 2vw;
 }
-@media (max-width: 1030px) {
-  .mc-frame
-    .vy-transport
-    button:is([aria-label="Repeat"], [aria-label="Shuffle"]) {
-    display: none;
-  }
-}
 @media (max-width: 860px) {
-  .mc-frame
-    .vy-right
-    button:is([aria-label="Favorite"], [aria-label="Previous"]),
-  .mc-frame .vy-volume {
-    display: none;
-  }
   .vy-detail {
     flex-direction: column;
     gap: 14px;
@@ -353,44 +292,7 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
   .vy-full:not([data-view="art"]) .vy-album {
     display: none;
   }
-  .vy-player {
-    padding: 0 10px;
-    gap: 4px;
-    --key: 36px;
-  }
-  .vy-now {
-    order: -1;
-  }
-  .vy-player .vy-right button[aria-label="Favorite"],
-  .vy-player .vy-volume,
-  .vy-player
-    .vy-transport
-    button:is([aria-label="Shuffle"], [aria-label="Repeat"]) {
-    display: none;
-  }
 }
-@media (max-width: 540px) {
-  .vy-player {
-    height: 58px;
-    bottom: calc(10px + env(safe-area-inset-bottom));
-  }
-  .vy-player .vy-transport button[aria-label="Previous"] {
-    display: none;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .ambient-field {
-    animation: none;
-  }
-}
-
-.vy-shelf .lockup-frame {
-  transition: transform 0.38s var(--vy-spring);
-}
-.vy-shelf button:hover .lockup-frame {
-  transform: scale(0.98);
-}
-
 @media (max-height: 470px) and (orientation: landscape) {
   .vy-full[data-view="art"] .vy-album {
     width: min(65vw, calc(100dvh - 132px));
@@ -414,3 +316,7 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
 .playing-indicator i {display:block; width:3px; height:8px; background:currentColor; border-radius:2px}
 .playing-indicator i:nth-child(2) {height:14px}
 .playing-indicator i:last-child {height:10px}
+
+@media(min-width:721px) {
+  .vy-full[data-view="lyrics"] .vy-album:not([data-mv-ready="true"]) {max-width:min(400px,46dvh)}
+}

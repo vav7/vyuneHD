@@ -1,5 +1,4 @@
 import { LoadingMusic } from "./LoadingMusic";
-import { PageArtwork } from "./Ambient";
 import { Discovery } from "./Discovery";
 import { lazy, Suspense } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -29,7 +28,6 @@ function Home() {
   return (
     <>
       <h1>Home</h1>
-      <PageArtwork src={tracks[0]?.thumb} />
       <Spotlight tracks={tracks} />
 
       <Shelf
@@ -37,7 +35,6 @@ function Home() {
         items={(home.newReleases || []).map((a) => ({ ...a, kind: "album" }))}
       />
       <Shelf title="Recently Played" items={p.history.slice(0, 16)} />
-      <Discovery />
       {!!tracks.length && (
         <>
           <h2>
@@ -50,6 +47,7 @@ function Home() {
         </>
       )}
 
+      <Discovery />
       <Shelf
         title="Apple Music Essentials"
         items={home.apple?.playlists || []}

@@ -1,10 +1,8 @@
 import { fade } from "./experience/motion";
-import { BackgroundContext, Ambient } from "./experience/Ambient";
 import { LoadingMusic } from "./experience/LoadingMusic";
 import { createPortal } from "react-dom";
 import {
   forwardRef, lazy,
-  useCallback,
   useLayoutEffect,
   Suspense,
   useEffect,
@@ -44,7 +42,6 @@ const Route = forwardRef<HTMLDivElement, {children: React.ReactNode}>(({children
 export default function App() {
   const p = usePlayer();
   const [url, setUrl] = useState(location.pathname + location.search);
-  const [art, setArt] = useState<{ path: string; src: string | null }>();
   const [queueWidth, setQueueWidth] = useState(332);
   const [panel, setPanel] = useState<Panel | null>(null);
 
@@ -68,7 +65,6 @@ export default function App() {
     if (remember) localStorage.setItem("vy-view", enabled ? "lyrics" : "art");
   }
   const path = url.split("?")[0];
-  const setPageArt = useCallback((src?: string | null) => location.pathname === path && setArt({ path, src: src ?? null }), [path]);
   const full = !!track && p.fullscreen;
   const reduced = useReducedMotion();
   const [stageCycle, setStageCycle] = useState(0);
@@ -213,7 +209,6 @@ export default function App() {
         >
           <div className="mc-frame" style={{ "--queue-width": queueWidth + "px" } as React.CSSProperties} inert={full}>
             <div id="artist-plane" aria-hidden="true" />
-            {art?.path === path && art.src && <Ambient key={path} src={art.src} />}
             <Suspense
               fallback={
                 <div className="vy-nav vy-pane">
@@ -226,9 +221,7 @@ export default function App() {
             <main id="scrollable-page" ref={main} className="mc-col-page">
               <AnimatePresence initial={false} mode="popLayout">
                 <Route key={path}>
-                  <BackgroundContext.Provider value={setPageArt}>
                     <Suspense fallback={<LoadingMusic />}><Catalog path={path} /></Suspense>
-                  </BackgroundContext.Provider>
                 </Route>
               </AnimatePresence>
             </main>
@@ -246,7 +239,7 @@ export default function App() {
                   }}
                   initial={phone ? { y:"110%" } : { x:"110%" }}
                   animate={{x:0,y:0}}
-                  exit={{x:phone ? 0 : "110%", y:phone ? "110%" : 0, pointerEvents:"none"}} transition={{duration: .29}}
+                  exit={{x:phone ? 0 : "110%", y:phone ? "110%" : 0, pointerEvents:"none"}} transition={{duration: .25}}
                 >
                   {panel === "up-next" && !phone && (
                     <div role="separator" tabIndex={0} aria-label="Resize Up next"
@@ -268,7 +261,7 @@ export default function App() {
                   )}
                   <header>
                     <h2>{panel === "lyrics" ? "Lyrics" : "Up next"}</h2>
-                    {panel === "up-next" && !!p.queue.length && <button className="clear-queue" onClick={() => { if (p.queue.length <= 2 || confirm("Clear the queue?")) p.clearQueue(); }}>Clear</button>}
+                    {panel === "up-next" && !!p.queue.length && <button className="clear-queue" onClick={() => { if (confirm("Clear the queue?")) p.clearQueue(); }}>Clear</button>}
                     <GlassButton
                       aria-label="Close panel"
                       onClick={() => setPanel(null)}

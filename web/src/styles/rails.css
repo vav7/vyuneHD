@@ -22,7 +22,7 @@
   position: relative;
 }
 .track-row .vy-info .play-row,
-.vy-feature .feature-action {
+.vy-scene .feature-action {
   position: absolute;
   inset: 0;
   z-index: 1;

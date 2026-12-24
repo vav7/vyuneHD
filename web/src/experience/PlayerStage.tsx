@@ -1,5 +1,5 @@
 import { playerSpring, selectionSpring } from "./motion";
-import { liveTrack } from "@/lib/types";
+
 import { useQuery } from "@tanstack/react-query";
 import { api, mvQueryKey } from "@/lib/api";
 import { change, useOptions } from "@/store/preferences";
@@ -166,23 +166,17 @@ export default function PlayerStage({ track }: { track: Track }) {
   const mv = useQuery({
     queryKey: mvQueryKey(track),
     queryFn: ({ signal }) => api.resolveMv(track, signal),
-    enabled: !track.mvVideoId && !track.officialVideoId && !liveTrack(track),
+    enabled: !track.isLive,
+    retry: 1,
 
     staleTime: (query) => (query.state.data?.videoId ? 6 * 3600_000 : 300_000),
   });
   const { mv: watch } = useOptions();
   const [failed, setFailed] = useState(false);
-  const videoId =
-    track.mvVideoId || track.officialVideoId ||
-    (liveTrack(track)
-      ? track.source === "yt"
-        ? track.id
-        : undefined
-      : mv.data?.videoId);
-  const direct = liveTrack(track);
-  const watching = direct || watch === track.id;
+  const videoId = mv.data?.videoId;
+  const watching = watch === track.id;
   const [expanded, setExpanded] = useState(false);
-  const [ready, setReady] = useState(false);
+  const ready = !!videoId;
   const cinema = ready && watching && expanded && !lyrics && !panel;
   useEffect(() => {
     if (!cinema) return;
@@ -209,14 +203,9 @@ export default function PlayerStage({ track }: { track: Track }) {
     setFailed(true);
   }, []);
   useLayoutEffect(() => {
-    setReady(false);
-    setExpanded(direct);
-    if (direct) {
-      change({ mv: track.id });
-      view(false, false);
-    }
+    setExpanded(false);
     setFailed(false);
-  }, [track.id, direct]);
+  }, [track.id]);
   useEffect(() => {
     if (watching && !videoId && !mv.isFetching) fail();
   }, [watching, videoId, mv.isFetching, fail]);
@@ -227,7 +216,7 @@ export default function PlayerStage({ track }: { track: Track }) {
     }
   }, [failed]);
   const root = useStageVisibility(lyrics && panel !== "up-next");
-  const [film, setFilm] = useState<HTMLDivElement | null>(null);
+
   return (
     <div
       ref={root}
@@ -247,7 +236,7 @@ export default function PlayerStage({ track }: { track: Track }) {
     >
       <div className="stage-backdrop">
         <Ambient src={trackArtwork(track)} />
-        <div aria-hidden="true" className="stage-film" ref={setFilm} />
+
       </div>
       {((watching && !videoId) || failed) && (
         <div className="film-status" role="status">
@@ -261,7 +250,7 @@ export default function PlayerStage({ track }: { track: Track }) {
         >
           <ChevronDown />
         </button>
-        {!direct && <div className="view-toggle" role="group" aria-label="Player mode">
+        <div className="view-toggle" role="group" aria-label="Player mode">
           {["Art", "Lyrics", "MV"].map((mode) => {
             const active =
               !panel && mode === (lyrics ? "Lyrics" : watching ? "MV" : "Art");
@@ -276,7 +265,7 @@ export default function PlayerStage({ track }: { track: Track }) {
               </button>
             );
           })}
-        </div>}
+        </div>
         <div className="stage-tools">
           <ScreenToggle />
         </div>
@@ -287,16 +276,15 @@ export default function PlayerStage({ track }: { track: Track }) {
         data-mv-ready={watching && ready}
       >
         <motion.div layoutId="vy-active-art" transition={playerSpring}
-          style={{ borderRadius: cinema ? 0 : 16 }} className="vy-poster">
-          <MotionCover
-            watching={watching}
-            videoId={videoId}
-            onReady={setReady}
-            film={film}
-            key={track.id}
-            track={track}
-          />
-          {watching && (
+          style={{ borderRadius: cinema ? 0 : 12 }} className="vy-poster">
+          {watching && videoId ? (
+            <a className="official-reference" href={"https://www.youtube.com/watch?v="+videoId}
+              target="_blank" rel="noopener noreferrer">
+              <img src={mv.data?.thumbnail} alt="" />
+              <span><strong>{mv.data?.title}</strong>{mv.data?.channel} · Open on YouTube ↗</span>
+            </a>
+          ) : <MotionCover key={track.id} track={track} />}
+          {watching && videoId && (
             <button
               className="expand-mv"
               aria-label={cinema ? "Collapse video" : "Expand video"}

@@ -1,60 +1,49 @@
-/* Keep a translucent scrim over glass for legibility above variable artwork. */
-html[data-vy-theme] .song-menu[data-glass-popup] {
-  backdrop-filter: blur(28px) saturate(185%) brightness(1.12);
-  border: 1px solid var(--vy-line);
-  box-shadow:
-    0 12px 36px #0002,
-    inset 0 1px #ffffff25;
-  min-width: min(226px, calc(100vw - 24px));
-  background: linear-gradient(145deg, #ffffff20, transparent 55%, #ffffff0d);
-  border-radius: 15px;
-  padding: 5px;
-  color: var(--vy-ink);
-  font-size: 14px;
-  letter-spacing: -0.01em;
+.menu-anchor {z-index:100}
+.song-menu,.vy-dialog,.vy-pane.more-sheet,.suggestions {
+  background:var(--popup-ink);
+  backdrop-filter:blur(24px);
+  border:1px solid var(--vy-line);
+  box-shadow:0 10px 32px #0003;
+  color:var(--vy-ink);
+  border-radius:14px;
 }
-.song-menu [data-glass-list] {
-  position: relative;
-  max-height: calc(100dvh - 40px);
-  overflow-y: auto;
-  scrollbar-width: thin;
-  overscroll-behavior: contain;
-  background:transparent;
-  border-radius: 14px;
+.song-menu {
+  width:min(236px,var(--available-width));
+  max-height:var(--available-height);
+  overflow:auto;
+  padding:6px;
+  font-size:13px;
+  transform-origin:var(--transform-origin);
+  transition:transform .18s,opacity .18s;
 }
-html[data-vy-theme] .song-menu[data-glass-off] {
-  background: color-mix(
-    in srgb,
-    var(--vy-popup, var(--vy-base)) 62%,
-    transparent
-  );
-  border: 1px solid var(--vy-line);
+.song-menu:is([data-starting-style],[data-ending-style]) {opacity:0;transform:scale(.96)}
+.song-menu[data-ending-style] {transition-duration:.12s}
+.song-menu [role=menuitem] {
+  display:flex;align-items:center;gap:12px;
+  height:35px;padding-inline:10px;border-radius:7px;
+  cursor:pointer;outline:none;
 }
-.song-menu [role="menuitem"] {
-  height: 44px;
-  flex: none;
-  padding: 0 11px;
-  border-radius: 11px;
-  font-weight: 450;
-  gap: 12px;
+.song-menu [role=menuitem][data-highlighted] {background:var(--hover)}
+.song-menu svg {width:16px;height:16px}
+.song-menu [role=separator] {height:1px;background:var(--vy-line);margin:6px 8px}
+html[data-opaque] :is(.song-menu,.inline-volume,.suggestions) {background:var(--sidebar);backdrop-filter:none}
+.settings-dim {position:fixed;inset:0;z-index:100;background:#0005}
+.vy-dialog {
+  position:fixed;left:50%;top:50%;translate:-50% -50%;z-index:101;
+  transition:opacity .22s,scale .22s;
 }
-.song-menu [role="menuitem"] svg {
-  width: 17px;
-  height: 17px;
-  stroke-width: 1.75;
-}
-.song-menu [role="menuitem"][data-highlighted],
-.song-menu [role="menuitem"]:focus-visible {
-  background: color-mix(in srgb, var(--vy-ink) 11%, transparent);
-}
-.song-menu [role="separator"] {
-  background: var(--vy-line);
-  margin: 5px 10px;
-}
+.vy-dialog:is([data-starting-style],[data-ending-style]) {opacity:0;scale:.96}
+.vy-dialog h3 {font-size:12px;color:var(--vy-soft);margin-top:14px}
+.setting-switch {width:40px;height:23px;padding:3px;border-radius:30px;background:#8886}
+.setting-switch span {display:block;width:17px;height:17px;background:white;border-radius:50%;transition:transform .18s}
+.setting-switch[data-checked] {background:var(--vy-accent)}
+.setting-switch[data-checked] span {transform:translateX(17px)}
+.settings-actions {display:flex;align-items:center;gap:12px}
+.settings-actions small {color:var(--vy-soft);margin-right:auto}
 html[data-vy-theme] .vy-dialog {
   display: flex;
   flex-direction: column;
-  width: min(376px, calc(100vw - 32px));
+  width: min(416px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
   overflow-y:auto;
   border-radius: 21px;
@@ -63,19 +52,7 @@ html[data-vy-theme] .vy-dialog {
   color: var(--vy-ink);
   isolation: isolate;
 }
-.vy-dialog::before {
-  content: "";
-  position: absolute;
-  inset: 1px;
-  border-radius: inherit;
-  z-index: -1;
-  background: color-mix(
-    in srgb,
-    var(--vy-popup, var(--vy-base)) 48%,
-    transparent
-  );
-  pointer-events: none;
-}
+
 .vy-dialog h2 {
   margin: 0;
   font-size: 20px;
@@ -111,30 +88,6 @@ html[data-vy-theme] .vy-dialog {
 .preference-list select {
   border: 1px solid var(--vy-line);
   font-size: 13px;
-}
-.preference-list .switch-fallback input {
-  appearance: none;
-  width: 44px;
-  height: 24px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--vy-ink) 20%, transparent);
-  padding: 3px;
-  cursor: pointer;
-}
-.preference-list .switch-fallback input::before {
-  content: "";
-  display: block;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 1px 3px #0003;
-}
-.preference-list .switch-fallback input:checked {
-  background: var(--vy-accent);
-}
-.preference-list .switch-fallback input:checked::before {
-  transform: translateX(20px);
 }
 .vy-dialog .settings-actions {
   margin: 0;

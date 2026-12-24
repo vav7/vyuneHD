@@ -147,7 +147,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
     <section
       aria-label="Now playing"
       data-player-pill={!stage || undefined}
-      className={stage ? "stage-controls" : "vy-player mc-col-chrome"}
+      className={stage ? "stage-controls" : "vy-player"}
       data-playing-track={!!t}
     >
       <ActionGroup layoutId="vy-active-controls">
@@ -203,7 +203,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
               aria-label={"Open full screen player"}
               onClick={() => player.setFullscreen(!player.fullscreen)}
             >
-              <motion.span layoutId="vy-active-art" transition={playerSpring} style={{ borderRadius: 8 }} className="vy-cover">
+              <motion.span layoutId="vy-active-art" transition={playerSpring} style={{ borderRadius: 6 }} className="vy-cover">
                 {t ? <Art item={t} size={120} /> : <VyuneMark />}
               </motion.span>
               {t && !player.fullscreen && preview && <span className="cover-preview" aria-hidden="true">
@@ -233,7 +233,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
         >
           <Star fill={liked ? "currentColor" : "none"} />
         </button>
-        <LyricsSource />
+
         {
           <button
             disabled={!t} aria-label="Lyrics"
@@ -293,10 +293,10 @@ export function Transport({ stage = false }: { stage?: boolean }) {
             {volume && (
               <motion.div
                 className="inline-volume"
-                initial={{ opacity: 0, scaleX: 0 }}
-                animate={{ opacity: 1, scaleX: 1 }}
-                exit={{ opacity: 0, scaleX: 0 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
+                initial={{ opacity: 0, scale: 0.96 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 0.96 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               >
                 <Range
                   style={{
@@ -322,6 +322,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
             )}
           </AnimatePresence>
         </div>
+        <LyricsSource />
       </div>
     </section>
   );

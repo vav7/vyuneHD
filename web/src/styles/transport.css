@@ -1,0 +1,67 @@
+.desktop-chrome {
+  position:absolute;
+  inset: auto var(--inspector-space,0px) 18px var(--web-navigation-width);
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  place-items:center;
+  padding-inline:20px;
+  pointer-events:none;
+  z-index:24;
+  container-type:inline-size;
+  transition:right .24s var(--vy-spring);
+}
+.vy-player {
+  --key:24px;
+  --glyph:17px;
+  position:relative;
+  width:min(668px,100%);
+  height:56px;
+  box-sizing:border-box;
+  display:grid;
+  grid-template-columns:auto minmax(0,1fr) auto;
+  align-items:center;
+  gap:12px;
+  padding:0 16px;
+  border-radius:1000px;
+  pointer-events:auto;
+  background:var(--vy-tint);
+  border:1px solid var(--vy-line);
+  box-shadow:0 5px 22px #0002,inset 0 1px #ffffff0f;
+  backdrop-filter:blur(24px) saturate(135%);
+}
+.vy-player .vy-actions { gap:8px }
+.vy-player .vy-transport button:nth-child(n+2):nth-child(-n+4) svg {width:21px;height:21px}
+.vy-player .vy-actions button:enabled:active {scale:.94}
+.vy-player .vy-info > .vy-cover {width:38px;height:38px}
+.vy-player .vy-time input {height:18px}
+.vy-player .vy-time input:is(:focus-visible,:active)::-webkit-slider-thumb {background:currentColor;border-radius:50%;height:10px}
+@media(max-width:999px) { .queue-resize {display:none} }
+.vy-transport button svg {transition:transform .12s}
+.vy-transport [aria-label="Previous"]:active svg {transform:translateX(-1.5px)}
+.vy-transport [aria-label="Next"]:active svg {transform:translateX(1.5px)}
+@container (max-width:550px) {
+  .vy-player .vy-actions {gap:4px}
+  .vy-player .vy-transport button:is(:first-child,:last-child),
+  .vy-player .vy-right > [aria-label="Favorite"] { display:none }
+}
+@container (max-width:420px) {
+  .vy-player {gap:4px;padding-inline:10px}
+  .vy-player .vy-volume,.vy-player .vy-right > [aria-label="Lyrics"] { display:none }
+}
+@media (pointer:coarse), (max-width:639px) {
+  .vy-player {--key:44px;gap:0;padding:0 6px 0 10px}
+  .vy-player .vy-actions {gap:0}
+  .vy-player .vy-transport button:is(:first-child,:last-child),
+  .vy-player .vy-right > :is([aria-label="Favorite"],.vy-volume) {display:none}
+}
+@media(max-width:639px) {
+  .desktop-chrome {bottom:calc(70px + var(--safe-bottom));padding-inline:12px}
+  .vy-player {height:58px;max-width:420px;grid-template-columns:minmax(0,1fr) auto auto}
+  .vy-player .vy-now {order:-1}
+  .vy-player[data-playing-track="false"],.vy-player .vy-transport [aria-label="Previous"],
+  .vy-player .vy-right > :not([aria-label="Queue"]) {display:none}
+}
+
+.compact-actions {display:none}
+@container (max-width:550px) { .vy-player .compact-actions {display:block} }
+@media (pointer:coarse) { .vy-player .compact-actions {display:block} }

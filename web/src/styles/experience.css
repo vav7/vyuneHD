@@ -23,34 +23,16 @@ h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.028em; }
 
 
 :root {
-  color-scheme: dark;
-  --vy-ink: #f7f7f8;
-  --vy-base: #141416;
-  --sidebar: #1d1d20;
-  --vy-tint: rgb(34 34 38 / 82%);
-  --vy-line: #ffffff1c;
-  --vy-accent: #ff597b;
-  --vy-soft: #ffffffb8;
   --vy-spring: cubic-bezier(.22,1,.36,1);
   --ease-out: var(--vy-spring);
   --nav-color: var(--vy-accent);
-  --gutter: clamp(32px,3vw,48px);
   --gap: 20px;
   --control: 36px;
   --symbol: 18px;
-  --tile-radius: 12px;
-  --cards: 5;
+  --tile-radius: 9px;
   --safe-bottom: max(10px,env(safe-area-inset-bottom));
 }
 html[data-vy-theme="light"] {
-  color-scheme: light;
-  --vy-ink: #161618;
-  --vy-base: #f7f7f8;
-  --sidebar: white;
-  --vy-tint: rgb(255 255 255 / 86%);
-  --vy-soft: #18181cc2;
-  --vy-line: #1414161c;
-  --vy-accent: #c50c43;
   --pageBG: var(--vy-base);
   --systemPrimary: var(--vy-ink);
   --systemSecondary: var(--vy-soft);
@@ -59,7 +41,6 @@ html[data-vy-theme="light"] {
   --surface-3: #edeaf1;
 }
 html[data-vy-theme] {
-  --web-navigation-width: clamp(216px,18vw,268px);
   --player-pill-height: 96px;
   --mobile-top-bar-height: 0px;
 }

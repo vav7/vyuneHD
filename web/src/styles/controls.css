@@ -46,19 +46,6 @@
   background: var(--sidebar);
   color: var(--vy-ink);
 }
-.vy-player {
-  --key: clamp(32px, 2.2vw, 36px);
-  --glyph: clamp(16px, 1.15vw, 18px);
-  max-width: clamp(640px, 50vw, 780px);
-  height: clamp(56px, 4vw, 60px);
-  border-radius: 999px;
-  background:var(--vy-tint);
-  border-color:var(--vy-line);
-  box-shadow:0 6px 24px #0002;
-}
-.vy-player .vy-now .vy-cover {
-  width: 38px;
-}
 .vy-player .vy-now .vy-cover:has(> svg) {
   background: var(--surface);
   display: grid;
@@ -69,10 +56,7 @@
   height: 18px;
   opacity: 0.65;
 }
-.vy-player .vy-transport button:nth-child(-n + 4):not(:first-child) svg {
-  width: calc(var(--glyph) + 6px);
-  height: calc(var(--glyph) + 6px);
-}
+
 .vy-time input {
   touch-action: pan-y;
   transition:
@@ -103,13 +87,7 @@
     justify-content: flex-start;
   }
 }
-@media (max-width: 860px) {
-  .vy-player {
-    --key: 34px;
-    gap: 6px;
-    padding-inline: 12px;
-  }
-}
+
 @media (max-width: 639px) {
   .vy-nav .vy-brand {
     font-size: 20px;
@@ -119,18 +97,9 @@
     height:44px;
     color: var(--symbol-color);
   }
-  .vy-player {
-    --key: 38px;
-    height: 52px;
-    padding-inline: 16px 10px;
-  }
+
 }
-@media (max-width: 359px) {
-  .vy-player {
-    --key: 32px;
-    gap: 3px;
-  }
-}
+
 @media (prefers-reduced-motion: reduce) {
   .vy-actions button svg,
   .vy-time input {
@@ -202,12 +171,12 @@
   min-width: 0;
 }
 .mini-credit strong {
-  font-size: 13.5px;
+  font-size: 13px;
   font-weight: 600;
 }
 .mini-credit .credit-links,
 .mini-credit small {
-  font-size: 12.5px;
+  font-size: 11.5px;
   font-weight: 450;
   color: var(--vy-soft);
 }
@@ -219,14 +188,6 @@
 .mini-credit .credit-links a:hover {
   text-decoration: underline;
   text-underline-offset: 2px;
-}
-.vy-player .vy-time {
-  left: calc(38px + 10px);
-}
-@media (max-width: 639px) {
-  .vy-player .vy-time {
-    left: 54px;
-  }
 }
 .vy-panel.vy-pane {
 
@@ -243,5 +204,5 @@ html[data-vy-theme="light"] .vy-player .vy-time input {
 }
 
 .vy-player .vy-time span {display:none}
-.vy-player .vy-time {left:50px; bottom:-6px}
+.vy-player .vy-time {left:48px; bottom:-5px}
 .stage-controls .vy-time span {min-width:4ch; font-variant-numeric:tabular-nums}

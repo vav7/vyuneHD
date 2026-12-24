@@ -470,7 +470,13 @@ export function recordingStore() {
   return (singleton ??= new RecordingStore(path));
 }
 export function resolveTracks<T>(tracks: T[], options?: Options) {
-  return recordingStore().resolve(tracks, options);
+  const resolved = recordingStore().resolve(tracks, options);
+  return resolved.map((row,i) => {
+    const original = tracks[i] as Row;
+    if(original?.source !== 'yt') return row;
+    return {...row, ...original, recordingId:row.recordingId, revision:row.revision,
+      id:original.id, source:'yt', artistIds:original.artistIds, albumId:original.albumId};
+  });
 }
 
 // Only metadata crosses this boundary. The same projection is applied to

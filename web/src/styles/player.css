@@ -9,7 +9,7 @@ body {
   scrollbar-width: none;
 }
 .route-content {
-  padding: 32px var(--gutter) 112px;
+  padding: 28px var(--gutter) 96px;
   max-width: none;
 }
 h1 {
@@ -17,8 +17,8 @@ h1 {
   letter-spacing: -0.035em;
 }
 h2 {
-  font: 650 22px/28px var(--font-display);
-  margin: 36px 0 12px;
+  font: 600 18px/24px var(--font-display);
+  margin: 28px 0 12px;
   letter-spacing: -0.023em;
 }
 .vy-nav {
@@ -70,8 +70,7 @@ h2 {
 }
 .vy-spotlight {
   position: relative;
-  margin-top: 28px;
-  margin-bottom: 42px;
+  margin-block:20px 0;
 }
 .vy-rail,
 .vy-shelf,
@@ -79,92 +78,13 @@ h2 {
   display: grid;
   grid-auto-flow: column;
   gap: var(--gap);
-  margin-inline: calc(-1 * var(--gutter));
-  padding: 0 var(--gutter);
-  scroll-padding-inline: var(--gutter);
+  padding:0;
   overflow: auto;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
-.vy-rail {
-  grid-auto-columns: calc((100% - var(--gap)) / 2);
-}
-.vy-feature {
-  min-width: 0;
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  scroll-snap-align: start;
-  overflow: hidden;
-}
-.vy-feature > strong,
-.vy-byline,
-.vy-eyebrow {
-  width: 100%;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  overflow: hidden;
-}
-.vy-feature > strong,
-.vy-byline {
-  font-size: 17px;
-  line-height: 22px;
-  font-weight: 500;
-  letter-spacing: -0.015em;
-}
-.vy-byline,
-.vy-eyebrow {
-  color: var(--vy-soft);
-}
-.vy-eyebrow {
-  font: 600 11px/14px var(--font-display);
-  text-transform: uppercase;
-  margin-bottom: 3px;
-}
-.vy-scene {
-  width: 100%;
-  aspect-ratio: 1.745;
-  margin-top: 15px;
-  border-radius: var(--tile-radius);
-  overflow: hidden;
-  position: relative;
-  background: #8882;
-  isolation: isolate;
-}
-.vy-scene > img,
-.vy-inset img {
-  height: 100%;
-  width: 100%;
-  object-fit: cover;
-  object-position: center 22%;
-}
-.vy-scene > img {
-  transition: scale 0.65s var(--vy-spring);
-}
-.vy-feature:hover .vy-scene > img {
-  scale: 1.025;
-}
-.vy-scene:after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(transparent 65%, #0004);
-  z-index: 0;
-}
-.vy-inset {
-  position: absolute;
-  bottom: 5%;
-  right: 3%;
-  width: 12%;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: 7%;
-  box-shadow: 0 2px 12px #0005;
-  z-index: 1;
-}
-
 .vy-shelf {
-  grid-auto-columns: calc((100% + var(--gap)) / var(--cards) - var(--gap));
+  grid-auto-columns: clamp(148px, calc((100% + var(--gap)) / var(--cards, 5) - var(--gap)), 205px);
   align-items: start;
 }
 .vy-shelf button {
@@ -193,7 +113,7 @@ html .lockup-frame[data-artist="true"] {
 }
 html .track-row {
   border-radius: 6px;
-  height: 58px;
+  height: 50px;
   padding: 6px 0;
   gap: 5px;
 }
@@ -231,18 +151,6 @@ button.vy-more svg,
   width: var(--symbol);
   height: var(--symbol);
 }
-.vy-feature-play {
-  background: #fff;
-  color: #171717;
-}
-.vy-feature-play {
-  position: absolute;
-  bottom: 14px;
-  left: 14px;
-  z-index: 1;
-  background: #ffffffdc;
-  backdrop-filter: blur(18px);
-}
 .vy-player button[aria-pressed="true"],
 .track-row button[aria-pressed="true"] {
   color: var(--vy-accent);
@@ -254,28 +162,13 @@ button.vy-more svg,
 .vy-panel {
   bottom: 90px;
 }
-@media (min-width: 1650px) {
-  html[data-vy-theme] {
-    --cards: 6;
-  }
-  .vy-rail {
-    grid-auto-columns: calc((100% - var(--gap)) / 2);
-  }
-}
-@media (max-width: 1199px) {
-  html[data-vy-theme] {
-    --cards: 4;
-  }
-}
 @media (max-width: 999px) {
   html[data-vy-theme] {
     --gutter: 25px;
     --gap: 10px;
     --web-navigation-width: min(210px, 28vw);
   }
-  .vy-rail {
-    grid-auto-columns: min(298px, 100%);
-  }
+
   .vy-shelf {
     grid-auto-columns: min(144px, 45%);
   }
@@ -352,10 +245,7 @@ button.vy-more svg,
     max-height: calc(90dvh - var(--safe-bottom));
     z-index: 35;
   }
-  .vy-feature-play {
-    bottom: 10px;
-    left: 10px;
-  }
+
 }
 .vy-portrait {
   position: absolute;
@@ -375,8 +265,8 @@ button.vy-more svg,
 }
 
 .track-row .vy-info strong {
-  font-size: 14.5px;
-  font-weight: 550;
+  font-size: 14px;
+  font-weight: 500;
 }
 .track-row .vy-info small .credit-links {
   font-size: 13px;

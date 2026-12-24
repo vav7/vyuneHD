@@ -111,16 +111,10 @@ let streamGeneration = 0;
 /* ---------------- search ---------------- */
 const unavailable = {error:'search_temporarily_unavailable', retryable:true};
 
-/** GET /api/search/page?q=&filter=all|songs|videos|albums|artists|playlists|saavn */
+/** GET /api/search/page?q=&filter=all|songs|videos|albums|artists|playlists */
 app.get('/api/search/page', async (c) => {
   const q = String(c.req.query('q') || '').trim();
   const rawFilter = String(c.req.query('filter') || 'all').toLowerCase();
-  if (rawFilter === 'saavn') {
-    if (!q) return c.json({ query: q, filter: 'saavn', rows: [], continuation: null });
-    const saavnTracks = await saavn.saavnSearch(q, 30);
-    const rows = saavnTracks.map((track) => ({ kind: 'track', track }));
-    return c.json({ query: q, filter: 'saavn', rows, continuation: null });
-  }
   const filter = normalizeFilter(rawFilter);
   if (!q) return c.json({ query: q, filter, rows: [], continuation: null });
   const page = await searchPage(q,filter);
@@ -302,8 +296,9 @@ app.get('/api/mv/resolve', async (c) => {
 
   const mv = await yt.resolveMusicVideo(title, artist, id, {
     album, duration, mvVideoId: c.req.query('mvVideoId'), isVideo: c.req.query('video') === '1',
-  });
-  return c.json(mv?.videoId ? mv : { videoId: null, available: false, title, thumbnail: '' });
+  }).catch(()=>undefined);
+  if (mv === undefined) return c.json(unavailable,503);
+  return c.json(mv?.videoId ? mv : { videoId: null, available: false, provenance:'unavailable', title, thumbnail: '' });
 });
 
 app.on(['GET', 'HEAD'], '/api/video/:id', async (c) => {
@@ -862,6 +857,7 @@ export { app };
 if (typeof Bun !== 'undefined') {
   const server = Bun.serve({
     port: PORT,
+    hostname: process.env.VYUNE_HOST,
     fetch: app.fetch,
     // Keep-alive a little longer than the default: the browser reuses
     // connections for the asset and API calls that follow a navigation.

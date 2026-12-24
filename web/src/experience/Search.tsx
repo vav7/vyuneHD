@@ -1,14 +1,15 @@
 import { motion } from "motion/react";
 import { selectionSpring } from "./motion";
 import { LoadingMusic } from "./LoadingMusic";
-import { choiceKey, searchChoices, searchRows } from "@/lib/searchRows";
+import { Autocomplete } from "@base-ui/react/autocomplete";
+import { searchRows } from "@/lib/searchRows";
 import { useState, useEffect } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Search as Lens, X } from "@/components/icons/SfIcons";
 import type { SearchFilter, SearchRow } from "@/lib/types";
 import { api } from "@/lib/api";
 import { playerStore as p } from "@/store/player";
-import { artistHover, SuggestionPortrait, Art, Credits, hoverWarm, go, Shelf, Tracks } from "./Music";
+import { artistHover, Art, Credits, hoverWarm, go, Shelf, Tracks } from "./Music";
 import { hrefFor } from "@/components/music/links";
 
 const filters: SearchFilter[] = [
@@ -18,11 +19,10 @@ const filters: SearchFilter[] = [
   "albums",
   "playlists",
   "videos",
-  "saavn",
 ];
 function useResults(query: string, filter: SearchFilter) {
   return useInfiniteQuery({
-    queryKey: ["results", query, filter],
+    queryKey: ["ytm-search-v2", navigator.language, "results", query, filter],
     enabled: !!query,
     retry: false,
     initialPageParam: "",
@@ -46,30 +46,34 @@ export function Search({ children }: { children: React.ReactNode }) {
   const [value, setValue] = useState(query);
   const [draft, setDraft] = useState("");
   const [focused, setFocused] = useState(false);
-  const [activeKey, setActiveKey] = useState("");
+  useEffect(() => {
+    const url = new URL(location.href);
+    if (url.searchParams.has("filter") && url.searchParams.get("filter") !== filter) {
+      url.searchParams.set("filter",filter);
+      history.replaceState(history.state,"",url);
+    }
+  },[filter,query]);
   useEffect(() => {
     setValue(query);
     setDraft("");
-    setActiveKey("");
   }, [query]);
   const term = value.trim();
   useEffect(() => {
     if (!focused || term === query || term.length < 2) return;
-    const timer = setTimeout(() => setDraft(term), 220);
+    const timer = setTimeout(() => setDraft(term), 165);
     return () => clearTimeout(timer);
   }, [focused, term, query]);
   // Detach immediately so React Query aborts during the next debounce.
   const currentDraft = focused && draft === term && draft !== query ? draft : "";
   const suggestions = useQuery({
-    queryKey: ["suggest", currentDraft],
+    queryKey: ["ytm-search-v2", navigator.language, "suggest", currentDraft],
     enabled: !!currentDraft,
     queryFn: ({ signal }) => api.suggest(currentDraft, signal),
-    staleTime: ({ state }) => state.data?.partial || state.data?.stale || !state.data?.rows?.length ? 5000 : 60000,
+    staleTime: 600000,
     retry: false,
   });
   function dismiss() {
     setFocused(false);
-    setActiveKey("");
     setDraft("");
   }
   function submit(text: string, f: SearchFilter = "all") {
@@ -83,14 +87,7 @@ export function Search({ children }: { children: React.ReactNode }) {
   const results = useResults(query, filter);
   const pages = results.data?.pages || [];
   const rows = searchRows(pages.flatMap(page => page.rows));
-  const choices = searchChoices(term, currentDraft, suggestions.data);
-  const active = choices.findIndex(choice => choiceKey(choice) === activeKey);
-  function choose(r: SearchRow | string) {
-    dismiss();
-    if (typeof r === "string") submit(r);
-    else if (r.kind === "browse") open(r);
-    else p.playQueue([r.track]);
-  }
+  const choices = currentDraft ? suggestions.data?.items ?? [] : [];
   const tracks = rows.flatMap((r) => (r.kind === "browse" ? [] : [r.track]));
   const correction = rows.flatMap(row =>
     row.kind === "track" && row.correction ? [row.correction] : [],
@@ -109,112 +106,31 @@ export function Search({ children }: { children: React.ReactNode }) {
   }
   return (
     <div data-search-scroll>
-      <form
-        className="vy-query"
-        role="search"
-        onSubmit={(e) => {
-          e.preventDefault();
-          submit(value);
+      <Autocomplete.Root items={choices} filter={null} value={value}
+        onValueChange={(text,details) => {
+          setValue(text);
+          if (details.reason === "item-press") submit(text);
+          else setFocused(true);
         }}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) dismiss();
-        }}
+        onOpenChange={open => { if (!open) dismiss(); }}
       >
-        <Lens size={17} />
-        <input
-          autoFocus={!query}
-          type="search"
-          role="combobox"
-          aria-expanded={!!choices.length}
-          aria-controls={choices.length ? "catalog-options" : undefined}
-          aria-activedescendant={active >= 0 ? "catalog-option-" + active : undefined}
-          aria-autocomplete="list"
-          aria-label="Search catalog"
-          placeholder="Songs, artists, albums and more"
-          value={value}
-          onFocus={() => setFocused(true)}
-          onChange={(e) => {
-            setActiveKey("");
-            setValue(e.target.value);
-            setFocused(true);
-          }}
-          onKeyDown={(e) => {
-            if (e.nativeEvent.isComposing) return;
-            if (e.key === "Escape") {
-              e.preventDefault();
-              dismiss();
-              return;
-            }
-            if (!choices.length) return;
-            if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-              e.preventDefault();
-              const delta = e.key === "ArrowDown" ? 1 : -1;
-              const next = active < 0 ? (delta > 0 ? 0 : choices.length - 1)
-                : (active + delta + choices.length) % choices.length;
-              setActiveKey(choiceKey(choices[next]));
-            }
-            if (e.key === "Enter" && choices[active]) {
-              e.preventDefault();
-              choose(choices[active]);
-            }
-          }}
-        />
-        {value && (
-          <button
-            type="button"
-            aria-label="Clear search"
-            onClick={() => {
-              setValue("");
-              submit("");
-            }}
-          >
-            <X size={16} />
-          </button>
-        )}
-        {!!choices.length && (
-          <div
-            className="suggestions vy-pane"
-            id="catalog-options"
-            role="listbox"
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            {choices.map((r, i) => {
-              const item =
-                typeof r === "string"
-                  ? null
-                  : r.kind === "browse"
-                    ? r.item
-                    : r.track;
-              return (
-                <button
-                  {...(item && "kind" in item && item.kind === "artist" ? artistHover(item.id) : {})}
-                  id={"catalog-option-" + i}
-                  role="option"
-                  aria-selected={active === i}
-                  type="button"
-                  key={choiceKey(r)}
-                  onClick={() => choose(r)}
-                >
-                  {item ? (
-                    <>
-                      {"kind" in item && item.kind === "artist" ? <SuggestionPortrait item={item} /> : <Art item={item} size={42} />}
-                      {item.title}
-                      <small>
-                        {"artists" in item ? item.artists[0] : item.kind}
-                      </small>
-                    </>
-                  ) : (
-                    <>
-                      <Lens size={14} />
-                      {String(r)}
-                    </>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        )}
-      </form>
+        <form role="search" className="vy-query" onSubmit={e => {e.preventDefault();submit(value);}}>
+          <Lens size={17} />
+          <Autocomplete.Input autoFocus={!query} type="search" aria-label="Search catalog"
+            placeholder="Songs, artists, albums and more" onFocus={() => setFocused(true)} />
+          {value && <button type="button" aria-label="Clear search" onClick={() => {setValue("");submit("");}}><X size={16}/></button>}
+        </form>
+        {!!choices.length && <Autocomplete.Portal>
+          <Autocomplete.Positioner className="menu-anchor" sideOffset={6}>
+            <Autocomplete.Popup className="suggestions">
+              <Autocomplete.List>
+                {(item:string) => <Autocomplete.Item key={item} value={item}><Lens size={14}/>{item}</Autocomplete.Item>}
+              </Autocomplete.List>
+            </Autocomplete.Popup>
+          </Autocomplete.Positioner>
+        </Autocomplete.Portal>}
+      </Autocomplete.Root>
+      {currentDraft && suggestions.isError && <button onClick={()=>suggestions.refetch()}>Suggestions unavailable. Retry</button>}
       {!query ? (
         children
       ) : (
@@ -227,7 +143,7 @@ export function Search({ children }: { children: React.ReactNode }) {
                 onClick={() => submit(query, f)}
               >
                 {filter === f && <motion.span className="filter-pill" layoutId="search-filter" transition={selectionSpring} />}
-                {f === "saavn" ? "JioSaavn" : f}
+                {f}
               </button>
             ))}
           </div>

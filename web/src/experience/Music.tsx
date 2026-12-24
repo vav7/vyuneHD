@@ -177,7 +177,7 @@ export function Art({
     <Music2 />
   );
 }
-const Menu = lazy(() => import("./TrackMenu"));
+import Menu, { TrackContext } from "./TrackMenu";
 export function TrackMenu({ track }: { track: Track }) {
   return (
     <Suspense
@@ -239,8 +239,8 @@ export function Tracks({
     return track.id + ":" + occurrence;
   }) : undefined;
   const row = (t: Track, i: number) => (
+    <TrackContext track={t} key={queueKeys?.[i] ?? t.id + "-" + i}>
     <div
-      key={queueKeys?.[i] ?? t.id + "-" + i}
       data-popular={numbered && !!t.playCount && t.playCount === mostPlayed}
       className="track-row"
       {...hoverWarm(t)}
@@ -321,13 +321,14 @@ export function Tracks({
       <small>{formatDuration(t.duration)}</small>
       <TrackMenu track={t} />
     </div>
+    </TrackContext>
   );
   if (tracks.length > 40)
     return (
       <Suspense fallback={<p>Loading tracks…</p>}>
         {undo}
         <LongList
-          initialScroll={initialScroll} height={playlist || queue ? 54 : 58}
+          initialScroll={initialScroll} height={playlist || queue ? 48 : 50}
           keys={queueKeys} count={tracks.length}
           row={(i) => row(tracks[i], i)}
         />
