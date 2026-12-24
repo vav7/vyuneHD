@@ -1,0 +1,14 @@
+diff --git a/dist/es/projection/node/create-projection-node.mjs b/dist/es/projection/node/create-projection-node.mjs
+index 77e9afb631d216725ecbf0e2a29f8dd5354cd197..9ac0848eab402dcacbd17c0d7c932c5ba3d13fd3 100644
+--- a/dist/es/projection/node/create-projection-node.mjs
++++ b/dist/es/projection/node/create-projection-node.mjs
+@@ -96,7 +96,8 @@ const repaints = (node) => isCorrecting(node) || isRepainting(node.instance);
+  */
+ const countLayer = (node) => {
+     const { projectionDelta, treeScale } = node;
+-    if (!((node.relativeTarget || node.targetDelta) && node.layout)) {
++    // Reversing an exit can clear the projection before its layer is released.
++    if (!projectionDelta || !((node.relativeTarget || node.targetDelta) && node.layout)) {
+         node.hasLayer = undefined;
+     }
+     else if (node.hasLayer) {

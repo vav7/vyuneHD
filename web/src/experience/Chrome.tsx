@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import { MotionConfig } from "motion/react";
+import { selectionSpring } from "./motion";
+import { motion, MotionConfig } from "motion/react";
 import {
-  Menu,
-  X,
   House,
   LayoutGrid,
   Search,
@@ -10,7 +9,6 @@ import {
   Settings,
   VyuneMark,
 } from "@/components/icons/SfIcons";
-import { motion } from "motion/react";
 import {
   GlassDialog,
   GlassDialogTrigger,
@@ -36,14 +34,17 @@ export interface ChromeProps {
   go: (path: string) => void;
 }
 export function Chrome({ path, go }: ChromeProps) {
-  const [open, setOpen] = useState(false);
+  const [opaque, setOpaque] = useState(() => localStorage.getItem("vy-opaque") === "true");
   useEffect(() => {
-    const close = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
+    const media = matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)");
+    const update = () => {
+      document.documentElement.toggleAttribute("data-opaque", opaque || media.matches);
     };
-    document.addEventListener("keydown", close);
-    return () => document.removeEventListener("keydown", close);
-  }, []);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, [opaque]);
+  const selected = links.some(link => link.value === path) ? path : history.state?.tab ?? "/browse";
   const message = player.toast;
   useEffect(() => {
     if (message) toast(message);
@@ -69,7 +70,7 @@ export function Chrome({ path, go }: ChromeProps) {
     document.documentElement.classList.toggle("dark", !light);
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", light ? "#fff" : "#0b0b0b");
+      ?.setAttribute("content", light ? "#f7f7f8" : "#141416");
     localStorage.setItem("vy-theme", light ? "light" : "dark");
   }, [light]);
   useEffect(() => {
@@ -81,57 +82,36 @@ export function Chrome({ path, go }: ChromeProps) {
   return (
     <MotionConfig
       reducedMotion="user"
-      transition={{ type: "spring", stiffness: 340, damping: 29 }}
+      transition={selectionSpring}
     >
       <GlassToaster gather={false} />
-      {compact && open && (
-        <button
-          className="vy-scrim"
-          aria-label="Dismiss menu"
-          onClick={() => setOpen(false)}
-        />
-      )}
       <nav
         aria-label="Main navigation"
         className="vy-nav"
         data-sidebar
-        data-open={open}
       >
         <div className="vy-brand">
           <VyuneMark />
           Vyune
         </div>
-        {compact && (
-          <button
-            className="vy-toggle"
-            aria-label={open ? "Close menu" : "Open menu"}
-            aria-expanded={open}
-            onClick={() => setOpen(!open)}
-          >
-            {open ? <X /> : <Menu />}
-          </button>
-        )}
-        {(!compact || open) && (
-          <div className="vy-navigation">
-            <div className="vy-tabs">
-              {links.map(link => (
-                <a key={link.value} href={link.value}
-                  aria-current={path === link.value ? "page" : undefined}
-                  onPointerEnter={() => void import("./Library").catch(() => {})}
-                  onFocus={() => void import("./Library").catch(() => {})}
-                  onClick={event => {
-                    if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-                    event.preventDefault();
-                    go(link.value);
-                    setOpen(false);
-                  }}>
-                  {path === link.value && <motion.span layoutId="navigation-selection" data-glass-highlight="" />}
-                  {link.icon}{link.label}
-                </a>
-              ))}
-            </div>
+        <div className="vy-navigation">
+          <div className="vy-tabs">
+            {links.map(link => (
+              <a key={link.value} href={link.value}
+                aria-current={selected === link.value ? "page" : undefined}
+                onPointerEnter={() => void import("./Library").catch(() => {})}
+                onFocus={() => void import("./Library").catch(() => {})}
+                onClick={event => {
+                  if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+                  event.preventDefault();
+                  go(link.value);
+                }}>
+                {selected === link.value && <motion.span layoutId="navigation-selection" data-glass-highlight="" />}
+                {link.icon}<span>{link.label}</span>
+              </a>
+            ))}
           </div>
-        )}
+        </div>
         <div className="vy-settings">
           <GlassDialog>
             <GlassDialogTrigger asChild>
@@ -169,6 +149,11 @@ export function Chrome({ path, go }: ChromeProps) {
                     localStorage.setItem("vy-sound", on ? "on" : "off");
                   }}
                 />
+                <Switch {...switchStyle} label="Reduce transparency" checked={opaque}
+                  onChange={value => {
+                    localStorage.setItem("vy-opaque", String(value));
+                    setOpaque(value);
+                  }} />
                 <label>
                   Sleep timer{" "}
                   <select

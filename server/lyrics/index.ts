@@ -7,8 +7,9 @@
  * The wire format is the client's contract (web/src/lib/types.ts: LyricsResult).
  */
 
+import { parseDuration, parseExplicit } from '../normalize.ts';
+import { normalizeIsrc } from '../match.ts';
 import { toTtml } from './toTtml.ts';
-import { cleanTitle, cleanArtist } from "./text.ts";
 import { deezerRecording, recordingCode } from '../catalog.ts';
 import { withTimeout } from '../cache.ts';
 import { availableSources, answers, book, BUDGET, fetchLyrics } from './engine.ts';
@@ -23,22 +24,24 @@ export function registerLyricsRoutes(app) {
     const source = isLive ? 'yt' : text(c, 'source');
     if (!title && !videoId) return c.json({ error: 'title (or videoId) required' }, 400);
 
-    const seconds = parseFloat(c.req.query('duration') || '0');
-    const params = { isLive,
-      title,
+    const seconds = parseDuration(c.req.query('duration'));
+    const evidence = {
+      title, recordingId:text(c,'recordingId'), revision:Number(text(c,'revision')) || undefined,
+      edition:text(c,'edition'), subtitle:text(c,'subtitle'), language:text(c,'language'),
+      explicit:parseExplicit(text(c,'explicit')), albumId:text(c,'albumId'),
       artist: text(c, 'artist'),
       album: text(c, 'album') || undefined,
       duration: seconds > 0 ? seconds : undefined,
+    };
+    const params = { isLive, ...evidence,
       videoId: videoId || undefined,
       channel: text(c, 'channel') || undefined,
       musicId:/^\d+$/.test(text(c,'musicId'))?text(c,'musicId'):undefined,
-      isrc: isLive ? undefined : text(c,'isrc') || await withTimeout(recordingCode(text(c,'catalogId')),700,null) || undefined,
+      isrc: isLive ? undefined : normalizeIsrc(text(c,'isrc')) || await withTimeout(recordingCode(text(c,'catalogId'), evidence),700,null) || undefined,
       q: text(c, 'q') || undefined,
     };
     try {
-      const recording = !isLive && !params.isrc && await withTimeout(deezerRecording({
-        title: cleanTitle(title,params.artist), artist: cleanArtist(params.artist), duration: params.duration
-      }).catch(() => null), 350, null);
+      const recording = !isLive && !params.isrc && await withTimeout(deezerRecording(evidence).catch(() => null), 350, null);
       if (recording?.isrc) params.isrc = recording.isrc;
       const result = await withTimeout(
         fetchLyrics(params, { refresh: c.req.query('refresh') === '1', forceSource: source || null }),

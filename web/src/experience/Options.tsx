@@ -72,6 +72,7 @@ function TrackOptions({ track }: { track: Track }) {
       <AnimatePresence>
         {open && (
           <motion.div
+            role="group" aria-label="Player options"
             key={sources ? "providers" : "controls"}
             className={
               "vy-pane more-sheet" + (sources ? " provider-sheet" : "")

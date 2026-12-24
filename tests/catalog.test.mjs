@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mergeCatalog, catalog, playbackIdentity, allowedVersion } from '../server/catalog.ts';
+import { mergeCatalog, catalog, playbackIdentity, allowedVersion, clean } from '../server/catalog.ts';
 import { normalizeTrack, splitArtists } from '../server/normalize.ts';
 import { lyricsfile } from '../server/lyrics/providers/lrclib.ts';
 import { PROVIDERS } from '../server/lyrics/providers/index.ts';
@@ -34,14 +34,14 @@ assert.deepEqual(t.artistCredits, [
   { name: 'Above & Beyond', id: null },
 ]);
 assert.deepEqual(t.album, { title: 'Duets', id: 'MPRE1' });
-assert.equal(
+assert.deepEqual(
   mergeCatalog([
     { ...t, title: 'Rain', isrc: 'IN001' },
     { ...t, title: 'Rain' },
     { ...t, title: 'Rain (slowed)' },
     { ...t, title: 'Rain (edit)', isrc: 'IN001' },
-  ]).length,
-  1,
+  ]).map(row => row.title),
+  ['Rain', 'Rain (edit)'],
 );
 const lines = lyricsfile(`version: "1.0"
 lines:
@@ -74,7 +74,7 @@ try {
     calls++;
     if (url.includes('itunes'))
       return Response.json({
-        results: [{ kind: 'song', trackName: 'Rain', artistName: a.name, trackId: 999 }],
+        results: [{ kind: 'song', trackName: 'Rain', artistName: a.name, trackId: 999, trackTimeMillis: 160000 }],
       });
     return Response.json({
       data: url.includes('search/artist') ? [a] : url.includes('/top') ? [song] : [],
@@ -159,17 +159,79 @@ try {
   globalThis.fetch = async url => {
     if (url.includes('itunes')) return Response.json({results:[]});
     if (url.includes('lrclib')) return Response.json([{trackName:duet.title,artistName:lead.name,plainLyrics:'Stay until the sun returns'}]);
+    if (url.includes('search/track?q=Blue%20Hour%20Violet%20Current')) return Response.json({data:[{...duet,contributors:full.contributors}]});
     if (url.endsWith('/track/444')) return Response.json(full);
     if (url.includes('/related')) return Response.json({data:[{id:116}]});
     if (url.includes('/116/top')) return Response.json({data:[{...duet,id:451,title:'Next song'}]});
     if (url.includes('/top')) return Response.json({data:[duet,{...duet,title:'Blue Hour (slowed)'}]});
     return Response.json({data:url.includes('search/track') ? [duet] : []});
   };
-  const input = {title:duet.title,artist:lead.name,duration:186};
+  const input = {title:duet.title,artist:lead.name + ', Second Voice',album:duet.album.title,duration:186};
+  assert.equal(await deezerRecording({...input, album:undefined}),null);
   assert.equal((await deezerRecording(input)).isrc,full.isrc);
   assert.equal(await deezerRecording({...input,duration:187}),null);
   const {rows} = await catalog('until the sun');
-  assert.equal(rows[0].track.lyricMatch,'Stay until the sun returns');
-  assert.deepEqual(rows.flatMap(r=>r.track?[r.track.title]:[]), ['Blue Hour','Next song']);
+  assert.equal(rows.find(r=>r.track).track.lyricMatch,'Stay until the sun returns');
+  assert.deepEqual(rows.flatMap(r=>r.track?[r.track.title]:[]), ['Blue Hour']);
   assert.deepEqual(rows.flatMap(r=>r.item?[r.item.id]:[]), ['dz:114','dz:115','dz:88']);
 } finally { globalThis.fetch = original; }
+
+// All-caps legitimate titles >= 16 chars are kept, packaged Apple+Deezer tracks merge,
+// and Deezer relevance beats raw global rank for partial/multi-word queries.
+assert.equal(clean('BOHEMIAN RHAPSODY'), true);
+assert.equal(clean('TWENTY ONE PILOTS'), true);
+assert.equal(clean('Song (Slowed + Reverb)'), false);
+
+const mergedCrossCatalog = mergeCatalog([
+  {
+    id: 'dz:10001', source: 'deezer', title: 'Kesariya', artists: ['Pritam', 'Arijit Singh'],
+    artistIds: ['dz:10', 'dz:11'], duration: 268, rank: 900000,
+  },
+  {
+    id: 'apple:10002', appleMusicId: '10002', source: 'apple', title: 'Kesariya (From "Brahmastra")',
+    artists: ['Pritam', 'Arijit Singh'], artistIds: [], duration: 268, genre: 'Bollywood', year: 2022,
+  },
+]);
+assert.equal(mergedCrossCatalog.length, 1);
+assert.equal(mergedCrossCatalog[0].appleMusicId, '10002');
+assert.deepEqual(mergedCrossCatalog[0].artistIds, ['dz:10', 'dz:11']);
+
+try {
+  globalThis.fetch = async (url) => {
+    if (url.includes('itunes')) return Response.json({ results: [] });
+    if (url.includes('search/track')) {
+      return Response.json({
+        data: [
+          { id: 20001, title: 'Mega Hit Song', artist: { id: 50, name: 'Popular Artist' }, rank: 9999999, duration: 200 },
+          { id: 20002, title: 'Midnight Mirage', artist: { id: 51, name: 'Indie Act' }, rank: 12000, duration: 210 },
+        ],
+      });
+    }
+    return Response.json({ data: [] });
+  };
+  const rankedRes = await catalog('midnight mirag');
+  assert.equal(rankedRes.rows[0].track.id, 'dz:20002');
+} finally { globalThis.fetch = original; }
+
+const deduped = mergeCatalog([
+  { id: 'apple:1', appleMusicId: '1', source: 'apple', title: 'Raanjhan', artists: ['Parampara Tandon', 'Sachet Tandon'], duration: 240, isrc: 'IN001' },
+  { id: 'dz:1', source: 'deezer', title: 'Raanjhan (From "Do Patti")', artists: ['Sachet Tandon', 'Parampara Tandon'], duration: 240, isrc: 'IN002' },
+  { id: 'dz:2', source: 'deezer', title: 'Raanjhan (Acoustic)', artists: ['Parampara Tandon'], duration: 210, isrc: 'IN003' },
+  { id: 'dz:3', source: 'deezer', title: 'Gehra Hua', artists: ['Maahi', 'Shashwat Sachdev'], duration: 243, isrc: 'IN004' },
+  { id: 'apple:2', appleMusicId: '2', source: 'apple', title: 'Gehra Hua', artists: ['Shashwat Sachdev', 'Arijit Singh'], duration: 362, isrc: 'IN005' },
+]);
+assert.deepEqual(deduped.map(t => t.id), ['dz:1', 'dz:2', 'dz:3', 'apple:2']);
+assert.equal(deduped[0].appleMusicId, '1');
+
+const { pickThumb } = await import('../server/yt.ts');
+assert.equal(
+  pickThumb([
+    { url: 'https://lh3.googleusercontent.com/cover=w120-h120-l90-rj', width: 120, height: 120 },
+    { url: 'https://i.ytimg.com/vi/abc12345678/hqdefault.jpg', width: 480, height: 360 },
+  ], 'original'),
+  'https://lh3.googleusercontent.com/cover=w1080-h1080-l90-rj',
+);
+assert.equal(
+  pickThumb([{ url: 'https://i.ytimg.com/vi/abc12345678/mqdefault.jpg', width: 320, height: 180 }], 'original'),
+  'https://i.ytimg.com/vi/abc12345678/hqdefault.jpg',
+);

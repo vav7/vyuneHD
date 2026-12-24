@@ -7,7 +7,7 @@
 
 import { sheetScore, lineSynced, makeLine, syl } from '../model.ts';
 import { respaced } from '../shape.ts';
-import { cleanArtist, cleanTitle } from '../text.ts';
+import { artistVariants, cleanArtist, cleanTitle } from '../text.ts';
 import { isThisSong } from '../verify.ts';
 
 const MIRRORS = [
@@ -89,10 +89,16 @@ export default {
   async run(ctx, io) {
     if (!ctx.title || !ctx.artist) return null;
 
-    const queries = [
-      { title: cleanTitle(ctx.title) || ctx.title, artist: cleanArtist(ctx.primaryArtist || ctx.artist) || ctx.artist },
-      { title: ctx.title, artist: ctx.artist },
+    const cleanedTitle = cleanTitle(ctx.title, ctx.artist) || cleanTitle(ctx.title) || ctx.title;
+    const artists = [
+      ...new Set([
+        cleanArtist(ctx.primaryArtist || ctx.artist),
+        ...artistVariants(ctx.artist, ctx.title, 3).map(cleanArtist),
+        ctx.artist,
+      ].filter(Boolean)),
     ];
+    const queries = artists.map((artist) => ({ title: cleanedTitle, artist }));
+    if (cleanedTitle !== ctx.title) queries.push({ title: ctx.title, artist: ctx.artist });
 
     for (const q of queries) {
       if (!q.title || !q.artist) continue;

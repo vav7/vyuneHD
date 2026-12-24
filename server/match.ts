@@ -16,24 +16,22 @@
  *              Must agree exactly, in BOTH directions.
  *  - context:  everything else thrown away with the brackets. Never a veto,
  *              only a tie-break.
- * Artist and duration are then checked against that: a shared credit is
- * required when both sides name one (an exact runtime to the second may stand
- * in for it), and a runtime far from the one asked for rules a candidate out
- * however well its title reads.
+ * Playback additionally requires recordingEligibility, including original
+ * provider fields and explicit performer, edition and runtime evidence.
  *
  * Shapes used here:
  *   target/candidate = { title, artist, durationSec|null, album|null,
  *                        isExplicit|null|undefined, isVideo? }
  */
 
+import { isCompilationAlbum, splitArtists, stripTags } from './normalize.ts';
+
 /* ---------------- vocabulary ---------------- */
 
 const BASE = 100;
 const ARTIST_EXACT = 25;
 const ARTIST_SHARED = 10;
-/** A penalty, not a pass: any genuinely-credited candidate beats it by ≥25. */
-const CREDITS_DISAGREE = -30;
-/** How exactly two runtimes must agree to stand in for a shared credit. */
+/** Legacy lyric retrieval tolerance. Never substitutes for a playback credit. */
 export const CREDIT_OVERRIDE_SEC = 2;
 const DURATION_TIGHT = 40;
 const DURATION_LOOSE = 15;
@@ -85,6 +83,8 @@ const VERSION_WORDS = new Set([
   'cover', 'demo', 'reprise', 'remake', 'rework', 'extended', 'edit',
   'version', 'mix', 'dub', 'vip', 'session', 'sessions',
   'sped', 'slowed', 'reverb', 'nightcore', 'lofi', 'orchestral', 'symphonic',
+  // Format / spatial / edit variants that change the audio cut vs studio stereo.
+  'eclipsa', 'spatial', 'atmos', 'dolby', '8d', 'bgm', 'reply', 'ringtone', 'jhankar', 'bass', 'boosted',
   // A genre reworking is a different take, not the master.
   'synthwave', 'synth', 'cinematic', 'ambient', 'dubstep', 'spedup', 'sped',
   'reworked', 'reimagined', 'flip', 'bootleg', 'mashup', 'medley',
@@ -112,7 +112,7 @@ const NOVOCAL_TAKES = new Set([
 /** Asides that read like a version but describe the ordinary release. */
 const NEUTRAL_SEGMENTS = new Set([
   'albumversion', 'originalversion', 'originalmix', 'singleversion',
-  'radioversion', 'radioedit', 'stereoversion', 'monoversion',
+  'stereoversion', 'monoversion',
   'studioversion', 'fullversion', 'standardversion', 'explicitversion',
   'deluxeversion', 'originaltrack',
 ]);
@@ -307,7 +307,7 @@ function consonantAgreement(a, b) {
  * Only one direction of the pair is Indic; two Latin titles are never
  * compared this way.
  */
-function indicBridge(wanted, got) {
+export function indicBridge(wanted, got) {
   const wDeva = DEVANAGARI_RANGE.test(wanted);
   const gDeva = DEVANAGARI_RANGE.test(got);
   if (wDeva === gDeva) return false;
@@ -347,7 +347,7 @@ const CJK_RE = /[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF\u3400-\u4DBF\uAC00-\uD7
  * the exceptions that read like takes and aren't ("Album Version").
  */
 function classify(segment, versions, context) {
-  const words = wordsOf(segment);
+  const words = wordsOf(segment.replace(/[-–—]/g, ' '));
   if (!words.length) return;
   if (NEUTRAL_SEGMENTS.has(words.join(''))) return;
   const marks = words.filter((w) => VERSION_WORDS.has(w));
@@ -551,7 +551,14 @@ export function artistScore(wanted, got) {
   const have = artistNames(got);
   if (!want.length || !have.length) return 0;
   if (!sharesArtist(wanted, got)) return null;
-  return nameKey(want) === nameKey(have) ? ARTIST_EXACT : ARTIST_SHARED;
+  if (nameKey(want) === nameKey(have)) return ARTIST_EXACT;
+  const overlapCount = want.filter((w) => have.some((h) => sameArtist(w, h))).length;
+  const extraMismatch = have.filter((h) => !want.some((w) => sameArtist(w, h))).length;
+  // Reward candidates that share multiple credited artists (e.g. singer + composer)
+  // over rows that only share the composer with a completely different singer.
+  const bonus = Math.min(10, Math.max(0, overlapCount - 1) * 6);
+  const penalty = Math.min(6, extraMismatch * 3);
+  return Math.max(4, Math.min(ARTIST_EXACT - 1, ARTIST_SHARED + bonus - penalty));
 }
 
 /* ---------------- duration / album / explicit ---------------- */
@@ -619,7 +626,7 @@ export function inferExplicit(title, album = null) {
 
 /** Clean and uncensored editions can be metadata-identical: when both state the flag they must agree. */
 function explicitScore(wanted, got) {
-  if (wanted == null) return got === true ? 2 : 0;
+  if (wanted == null) return 0;
   if (got == null) return 0;
   return wanted !== got ? null : EXPLICIT_EXACT;
 }
@@ -655,6 +662,30 @@ const extractSequelNum = (s) => {
  * Disambiguates franchise sequels and parts (e.g. Awarapan 2 vs Awarapan, Hate Story 4 vs Hate Story).
  * Returns true if one is explicitly a numbered sequel/part and the other is a different number or unnumbered.
  */
+const FILM_TAG_RE = /[(\[【]\s*(?:from|ost|soundtrack|motion\s+picture)\s*[:\-–—]?\s*([^)\]】]+?)[)\]】]/i;
+const FILM_PACKAGING_STRIP_RE = /\s*(?:[([【]\s*(?:from|ost|soundtrack|motion\s+picture)\b[^)\]】]*[)\]】]|\|\s*[^|]+$)/gi;
+const ANTHOLOGY_ALBUM_RE = /\b(?:complete\s+soundtrack|all\s+songs|collection|best\s+of|greatest\s+hits|anthology|superhits|hits\s+of|jukebox|mashup)\b/i;
+const ALBUM_SUFFIX_RE = /\s*(?:[-–—|]+\s*(?:single|ep|soundtrack|ost)\b|[(\[]\s*(?:original\s+motion\s+picture\s+soundtrack|motion\s+picture\s+soundtrack|soundtrack|deluxe(?:\s+edition)?|remastered)\s*[)\]])/gi;
+
+/** Remove trailing film/soundtrack packaging (`(From "Movie 2")`, `| Movie`) so title sequel numbers stay purely song-level. */
+export function stripFilmPackaging(title) {
+  if (!title) return '';
+  return String(title).replace(FILM_PACKAGING_STRIP_RE, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Extract the film/release name for franchise sequel checks, ignoring multi-movie anthology titles. */
+export function extractFilmContext(title, album) {
+  const t = String(title || '');
+  const tag = t.match(FILM_TAG_RE);
+  if (tag?.[1]) {
+    const cleanedTag = tag[1].replace(/["'“”‘’]/g, '').replace(ALBUM_SUFFIX_RE, '').trim();
+    if (cleanedTag) return cleanedTag;
+  }
+  const alb = String(album || '').trim();
+  if (!alb || ANTHOLOGY_ALBUM_RE.test(alb)) return '';
+  return alb.replace(ALBUM_SUFFIX_RE, '').replace(/["'“”‘’]/g, '').trim();
+}
+
 export function areSequelClash(a, b) {
   if (!a || !b) return false;
   const sA = String(a).toLowerCase();
@@ -687,10 +718,12 @@ export function withinSeconds(candidate, target, seconds) {
  * Null is the common answer and the safe one.
  */
 export function score(candidate, target) {
-  if (target.album && candidate.album && areSequelClash(target.album, candidate.album)) {
+  const targetFilm = extractFilmContext(target.title, target.album);
+  const candFilm = extractFilmContext(candidate.title, candidate.album);
+  if (targetFilm && candFilm && areSequelClash(targetFilm, candFilm)) {
     return null;
   }
-  if (areSequelClash(target.title, candidate.title)) {
+  if (areSequelClash(stripFilmPackaging(target.title), stripFilmPackaging(candidate.title))) {
     return null;
   }
 
@@ -732,16 +765,9 @@ export function score(candidate, target) {
   // nearly-alike titles by two different people are two different songs.
   if (nearCore && creditedArtist == null) return null;
   // A music video's drift is credible only when the row names the same artist.
-  const duration = durationScore(target.durationSec, candidate.durationSec, creditedArtist != null);
-  if (duration == null) return null;
-  const artist =
-    creditedArtist ??
-    // Credits naming different people (Pritam wrote it, Neeraj Shridhar sang
-    // it): an exact runtime to the second is allowed to stand in for a shared
-    // credit — a cover or remix essentially never lands there. Never for a
-    // video: visual intros make its runtime say nothing about the master.
-    (!target.isVideo && withinSeconds(candidate, target, CREDIT_OVERRIDE_SEC) ? CREDITS_DISAGREE : null);
-  if (artist == null) return null;
+  const duration = durationScore(target.durationSec, candidate.durationSec, !!target.isVideo && creditedArtist != null);
+  if (duration == null || creditedArtist == null) return null;
+  const artist = creditedArtist;
   const targetExplicit = target.isExplicit ?? inferExplicit(target.title, target.album);
   const candExplicit = candidate.isExplicit ?? inferExplicit(candidate.title, candidate.album);
   const explicit = explicitScore(targetExplicit, candExplicit);
@@ -751,24 +777,15 @@ export function score(candidate, target) {
   const driftPenalty = durationPenalty(target.durationSec, candidate.durationSec, {
     isVideo: Boolean(target.isVideo || candidate.isVideo),
   });
-  const isCompilationAlbum =
-    candidate.album &&
-    /\b(?:best\s+of|greatest\s+hits|essentials|anthology|top\s+hits|super\s*hits|evergreen|golden\s+hits|non[\s-]*stop|jukebox|collection)\b/i.test(
-      candidate.album,
-    ) &&
-    !(target.album && /\b(?:best\s+of|greatest\s+hits|essentials|anthology|top\s+hits|super\s*hits|evergreen|golden\s+hits|non[\s-]*stop|jukebox|collection)\b/i.test(target.album));
-  const compilationPenalty = isCompilationAlbum ? 35 : 0;
+  const isCompilationAlbumTarget = isCompilationAlbum(candidate.album) && !isCompilationAlbum(target.album);
+  const compilationPenalty = isCompilationAlbumTarget ? 35 : 0;
   return (
     BASE + artist + duration + albumScore(target.album, candidate.album) + explicit +
     contextScore(wanted, got) + officialWeight(candidate) - driftPenalty - compilationPenalty
   );
 }
 
-/**
- * Every candidate that really is the target, most confident first. A
- * runtime-identical cover is only a last-resort explanation: if anything
- * carries the requested artist, the different-artist rows leave contention.
- */
+/** Permissive retrieval ranking for metadata candidates. */
 export function ranked(candidates, target) {
   const scored = [];
   for (const c of candidates) {
@@ -777,9 +794,7 @@ export function ranked(candidates, target) {
     const s = score(c, target);
     if (s != null) scored.push([c, s]);
   }
-  const credited = scored.filter(([c]) => artistScore(target.artist, c.artist) != null);
-  const pool = credited.length ? credited : scored;
-  return pool.sort((a, b) => b[1] - a[1]).map(([c]) => c);
+  return scored.sort((a, b) => b[1] - a[1]).map(([c]) => c);
 }
 
 /** The best of the candidates that is genuinely the target, or null. */
@@ -787,30 +802,228 @@ export function best(candidates, target) {
   return ranked(candidates, target)[0] || null;
 }
 
-/**
- * The catalogue counterpart for a music-video upload selected explicitly: an
- * exact recording title, identical version markers and a shared artist are
- * enough; duration only ranks, never vetoes.
- */
-export function bestOfficialAudioForVideo(candidates, target) {
-  const wanted = parseTitle(target.title, target.artist);
-  if (!wanted.core) return null;
-  let top = null;
-  let topScore = -Infinity;
-  for (const candidate of candidates) {
-    const got = parseTitle(candidate.title, candidate.artist);
-    if (wanted.core !== got.core) continue;
-    if (wanted.versions.size !== got.versions.size ||
-        ![...wanted.versions].every((v) => got.versions.has(v))) continue;
-    const artist = artistScore(target.artist, candidate.artist);
-    if (artist == null) continue;
-    const duration = target.durationSec != null
-      ? (candidate.durationSec != null ? -Math.abs(target.durationSec - candidate.durationSec) : -120)
-      : 0;
-    const s = artist * 1000 + duration;
-    if (s > topScore) { topScore = s; top = candidate; }
+export type AudioIntent = 'studio' | 'selectedEdition' | 'exactVideo';
+export interface RecordingEvidence {
+  id?: string;
+  source?: string;
+  title: string;
+  artist?: string;
+  artists?: string[];
+  artistIds?: (string | null)[];
+  artistCredits?: { name: string; id?: string | null; roles?: string[] }[];
+  requiredArtists?: string[];
+  album?: string;
+  durationSec?: number;
+  duration?: number;
+  isExplicit?: boolean;
+  explicit?: boolean;
+  isrc?: string;
+  language?: string;
+  subtitle?: string;
+  edition?: string;
+  isVideo?: boolean;
+  intent?: AudioIntent;
+  channel?: string;
+  uploader?: string;
+}
+
+const creditKey = (name: string) => normalize(stripTags(name)).normalize('NFD')
+  .replace(/(\p{Script=Latin})\p{M}+/gu, '$1').replace(NON_ALNUM, '');
+
+function creditKeys(row: RecordingEvidence) {
+  const names = row.artists?.length ? row.artists : splitArtists(row.artist);
+  return new Set(names.map(creditKey).filter(Boolean));
+}
+
+export function normalizeIsrc(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  const code = value.toUpperCase().replace(/[\s-]/g, '');
+  return /^[A-Z]{2}[A-Z0-9]{3}\d{7}$/.test(code) ? code : null;
+}
+
+/** Candidate index only. Version, artist, language and release still need checking. */
+export function recordingTitleKey(row: RecordingEvidence): string {
+  return parseTitle(stripTags(row.title).replace(/\s*\|\s*/g, ' | '), row.artist || row.artists?.join(', ')).core;
+}
+
+// Read the raw labels before removing packaging for the title comparison.
+// "Live While We're Young" is a title. "Song | Live" is a performance.
+function editionMarkers(row: RecordingEvidence) {
+  const markers = new Set<string>();
+  for (const [index, raw] of [row.title, row.album, row.edition, row.subtitle].entries()) {
+    if (!raw) continue;
+    const text = normalize(stripTags(raw)).replace(/\s*\|\s*/g, ' | ').replace(/(\w)[-–—](?=\w)/g, '$1 ');
+    for (const marker of parseTitle(text, row.artist).versions) markers.add(marker);
+    if (index >= 2) classify(text, markers, new Set());
+    if (/(?:^|[\s([])(?:live\s+(?:at|from|in concert|on tour)|concert|unplugged|eclipsa|re recorded|rehearsal|karaoke|acoustic|instrumental|radio edit|radio version|tour performance)\b/.test(text)
+        || /(?:\s|^)live$/.test(text)) {
+      for (const word of wordsOf(text)) if (VERSION_WORDS.has(word) || word === 'rehearsal') markers.add(word);
+      if (/\bre recorded\b/.test(text)) markers.add('re-recorded');
+    }
+    if (/\b(?:skit|dialogue|reaction|fanmade|tribute|performance group|as made famous|in the style of)\b/.test(text)) markers.add('alternate');
   }
-  return top;
+  return [...markers].sort().join('|');
+}
+
+export function audioIntent(row: RecordingEvidence): AudioIntent {
+  return row.intent ?? (editionMarkers(row) ? 'selectedEdition' : 'studio');
+}
+
+function releaseOf(row: RecordingEvidence) {
+  const title = stripTags(row.title);
+  const film = title.match(/(?:^|\|)\s*(?:from|ost|soundtrack)\s+["“]?([^|"”]+)/i)?.[1];
+  return film?.trim() || extractFilmContext(title, '') ||
+    extractFilmContext(stripTags(row.album), row.album);
+}
+
+function runtime(row: RecordingEvidence) {
+  const value = row.durationSec ?? row.duration;
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function explicitness(row: RecordingEvidence) {
+  return row.isExplicit ?? row.explicit ?? inferExplicit([row.title, row.edition, row.subtitle].join(' '), row.album);
+}
+
+/** Playback gate. Retrieval scores and availability never override a veto. */
+export function recordingEligibility(candidate: RecordingEvidence, target: RecordingEvidence) {
+  const reject = (reason: string) => ({ ok: false, score: 0, reason });
+  if (target.intent === 'exactVideo') {
+    return target.id && candidate.id === target.id
+      ? { ok: true, score: 1000, reason: 'exact-video' } : reject('media-id');
+  }
+  if (!candidate.title || !target.title) return reject('missing-title');
+  if (isBlacklisted(candidate.title, candidate.album, candidate.channel, candidate.uploader, candidate.edition, candidate.subtitle)) return reject('blacklist');
+  const code = normalizeIsrc(target.isrc), other = normalizeIsrc(candidate.isrc);
+  if (code && other && code !== other) return reject('isrc');
+  if (target.language && candidate.language && normalize(target.language) !== normalize(candidate.language)) return reject('language');
+  const wantEdit = explicitness(target), gotEdit = explicitness(candidate);
+  if (wantEdit != null && gotEdit != null && wantEdit !== gotEdit) return reject('explicit');
+  if (editionMarkers(target) !== editionMarkers(candidate)) return reject('edition');
+
+  const wantedRelease = releaseOf(target), gotRelease = releaseOf(candidate);
+  if (areSequelClash(wantedRelease, gotRelease) ||
+      areSequelClash(stripFilmPackaging(target.title), stripFilmPackaging(candidate.title))) return reject('sequel');
+  const release = !!albumKey(wantedRelease) && albumKey(wantedRelease) === albumKey(gotRelease);
+  if (wantedRelease && gotRelease && !release &&
+      [target, candidate].every(r => FILM_TAG_RE.test(r.title) || /\bsoundtrack\b/i.test(r.album))) return reject('film');
+
+  const a = recordingTitleKey(target), b = recordingTitleKey(candidate);
+  if (!a || !b || (a !== b && romajiOf(a) !== romajiOf(b) && !indicBridge(a, b))) return reject('title');
+  const wanted = creditKeys(target), got = creditKeys(candidate);
+  const features = new Set(extractRequiredFeatures(candidate.title).map(creditKey));
+  const required = [...extractRequiredFeatures(target.title), ...(target.requiredArtists || [])].map(creditKey);
+  if (required.some(key => !got.has(key) && !features.has(key))) return reject('feature');
+  if (!wanted.size || !got.size || ![...wanted].every(key => got.has(key) || features.has(key))) return reject('performer');
+
+  const start = runtime(target), end = runtime(candidate);
+  const drift = start && end ? Math.abs(start - end) : null;
+  const sameCode = !!code && code === other;
+  const corroborated = sameCode || release;
+  const videoMaster = target.isVideo && (corroborated || wanted.size >= 3);
+  if (drift == null && !corroborated) return reject('missing-runtime');
+  if (drift != null && drift > (corroborated ? 6 : 3) && !videoMaster) return reject('duration');
+  const reason = sameCode ? 'isrc' : videoMaster && drift > 6 ? 'video-master' : release ? 'release' : 'credits-runtime';
+  const score = (sameCode ? 500 : 0) + (release ? 100 : 0) + (wantEdit != null && gotEdit === wantEdit ? 20 : 0)
+    + (got.size === wanted.size ? 10 : 0) + (drift == null ? 0 : Math.max(0, 8 - drift));
+  return { ok: true, reason, score };
+}
+
+// A composer or writer can be common to multiple performances. An unspecified
+// role remains a performer, so an unlabelled second singer cannot disappear.
+const NON_PERFORMING_ROLE = /^(?:composer|music director|lyricist|songwriter|writer|producer|arranger|author|publisher)$/i;
+
+function recordingPerformers(row: RecordingEvidence) {
+  const credits = row.artistCredits?.length
+    ? row.artistCredits.filter(c => !c.roles?.length || c.roles.some(role => !NON_PERFORMING_ROLE.test(role.trim())))
+    : (row.artists?.length ? row.artists : splitArtists(row.artist)).map((name, i) => ({ name, id: row.artistIds?.[i] }));
+  const identifiers = new Map<string, string>();
+  for (const { name, id } of credits) {
+    if (!id) continue;
+    // A raw number only has meaning within its provider and entity type.
+    const match = /^(dz|deezer|apple|itunes|yt|saavn):(.+)$/.exec(String(id));
+    const provider = match?.[1] || row.source;
+    if (!provider) continue;
+    const namespace = provider === 'dz' ? 'deezer' : provider === 'apple' ? 'itunes' : provider;
+    const key = namespace + ':' + creditKey(name);
+    const value = match?.[2] || String(id);
+    if (identifiers.has(key) && identifiers.get(key) !== value) return null;
+    identifiers.set(key, value);
+  }
+  const album = typeof row.album === 'object' ? (row.album as {title?: string})?.title : row.album;
+  return { evidence: { ...row, album, artists: credits.map(c => c.name), artist: '' }, identifiers };
+}
+
+// "Remix" is a class of takes. Keep named remixers, languages, venues and
+// part numbers attached to their labels when comparing durable aliases.
+const LANGUAGE_LABEL = /^(?:hindi|punjabi|bhojpuri|haryanvi|marathi|tamil|telugu|kannada|malayalam|bengali|gujarati|urdu|english|spanish|french|german|portuguese|japanese|korean|mandarin|cantonese)$/;
+
+function takeNames(row: RecordingEvidence) {
+  const names = new Set<string>();
+  const segments = [row.edition, row.subtitle];
+  for (const raw of [row.title, row.album]) {
+    const text = normalize(stripTags(raw));
+    for (const m of text.matchAll(BRACKETED)) segments.push(m[1]);
+    segments.push(...text.replace(BRACKETED, ' ').split(/\s+[-–—]+\s+|\|/).slice(1));
+    if (/^live\s+(?:at|from|in)\b/.test(text)) segments.push(text);
+  }
+  for (const segment of segments) {
+    const words = wordsOf(normalize(stripTags(segment)).replace(/[-–—]/g, ' '));
+    if (LANGUAGE_LABEL.test(words.join(' ')) ||
+        (!NEUTRAL_SEGMENTS.has(words.join('')) && words.some(word => VERSION_WORDS.has(word)))) {
+      names.add(words.join(' '));
+    }
+  }
+  return [...names].sort().join('|');
+}
+
+/** A durable alias must work in both directions. Playback's one-way recovery
+ * from a film cut to the studio master is never evidence for joining the two. */
+export function recordingCompatibility(a: RecordingEvidence, b: RecordingEvidence): { ok: boolean; reason: string } {
+  const reject = (reason: string) => ({ ok: false, reason });
+  if (a.isVideo || b.isVideo || a.intent === 'exactVideo' || b.intent === 'exactVideo') return reject('video');
+  const left = recordingPerformers(a), right = recordingPerformers(b);
+  if (!left || !right) return reject('artist-id');
+  for (const [key, id] of left.identifiers) {
+    if (right.identifiers.has(key) && right.identifiers.get(key) !== id) return reject('artist-id');
+  }
+  const first = left.evidence, second = right.evidence;
+  const forward = recordingEligibility(first, second);
+  if (!forward.ok) return reject(forward.reason);
+  const reverse = recordingEligibility(second, first);
+  if (!reverse.ok) return reject(reverse.reason);
+  if (takeNames(first) !== takeNames(second)) return reject('edition');
+  const tail = (row: RecordingEvidence) => stripTags(row.title).split('|')[1]?.trim();
+  if (areSequelClash(tail(first), tail(second))) return reject('sequel');
+  if ([first, second].every(row => FILM_TAG_RE.test(row.title) || /^(?:from|soundtrack|ost)\s/i.test(tail(row))) &&
+      albumKey(releaseOf(first)) !== albumKey(releaseOf(second))) return reject('film');
+  if (forward.reason !== 'isrc') {
+    // An unmarked listing can be clean. Do not infer the explicit cut.
+    if ((explicitness(first) === true) !== (explicitness(second) === true)) return reject('uncertain-edit');
+    // Transliteration is useful for retrieval but an ambiguous consonant
+    // match and similar length alone cannot establish an alias.
+    if (forward.reason !== 'release' && recordingTitleKey(first) !== recordingTitleKey(second)) return reject('title');
+  }
+  return { ok: true, reason: forward.reason };
+}
+
+export function rankEligibleRecordings<T extends RecordingEvidence>(rows: T[], target: RecordingEvidence): T[] {
+  const ranked = rows.map(row => ({ row, decision: recordingEligibility(row, target) }))
+    .filter(hit => hit.decision.ok)
+    .sort((a, b) => b.decision.score - a.decision.score || (a.row.id || '').localeCompare(b.row.id || ''));
+  const accepted: T[] = [];
+  for (const { row, decision } of ranked) {
+    const compatible = accepted.every(other =>
+      recordingEligibility(row, other).ok && recordingEligibility(other, row).ok);
+    if (compatible) accepted.push(row);
+    else if (decision.score === ranked[0].decision.score) return [];
+  }
+  return accepted;
+}
+
+/** A video runtime is supporting evidence only after a recording match. */
+export function bestOfficialAudioForVideo(candidates, target) {
+  return rankEligibleRecordings(candidates, { ...target, isVideo: true })[0] ?? null;
 }
 
 /**
@@ -878,85 +1091,61 @@ export function matches(candidate, title, artist, durationSec = null) {
   return score(candidate, { title, artist, durationSec }) != null;
 }
 
-/* ================================================================== *
- *  Platform-noise sanitation, string proximity, and source quality    *
- * ================================================================== *
- *
- * The matcher above decides whether two catalogue rows are the same
- * recording. The four things below decide whether a row is worth
- * comparing at all — and they are what stops a search result from
- * being a bootleg, an AI cover, or a 40-second speed-up edit.
- */
-
 /**
- * Words that only ever describe the platform, never the recording.
- * A bracket holding nothing else is packaging and is taken off the title.
+ * Extract featured artists named in a title (e.g. "(feat. JENNIE)", "ft. A & B - Remix")
+ * without bleeding into trailing dash/pipe packaging or version markers.
  */
-const PLATFORM_WORDS = new Set([
-  'official', 'video', 'audio', 'lyric', 'lyrics', 'lyrical', 'visualizer', 'visualiser',
-  'hd', 'hq', '4k', 'full', 'song', 'songs', 'music', 'mv', 'teaser', 'trailer',
-  'premiere', 'exclusive', 'new', 'out', 'now', 'release', 'trending', 'color', 'coded',
-  'english', 'hindi', 'tamil', 'telugu', 'marathi', 'bengali', 'punjabi', 'kannada',
-  'malayalam', 'gujarati', 'urdu', 'korean', 'japanese', 'chinese', 'arabic',
-  'free', 'download', 'quality', 'remaster', 'remastered', 'version', 'single',
-  'lyricvideo', 'officialvideo', 'officialaudio', 'fullsong', 'fullvideo', 'fullaudio',
-]);
-
-/** A view/play/like count, a bitrate, or a date — never identity. */
-const METRIC_ASIDE = /^[\s\d.,]+\s*(?:[kmb]\+?)?\s*(?:views?|plays?|listeners?|subscribers?|likes?|fans?|kbps|mbps)?\s*$/i;
-
-/** Whether a bracketed aside is the platform's own labelling. */
-function isPackagingAside(inner) {
-  const text = normalize(inner).trim();
-  if (!text) return true;
-  if (METRIC_ASIDE.test(text)) return true;
-  const words = text.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
-  if (!words.length) return true;
-  return words.every(
-    (w) => PLATFORM_WORDS.has(w) || NOISE_WORDS.has(w) || VERSION_WORDS.has(w) || /^\d/.test(w),
-  );
+export function extractRequiredFeatures(rawTitle = '') {
+  const s = String(rawTitle || '').trim();
+  if (!s) return [];
+  const bracket = s.match(/[(\[]\s*(?:feat|ft|featuring)\.?\s+([^)\]]+)[)\]]/i);
+  const unbracketed = !bracket
+    ? s.match(/(?:^|\s)(?:feat|ft|featuring)\.?\s+([^\n\r)\]|]+?)(?=\s+[-–—|]+\s+|\s*$)/i)
+    : null;
+  const rawFeat = (bracket?.[1] || unbracketed?.[1] || '').trim();
+  if (!rawFeat) return [];
+  return splitArtists(rawFeat).filter((name) => !VERSION_WORDS.has(name.toLowerCase()));
 }
 
 /**
- * The title as two catalogues would both write it: no platform labels, no
- * film suffix, no feature credit, no view-count bracket.
- *
- * A file's packaging is not its identity. "(Official Video)" and
- * "(From \"Satyamev Jayate\")" describe where the recording was published,
- * not what it is — and a strict comparison read them as part of the title
- * and never matched anything.
- *
- * The original is returned when the stripping would empty the title: a
- * track really called "Video" keeps its name.
+ * Clean a user search query or noisy track label for catalog search APIs (Deezer / Apple / Saavn):
+ * drops platform packaging ("Official Video", "4K", "Full Song", "(From ...)") while preserving
+ * version markers (Remix, Live, Slowed, Acoustic) and featured artists.
  */
-export function sanitizeTitle(raw) {
-  const original = String(raw ?? '');
-  let text = normalize(original);
+export function cleanSearchQuery(raw = '') {
+  const original = String(raw ?? '').trim();
+  if (!original) return '';
+  let text = original
+    .normalize('NFKC')
+    .replace(CJK_OPEN, '(')
+    .replace(CJK_CLOSE, ')');
 
-  // The film a song comes from: From "Satyamev Jayate" / from Satyamev Jayate.
-  text = text.replace(/\bfrom\s+(?:"[^"]*"|'[^']*'|[^)\]|·]+)/gi, ' ');
-  // A feature credit belongs to the artist field, never the title.
-  text = text.replace(/\b(?:feat|ft|featuring)\b\.?\s+[^)\]|·]+/gi, ' ');
-  // Bracketed platform labels and feature metrics.
-  text = text.replace(/[\(\[]([^\)\]]*)[\)\]]/g, (whole, inner) => (isPackagingAside(inner) ? ' ' : whole));
-  // A tail after a pipe or a dash that is only a platform label.
-  text = text.replace(/[\s|]+(?:[\w\s]*\b)?(?:official\s+)?(?:music\s+)?(?:lyric\s*)?(?:videos?|audio|lyrics|visualizers?)\b[\s|]*$/i, ' ');
+  // Drop bracketed asides that contain only packaging / noise / "From <Movie>"
+  text = text.replace(/[(\[]([^()[\]]*)[)\]]/g, (whole, inner) => {
+    const words = wordsOf(inner.toLowerCase());
+    if (!words.length) return ' ';
+    if (/^\s*from\b/i.test(inner)) return ' ';
+    if (words.some((w) => VERSION_WORDS.has(w))) return whole;
+    if (words.every((w) => NOISE_WORDS.has(w) || /^\d{3,4}p?$/i.test(w))) return ' ';
+    return whole;
+  });
 
-  text = text.replace(/\s{2,}/g, ' ').trim();
-  return text || original;
-}
+  // Convert "Artist - Title" / "Title | Movie" separators into spaces while dropping pure noise tails
+  const segments = text.split(/\s*(?:\||[-–—]{1,2})\s+/).map((p) => p.trim()).filter(Boolean);
+  const kept = segments.filter((seg, idx) => {
+    if (idx === 0) return true;
+    const words = wordsOf(seg.toLowerCase());
+    if (!words.length) return false;
+    if (/^from\b/i.test(seg)) return false;
+    if (words.some((w) => VERSION_WORDS.has(w))) return true;
+    return !words.every((w) => NOISE_WORDS.has(w) || TRAILING_NOISE.has(w) || /^\d{3,4}p?$/i.test(w));
+  });
 
-/**
- * The artist as two catalogues would both write it. Only the platform's own
- * labelling comes off — the names themselves are identity and stay.
- */
-export function sanitizeArtist(raw) {
-  const original = String(raw ?? '');
-  let text = normalize(original);
-  text = text.replace(/[\(\[]([^\)\]]*)[\)\]]/g, (whole, inner) => (isPackagingAside(inner) ? ' ' : whole));
-  text = text.replace(/[\s|]+(?:[\w\s]*\b)?(?:official\s+)?(?:music\s+)?(?:videos?|audio|lyrics|visualizers?)\b[\s|]*$/i, ' ');
-  text = text.replace(/\s{2,}/g, ' ').trim();
-  return text || original;
+  const joined = (kept.length ? kept.join(' ') : text)
+    .replace(/\b(?:official\s+(?:music\s+)?(?:video|audio)|lyric\s+video|full\s+(?:song|video|audio)|hd|hq|4k)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return joined || original;
 }
 
 /* ---------------- string proximity (Levenshtein) ---------------- */

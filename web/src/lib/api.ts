@@ -1,13 +1,11 @@
 import { queryClient } from "./queryClient";
-import { exactCaptions, liveTrack } from "./types";
+import { albumTitle, exactCaptions, liveTrack } from "./types";
 /* api.ts — typed API client (thin fetch layer; TanStack React Query owns caching) */
 
-import {albumTitle} from "@/lib/types";
 import type {
   AlbumPage, AppleArtistArt, AppleMotionArt, ArtistPage, Card, GenreCategory, LyricsResult, Playlist,
-  SearchFilter, SearchPageResult, SearchResult, SearchRow, StreamResult, Track,
+  SearchFilter, SearchPageResult, SearchStatus, SearchResult, SearchRow, StreamResult, Track,
 } from './types';
-import { isVideoThumbnail } from './artwork';
 
 async function getJSON<T>(url: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(url, { signal, priority: url.startsWith("/api/stream?") ? "high" : "auto" });
@@ -26,15 +24,15 @@ export const api = {
     getJSON<SearchResult>(`/api/search?q=${enc(q)}&type=${enc(type)}`, signal),
 
   suggest: (q: string, signal?: AbortSignal) =>
-    getJSON<{ items: string[]; rows?: SearchRow[] }>(`/api/suggest?q=${enc(q)}`, signal),
+    getJSON<SearchStatus & { items: string[]; rows?: SearchRow[] }>(`/api/suggest?q=${enc(q)}`, signal),
 
-  /** The Search tab: one page of rows under a filter chip, in YouTube's order. */
+  /** The Search tab: one page of rows under a filter chip. */
   searchPage: (q: string, filter: SearchFilter, signal?: AbortSignal) =>
     getJSON<SearchPageResult>(`/api/search/page?q=${enc(q)}&filter=${enc(filter)}`, signal),
-  searchMore: (token: string, filter: SearchFilter, signal?: AbortSignal) =>
-    getJSON<SearchPageResult>(`/api/search/more?token=${enc(token)}&filter=${enc(filter)}`, signal),
+  searchMore: (q: string, token: string, filter: SearchFilter, signal?: AbortSignal) =>
+    getJSON<SearchPageResult>(`/api/search/more?q=${enc(q)}&token=${enc(token)}&filter=${enc(filter)}`, signal),
   typeahead: (q: string, signal?: AbortSignal) =>
-    getJSON<{ rows: SearchRow[] }>(`/api/search/typeahead?q=${enc(q)}`, signal),
+    getJSON<SearchStatus & { rows: SearchRow[] }>(`/api/search/typeahead?q=${enc(q)}`, signal),
 
   saavnSearch: (q: string, signal?: AbortSignal) =>
     getJSON<{ results: Track[] }>(`/api/saavn/search?q=${enc(q)}`, signal),
@@ -46,19 +44,24 @@ export const api = {
       title: track.title || '',
       artist: (track.artists || []).join(', '),
       album: albumTitle(track) || '',
-      duration: track.duration ? String(track.duration) : '',
+      duration: String(track.durationSec || track.duration || ''),
     });
     if (warm === "next" && !(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData &&
         !matchMedia("(prefers-reduced-data: reduce)").matches) p.set("next","1");
-    if (track.explicit === true) p.set('explicit', '1');
+    if (typeof track.explicit === 'boolean') p.set('explicit', track.explicit ? '1' : '0');
+    if (track.recordingId) p.set('recordingId', track.recordingId);
+    if (track.language) p.set('language', track.language);
+    if (track.edition) p.set('edition', track.edition);
+    if (track.subtitle) p.set('subtitle', track.subtitle);
     if (supportsOpusMse()) p.set('codec', 'opus');
-    if (track.source === 'saavn') p.set('source', 'saavn');
+    if (track.source) p.set('source', track.source);
+    if (track.isrc) p.set('isrc', track.isrc);
     if (track.officialVideoId === track.id) p.set('omv', '1');
     if (track.playlistItem || track.fromPlaylist) p.set('playlist', '1');
-    else if((liveTrack(track) || track.mvVideoId===track.id) && track.source==='yt')p.set('videoAudio','1');
-    // An upload or video-still track is not a guaranteed studio recording:
-    // resolve its official studio song recording before streaming.
-    if (track.isUpload || track.isVideo || isVideoThumbnail(track.thumb)) p.set('upload', '1');
+    // A deliberately selected video keeps its own audio even in a playlist.
+    // An ordinary playlist OMV has only officialVideoId and still prefers studio audio.
+    if (liveTrack(track)) p.set('videoAudio', '1');
+    if (track.isUpload || track.isVideo) p.set('upload', '1');
     if (refresh) p.set('refresh', '1');
     return getJSON<StreamResult>((warm?warmPath:'/api/stream')+'?'+p, signal);
   },
@@ -74,6 +77,10 @@ export const api = {
       album: albumTitle(track) || '',
       duration: track.duration ? String(track.duration) : '',
     });
+    for (const field of ['recordingId','revision','albumId','edition','subtitle','language'] as const) {
+      if (track[field]) p.set(field, String(track[field]));
+    }
+    if (typeof track.explicit === 'boolean') p.set('explicit', track.explicit ? '1' : '0');
     if(exactCaptions(track)) p.set('live','1');
     if (track.source === 'yt') p.set('videoId', track.id);
     if(track.isrc) p.set('isrc',track.isrc);
@@ -113,6 +120,7 @@ export const api = {
       album: albumTitle(track) || '',
       duration: track.duration ? String(track.duration) : '',
     });
+    if (track.source === 'yt' && /^[\w-]{11}$/.test(track.id)) p.set('omv', track.id);
     return getJSON<{ thumb: string | null; candidates?: { source: string; thumb: string; album?: string | null }[] }>(
       `/api/artwork?${p}`,
       signal,
@@ -138,8 +146,8 @@ export const api = {
   appleArtist: (name: string, signal?: AbortSignal) =>
     getJSON<AppleArtistArt>(`/api/apple-artist?name=${enc(name)}`, signal),
   /** Extra HD pictures of an artist (Deezer, JioSaavn) for the slow slideshow. */
-  artistImages: (name: string, signal?: AbortSignal) =>
-    getJSON<{ images: string[] }>(`/api/artist-images?name=${enc(name)}`, signal),
+  artistImages: (name: string, id: string, signal?: AbortSignal) =>
+    getJSON<{ images: string[] }>(`/api/artist-images?name=${enc(name)}&id=${enc(id)}`, signal),
   appleMotion: (track: Track, signal?: AbortSignal) => {
     const p = new URLSearchParams({
       title: track.title || '',

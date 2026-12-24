@@ -24,6 +24,7 @@
 
 import { safeFetch, UA, TTLCache, AsyncResolver } from './cache.ts';
 import { mapSaavnTrack } from './saavn.ts';
+import { stripTags } from './normalize.ts';
 
 const API = 'https://www.jiosaavn.com/api.php';
 
@@ -66,15 +67,6 @@ const imageOf = (row) => {
   if (!url) return null;
   return String(url).replace(/-(50x50|150x150|500x500)(\.\w+)?$/, '') + '-500x500.jpg';
 };
-
-const stripTags = (value) =>
-  String(value ?? '')
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&#039;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .trim();
 
 /** Only the song rows: these feeds also carry playlists and albums. */
 const songRows = (rows) => asArray(rows).filter((row) => row?.type === 'song' && row?.id);

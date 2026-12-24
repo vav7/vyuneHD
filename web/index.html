@@ -1,8 +1,6 @@
 <!doctype html>
 <html lang="en" data-vy-theme="dark">
   <head>
-<link rel="preload" href="/assets/fonts/sf-pro-display-regular.woff2" as="font" type="font/woff2" crossorigin />
-<link rel="preload" href="/assets/fonts/sf-pro-display-bold.woff2" as="font" type="font/woff2" crossorigin />
 <link rel="preload" href="/assets/fonts/InterVariable.woff2" as="font" type="font/woff2" crossorigin />
 
 
@@ -10,7 +8,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" content="#050505" />
+    <meta name="theme-color" content="#141416" />
     <meta name="description" content="VYUNE — feel every frequency. Premium music playback with vivid artwork and synced lyrics." />
     <title>VYUNE — Feel Every Frequency</title>
     <link rel="icon" href="/favicon.svg" />
@@ -19,10 +17,10 @@
     <link rel="preconnect" href="https://yt3.googleusercontent.com" />
     <script>if(location.pathname==="/"){const link=document.createElement("link");link.rel="preload";link.href="/api/home";link.as="fetch";link.crossOrigin="anonymous";document.head.append(link)}</script>
 
-    <script>try{const root=document.documentElement;const light=localStorage.getItem("vy-theme")==="light";root.dataset.vyTheme=light?"light":"dark";root.classList.toggle("dark",!light)}catch{}</script>
+    <script>try{const root=document.documentElement;const light=localStorage.getItem("vy-theme")==="light";root.toggleAttribute("data-opaque",localStorage.getItem("vy-opaque")==="true"||matchMedia("(prefers-reduced-transparency: reduce), (prefers-contrast: more), (forced-colors: active)").matches);root.dataset.vyTheme=light?"light":"dark";root.classList.toggle("dark",!light)}catch{}</script>
     <style>
-      :root{color-scheme:dark;--b-bg:#050505}
-      :root[data-vy-theme="light"]{color-scheme:light;--b-bg:#fff}
+      :root{color-scheme:dark;--b-bg:#141416}
+      :root[data-vy-theme="light"]{color-scheme:light;--b-bg:#f7f7f8}
       html,body{margin:0;height:100%;background:var(--b-bg);color:var(--vy-ink,CanvasText);overflow-x:hidden}
     </style>
     <!--VY_ASSETS-->

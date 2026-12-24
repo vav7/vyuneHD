@@ -29,6 +29,7 @@
  */
 
 import { AsyncResolver, TTLCache, safeFetch } from './cache.ts';
+import { parseExplicit, splitArtists } from './normalize.ts';
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
@@ -420,232 +421,6 @@ export async function trackMotionArt({ title, artist, album }) {
   });
 }
 
-/**
- * Apple's own music video for the playing recording, if there is one.
- *
- * Apple files a ~30 second preview of every music video under `previews`
- * (a plain mp4 on its own CDN). The song's title must agree with the video's
- * and the artist must share a name — a cover, a live cut or a "making of"
- * with the same words is not the recording that is playing.
- */
-const musicVideoCache = new AsyncResolver(new TTLCache({ max: 256, ttl: 24 * 3600_000 }), { ttl: 24 * 3600_000, negativeTtl: 3600_000 });
-
-export function hdVideoUrl(rawUrl) {
-  if (!rawUrl || typeof rawUrl !== 'string') return null;
-  return rawUrl;
-}
-
-export function videoPreview(video, title) {
-  const attributes = video?.attributes;
-  const preview = (attributes?.previews || []).find((item) => typeof item?.url === 'string' && /^https?:\/\//i.test(item.url));
-  if (!attributes || !preview) return null;
-  const width = Number(attributes.artwork?.width);
-  const height = Number(attributes.artwork?.height);
-  const rawUrl = preview.hlsUrl && /^https?:\/\//i.test(preview.hlsUrl) ? preview.hlsUrl : preview.url;
-  return {
-    url: hdVideoUrl(rawUrl),
-    aspect: width > 0 && height > 0 ? width / height : 16 / 9,
-    title: attributes.name || title,
-    provider: 'apple',
-  };
-}
-
-/** What kind of cut a video is, from its own title. null = not a music video at all. */
-export function videoLabel(name) {
-  const n = String(name || '');
-  if (/behind the scenes|making of|\bbts\b|teaser|trailer|interview|reaction|tutorial|dance practice/i.test(n)) return null;
-  if (/visuali[sz]er/i.test(n)) return 'Visualizer';
-  if (/director'?s?\s*cut/i.test(n)) return "Director's Cut";
-  if (/alternate|alternative|\balt\b|extended|uncut|unreleased|version 2|short film|remix/i.test(n)) return 'Alternate Version';
-  if (/lyric/i.test(n)) return 'Lyric Video';
-  if (/\blive\b|concert|acoustic|unplugged/i.test(n)) return 'Live';
-  return 'Music Video';
-}
-export const LABEL_ORDER = ['Music Video', "Director's Cut", 'Alternate Version', 'Visualizer', 'Live', 'Lyric Video'];
-
-/** Strips artist prefixes, remaster/re-release tails, version descriptors, brackets, and extraneous noise. */
-export function cleanTrackTitle(raw, artists = []) {
-  let t = String(raw || '').trim();
-  const artistList = Array.isArray(artists) ? artists : [artists];
-  for (const a of artistList) {
-    const artistStr = String(a || '').trim();
-    if (!artistStr) continue;
-    if (t.toLowerCase().startsWith(artistStr.toLowerCase())) {
-      const rest = t.slice(artistStr.length).replace(/^[\s–—\-:|]+/, '');
-      if (rest) {
-        t = rest;
-        break;
-      }
-    }
-  }
-  const cleaned = t
-    .replace(/\s*[-–—]\s*(?:[0-9]{4}\s*)?(?:remaster(?:ed)?|re-?release|single|version|live|official(?:\s*music)?\s*video|film version|director'?s?\s*cut|extended|alternate|alternative|uncut|hd|4k|mix|deluxe|anniversary|edit|mono|stereo|bonus|acoustic|visuali[sz]er).*$/i, '')
-    .replace(/\s*[([](?:from|feat\.?|ft\.?|with|official|audio|video|lyrics?|remaster(?:ed)?|[0-9]{4}\s*remaster|director'?s?\s*cut|extended|alternate|alternative|uncut|visuali[sz]er|hd|4k)[^)\]]*[)\]]/gi, '')
-    .trim();
-  return cleaned || t;
-}
-
-function videoResolutionScore(url) {
-  const u = String(url || '');
-  if (/\.m3u8/i.test(u)) return 1000;
-  if (/1920w|1080/i.test(u)) return 900;
-  if (/1280w|720w|720/i.test(u)) return 700;
-  if (/640x|640w|480/i.test(u)) return 500;
-  return 300;
-}
-
-function isMatchingVideoTitle(videoTitle, targetTitleKey) {
-  const vClean = cleanTrackTitle(videoTitle);
-  const vKey = motionTitleKey(vClean);
-  if (!vKey || !targetTitleKey) return false;
-  return vKey === targetTitleKey || motionTitleKey(videoTitle) === targetTitleKey;
-}
-
-/**
- * Every Apple music video that belongs to this song — the official one, its
- * director's cut, an alternate or extended version, visualizer — most official & HD first.
- */
-export async function trackMusicVideos({ title, artists = [], album = '', channel = '' }) {
-  let list = (Array.isArray(artists) ? artists : [artists]).map((a) => String(a || '').trim()).filter(Boolean);
-  const rawTitle = String(title || '');
-  const dashMatch = rawTitle.match(/^([^–—\-:|]+)\s*[-–—:|]\s*(.+)$/);
-  if (!list.length) {
-    if (dashMatch) list = [dashMatch[1].trim()];
-    else if (channel) list = [channel.replace(/\s*[-–|]\s*(?:topic|vevo)\s*$/i, '').trim()];
-  }
-  const bare = cleanTrackTitle(title, list);
-  const titleKey = motionTitleKey(bare) || motionTitleKey(title);
-  if (!titleKey || !list.length) return [];
-  const albumKey = motionTitleKey(cleanTrackTitle(album));
-  const cacheKey = `mvs7:${titleKey}|${list.map(normalizeName).sort().join('+')}`;
-  return musicVideoCache.resolve(cacheKey, async () => {
-    const joined = list.join(', ');
-    const terms = [...new Set([
-      `${list[0]} ${bare}`,
-      bare,
-      `${list[0]} ${bare} visualizer`,
-      album ? `${bare} ${cleanTrackTitle(album)}` : null,
-      list[1] ? `${list[1]} ${bare}` : null,
-    ].filter(Boolean))];
-    const found = new Map();
-
-    const considerItem = (name, rawUrl, artistName, collectionName, storefront) => {
-      if (!rawUrl || !name) return;
-      const label = videoLabel(name);
-      if (!label) return;
-      if (!isMatchingVideoTitle(name, titleKey)) return;
-      const sameArtist = motionMatchesArtist(joined, artistName);
-      const sameFilm = albumKey && motionTitleKey(cleanTrackTitle(collectionName)) === albumKey;
-      if (!sameArtist && !sameFilm) return;
-      const finalUrl = hdVideoUrl(rawUrl);
-      if (!finalUrl) return;
-
-      const resScore = videoResolutionScore(finalUrl);
-      const existing = found.get(finalUrl);
-      if (!existing || resScore > (existing.score || 0)) {
-        found.set(finalUrl, {
-          url: finalUrl,
-          aspect: 16 / 9,
-          title: name || title,
-          label,
-          official: label === 'Music Video',
-          provider: 'apple',
-          storefront,
-          score: resScore,
-        });
-      }
-    };
-
-    // 1. iTunes Search API (parallelized across countries and terms for fast ~400ms loading)
-    const itunesQueries = [];
-    for (const country of ['us', 'in']) {
-      for (const term of terms) {
-        const itunesUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=musicVideo&country=${country}&limit=15`;
-        itunesQueries.push(
-          safeFetch(itunesUrl, { timeout: 4500 })
-            .then(async (res) => {
-              if (!res?.ok) return;
-              const data = await res.json().catch(() => null);
-              for (const item of data?.results || []) {
-                considerItem(item.trackName, item.previewUrl, item.artistName, item.collectionName, country);
-              }
-            })
-            .catch(() => null),
-        );
-      }
-    }
-
-    // 2. Apple Music Catalog API in parallel (for direct linked music-videos, adaptive HLS, & visualizers)
-    const catalogQuery = (async () => {
-      try {
-        const token = await appleCatalogToken();
-        if (!token) return;
-        const catalogFetches = ['us', 'in'].map(async (sf) => {
-          const searchUrl = `${APPLE_CATALOG}/${sf}/search?term=${encodeURIComponent(list[0] + ' ' + bare)}&types=songs,music-videos&limit=15&include=music-videos`;
-          const body = await appleCatalogGet(searchUrl, token);
-          if (!body) return;
-          for (const video of body.results?.['music-videos']?.data || []) {
-            const hit = videoPreview(video, title);
-            if (hit?.url) {
-              considerItem(video.attributes?.name, hit.url, video.attributes?.artistName, video.attributes?.albumName, sf);
-            }
-          }
-          for (const song of body.results?.songs?.data || []) {
-            const songName = song?.attributes?.name;
-            if (!songName || !isMatchingVideoTitle(songName, titleKey)) continue;
-            for (const link of (song.relationships?.['music-videos']?.data || []).slice(0, 4)) {
-              const detail = await appleCatalogGet(`${APPLE_CATALOG}/${sf}/music-videos/${link.id}`, token);
-              const v = detail?.data?.[0];
-              const hit = videoPreview(v, title);
-              if (hit?.url) {
-                considerItem(v?.attributes?.name, hit.url, v?.attributes?.artistName, v?.attributes?.albumName, sf);
-              }
-            }
-          }
-        });
-        await Promise.allSettled(catalogFetches);
-      } catch {
-        // ignore
-      }
-    })();
-
-    await Promise.allSettled([...itunesQueries, catalogQuery]);
-
-    // Deduplicate: keep highest resolution HD version of identical cut,
-    // while preserving distinct alternate cuts, visualizers, and live takes.
-    const sortedRaw = [...found.values()].sort((a, b) => {
-      const orderA = LABEL_ORDER.indexOf(a.label);
-      const orderB = LABEL_ORDER.indexOf(b.label);
-      if (orderA !== orderB) return orderA - orderB;
-      return (b.score || 0) - (a.score || 0);
-    });
-
-    const dedupedByCut = new Map();
-    for (const v of sortedRaw) {
-      const cutKey = `${v.label}|${normalizeName(v.title)}`;
-      if (!dedupedByCut.has(cutKey)) {
-        dedupedByCut.set(cutKey, v);
-      }
-    }
-
-    const seenUrls = new Set();
-    const out = [];
-    for (const v of dedupedByCut.values()) {
-      if (!seenUrls.has(v.url)) {
-        seenUrls.add(v.url);
-        out.push(v);
-      }
-    }
-    return out.length ? out : null;
-  });
-}
-
-/** The first (official) video only — kept for callers that want one. */
-export async function trackMusicVideo({ title, artist }) {
-  const videos = await trackMusicVideos({ title, artists: String(artist || '').split(/,|&/).map((a) => a.trim()) }).catch(() => null);
-  return videos?.[0] || null;
-}
-
 /** The artist page for a name, using Apple Music's Catalog API first (avoids iTunes 403 throttling). */
 async function findArtistPage(name, tokenPromise) {
   const key = normalizeName(name);
@@ -967,18 +742,21 @@ export async function appleChartSongs(limit = 20) {
     );
     const rawList = res?.results?.songs?.[0]?.data || [];
     return rawList
-      .map((s, idx) => {
+      .filter(row => /^\d+$/.test(row?.id))
+      .map((s) => {
         const attr = s.attributes || {};
         const art = attr.artwork?.url;
         const thumb = art ? art.replace('{w}x{h}', '800x800') : null;
         return {
-          id: `apple:${s.id || idx}`,
+          id: `apple:${s.id}`,
+          appleMusicId: s.id ? String(s.id) : undefined,
           title: attr.name || '',
-          artists: attr.artistName ? [attr.artistName] : [],
+          artists: splitArtists(attr.artistName || ''),
           album: attr.albumName || '',
           duration: Math.round((attr.durationInMillis || 0) / 1000),
           thumb,
-          explicit: attr.contentRating === 'explicit',
+          explicit: parseExplicit(attr.contentRating),
+          isrc: attr.isrc || null,
           source: 'apple',
         };
       })
@@ -1036,18 +814,21 @@ export async function appleAlbumPage(rawId) {
     const thumb = art ? art.replace('{w}x{h}', '600x600') : null;
     const rawTracks = al.relationships?.tracks?.data || [];
     const tracks = rawTracks
-      .map((t, idx) => {
+      .filter(row => /^\d+$/.test(row?.id))
+      .map((t) => {
         const ta = t.attributes || {};
         const tart = ta.artwork?.url || art;
         return {
-          id: `apple:${t.id || idx}`,
+          id: `apple:${t.id}`,
+          appleMusicId: t.id ? String(t.id) : undefined,
           title: ta.name || '',
-          artists: ta.artistName ? [ta.artistName] : attr.artistName ? [attr.artistName] : [],
+          artists: splitArtists(ta.artistName || attr.artistName || ''),
           album: attr.name || '',
           albumId: `apple_al:${id}`,
           duration: Math.round((ta.durationInMillis || 0) / 1000),
           thumb: tart ? tart.replace('{w}x{h}', '600x600') : thumb,
-          explicit: ta.contentRating === 'explicit',
+          explicit: parseExplicit(ta.contentRating),
+          isrc: ta.isrc || null,
           source: 'apple',
         };
       })

@@ -42,7 +42,9 @@
   bottom: max(17%, 118px);
 }
 @media (max-width: 639px) {
-  .artist-banner[data-motion="true"] { margin-top: -52px; }
+  .artist-page {padding-bottom:calc(164px + var(--safe-bottom))}
+  .artist-banner[data-motion="true"] { margin-top: calc(-52px - env(safe-area-inset-top)); }
+  .artist-banner[data-motion="true"] .artist-title {bottom:calc(142px + var(--safe-bottom))}
   .artist-banner[data-motion="true"] .artist-back { top: 66px; }
 }
 .artist-title {
@@ -194,8 +196,8 @@
     gap: 14px;
   }
   .artist-actions button {
-    width: 38px;
-    height: 38px;
+    width: 44px;
+    height: 44px;
   }
   .artist-actions .artist-play {
     order: -1;

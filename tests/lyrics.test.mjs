@@ -164,6 +164,30 @@ const shapedVeryLong = present({
 });
 assert.ok(shapedVeryLong.lines.every((l) => l.text.map((p) => p.text).join('').trim().length >= 14), 'no short orphan tail');
 
+const { coreOf: lyricsCoreOf, isThisSong: verifyLyricsSong } = await import('../server/lyrics/verify.ts');
+assert.equal(lyricsCoreOf('Arijit Singh - Tum Hi Ho', 'Arijit Singh'), 'tum hi ho');
+assert.equal(
+  verifyLyricsSong(
+    { title: 'Tera Mera Rishta - New Version (From "Awarapan 2")', artist: 'Vishal Mishra', durationSec: 356, album: 'Awarapan: The Complete Soundtrack' },
+    { title: 'Tera Mera Rishta - New Version', artist: 'Vishal Mishra', duration: 356, album: 'Awarapan 2 (Original Motion Picture Soundtrack)' },
+  ),
+  true,
+);
+assert.equal(
+  verifyLyricsSong(
+    { title: 'Tum Hi Ho', artist: 'Arijit Singh', durationSec: 262 },
+    { title: 'Tum Hi Ho (Radio Edit)', artist: 'Mithoon', duration: 262 },
+  ),
+  true,
+);
+assert.equal(
+  verifyLyricsSong(
+    { title: 'Tum Hi Ho (Remix)', artist: 'Arijit Singh', durationSec: 262 },
+    { title: 'Tum Hi Ho', artist: 'Arijit Singh', duration: 262 },
+  ),
+  false,
+);
+
 console.log('lyrics tests passed');
 process.exit(0);
 

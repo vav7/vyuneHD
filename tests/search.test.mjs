@@ -116,25 +116,30 @@ const results = mergeSearchPages([[
   synthetic, slowed, spam, recording('duplicate', 'After Midnight (Official Audio)'), official,
 ], [
   recording('second-id', 'After Midnight', { duration: 202 }),
-  recording('original', 'Another Title'),
   recording('explicit', 'After Midnight', { explicit: true }),
   recording('other', 'After Midnight', { artists: ['Sol'] }),
   recording('longer', 'After Midnight', { duration: 272 }),
 ]], 'after midnight nova');
 assert.deepEqual(results.map(r => r.track.id), ['original', 'edit', 'explicit', 'longer', 'other']);
-assert.equal(mergeSearchPages([[official, synthetic]], 'After Midnight ai cover')[0], synthetic);
-assert.equal(mergeSearchPages([[official, slowed]], 'After Midnight slowed')[0], slowed);
+assert.equal(mergeSearchPages([[official, synthetic]], 'After Midnight ai cover')[0].track.id, synthetic.track.id);
+assert.equal(mergeSearchPages([[official, slowed]], 'After Midnight slowed')[0].track.id, slowed.track.id);
 assert.equal(mergeSearchPages([[recording('s','सफर'), recording('t','सफ़र')]], 'सफर').length, 2);
 assert.equal(parseSearchPage({contents:[row({browseId:'MPREb_4',pageType:'MUSIC_PAGE_TYPE_ALBUM',title:'Video Games',byline:['Album',sep,'Lana Del Rey']})]}).rows.length,1);
 assert.equal(topMatches(results).length, 2);
+// A changing provider reference is quarantined. It cannot establish new aliases.
+const changed = mergeSearchPages([
+  [recording('changing', 'Blue'), recording('duplicate-blue', 'Blue')],
+  [recording('changing', 'Another Title')],
+]);
+assert.deepEqual(changed.map(row => row.track.id), ['changing', 'duplicate-blue']);
+assert.equal(changed[0].track.status, 'conflict');
+assert.notEqual(changed[0].track.recordingId, changed[1].track.recordingId);
 import {filterPage} from '../server/search.ts';
 assert.ok(filterPage(all,'artists').rows.every(r=>r.item?.kind==='artist'));
 assert.deepEqual(filterPage(vids,'videos').rows.map(r=>r.track.id),['vid1']);
 assert.equal(normalizeFilter('constructor'),'all');
 const artistSongs = ['First','Second','Third'].map(t => recording(t,t));
-assert.deepEqual(mergeSearchPages([[recording('lookalike','Nova',{artists:['Else']}),...artistSongs]],'Nova'),artistSongs);
+assert.deepEqual(mergeSearchPages([[recording('lookalike','Nova',{artists:['Else']}),...artistSongs]],'Nova').map(r => r.track.id),artistSongs.map(r => r.track.id));
 const mixedCredits = parseSearchPage({contents:[row({videoId:'mixed', title:'Example', byline:[link('Song','UCbad','MUSIC_PAGE_TYPE_ARTIST'),sep,link('Nova','UCgood','MUSIC_PAGE_TYPE_ARTIST')]})]});
 assert.deepEqual(mixedCredits.rows[0].track.artistIds,['UCgood']);
 console.log('search.test.mjs: ok');
-
-

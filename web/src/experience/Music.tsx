@@ -1,7 +1,8 @@
+import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { api } from "@/lib/api";
 import { RailControls } from "./RailControls";
-import { useLayoutEffect, lazy, Suspense, useState, Fragment, useRef } from "react";
+import { useEffect, useLayoutEffect, lazy, Suspense, useState, Fragment, useRef } from "react";
 const LongList = lazy(() => import("./LongList"));
 
 import {
@@ -21,7 +22,8 @@ import {
   hrefFor,
   formatDuration,
 } from "@/components/music/links";
-import { artworkSources, ownsArtwork } from "@/lib/artwork";
+import { artworkSources, isVideoThumbnail, ownsArtwork } from "@/lib/artwork";
+import { getCachedArtwork, subscribeArtwork, warmTrackArtwork } from "@/lib/artworkCache";
 import { playerStore as p, trackArtwork } from "@/store/player";
 import type { Track, Card } from "@/lib/types";
 import { tap } from "./haptics";
@@ -43,6 +45,7 @@ export function artistHover(id?: string) {
   return {
     onPointerEnter: (event: React.PointerEvent) => {
       const target = event.currentTarget;
+      warmArtist(id);
       timer = window.setTimeout(() => {
         if (!target.isConnected || !target.matches(":hover")) return;
         void queryClient.prefetchQuery({
@@ -50,7 +53,7 @@ export function artistHover(id?: string) {
           queryFn: ({signal}) => api.artist(id, signal),
           retry: false,
         });
-      }, 120);
+      }, 80);
     },
     onPointerLeave: () => clearTimeout(timer),
   };
@@ -115,6 +118,16 @@ export function Credits({ track: t }: { track: Track }) {
     </span>
   );
 }
+export function SuggestionPortrait({item}: {item: Card}) {
+  const portrait = useQuery({
+    queryKey: ["artist-images", item.id, item.title],
+    queryFn: ({signal}) => api.artistImages(item.title, item.id, signal),
+    enabled: !item.thumb,
+    staleTime: 86400000, retry: false,
+  });
+  return <Art item={{...item, thumb: item.thumb || portrait.data?.images?.[0]}} size={42} />;
+}
+
 export function Art({
   item,
   size = 212,
@@ -122,8 +135,16 @@ export function Art({
   item: Track | Card;
   size?: number;
 }) {
+  const [decoded, setDecoded] = useState("");
   const [failed, setFailed] = useState<string[]>([]);
+  const [, bump] = useState(0);
   const original = "artists" in item ? ownsArtwork(item) : item.kind === "playlist";
+  const needsUpgrade = "artists" in item && !original && isVideoThumbnail(item.thumb);
+  useEffect(() => {
+    if (!needsUpgrade) return;
+    if (!getCachedArtwork(item)) void warmTrackArtwork(item);
+    return subscribeArtwork(() => bump((n) => n + 1));
+  }, [needsUpgrade, item]);
   const url = (original || !("artists" in item) ? item.thumb : trackArtwork(item)) || "";
   const src = artworkSources(
     url,
@@ -132,16 +153,26 @@ export function Art({
     "source" in item && item.source === "yt" ? item.id : undefined,
     original,
   ).find((candidate) => !failed.includes(candidate));
+  const compact = size === 900 && src && src !== decoded
+    ? artworkSources(url, 120, item.thumb, "source" in item && item.source === "yt" ? item.id : undefined, original)[0]
+    : undefined;
   return src ? (
-    <img
-      referrerPolicy="no-referrer"
-      decoding="async"
-      fetchPriority={size >= 500 ? "high" : "auto"}
-      loading={size >= 500 ? "eager" : "lazy"}
-      src={src}
-      alt=""
-      onError={() => setFailed((old) => [...old, src])}
-    />
+    <>
+      {compact && compact !== src && <img className="art-placeholder" src={compact} alt="" referrerPolicy="no-referrer" />}
+      <img
+        onLoad={size === 900 ? event => {
+          const image = event.currentTarget;
+          void image.decode().then(() => setDecoded(src), () => {});
+        } : undefined}
+        referrerPolicy="no-referrer"
+        decoding="async"
+        fetchPriority={size >= 500 ? "high" : "auto"}
+        loading={size >= 500 ? "eager" : "lazy"}
+        src={src}
+        alt=""
+        onError={() => setFailed((old) => [...old, src])}
+      />
+    </>
   ) : (
     <Music2 />
   );
@@ -170,11 +201,12 @@ export function hoverWarm(track: Track) {
   };
 }
 export function Tracks({
-  tracks,
+  tracks, playbackTracks,
   queue = false,
   numbered = false, initialScroll = 0, playlist = false,
 }: {
   tracks: Track[];
+  playbackTracks?: Track[];
   queue?: boolean;
   numbered?: boolean; initialScroll?: number; playlist?: boolean;
 }) {
@@ -200,12 +232,19 @@ export function Tracks({
         0,
       )
     : 0;
+  const seen = new Map<string, number>();
+  const queueKeys = queue ? tracks.map(track => {
+    const occurrence = seen.get(track.id) ?? 0;
+    seen.set(track.id, occurrence + 1);
+    return track.id + ":" + occurrence;
+  }) : undefined;
   const row = (t: Track, i: number) => (
     <div
-      key={t.id + "-" + i}
+      key={queueKeys?.[i] ?? t.id + "-" + i}
       data-popular={numbered && !!t.playCount && t.playCount === mostPlayed}
       className="track-row"
       {...hoverWarm(t)}
+      aria-current={queue && p.index === i ? "true" : undefined}
       data-queue={queue} data-playlist={playlist}
       data-current={queue ? p.index === i : p.current?.id === t.id}
     >
@@ -220,6 +259,7 @@ export function Tracks({
           onClick={() => {
             tap();
             if (queue) p.jump(i);
+            else if (playbackTracks) p.playQueue(playbackTracks, playbackTracks.indexOf(t));
             else p.playQueue(tracks, i);
             if (t.isVideo || t.mvVideoId === t.id) p.setFullscreen(true);
           }}
@@ -234,6 +274,7 @@ export function Tracks({
         )}
         <span>
           <strong>
+            {(queue ? p.index === i : p.current?.id === t.id) && <span className="playing-indicator" role="img" aria-label="Current song"><i/><i/><i/></span>}
             {t.title} {t.explicit && <sup className="explicit">E</sup>}
           </strong>
           <small>
@@ -286,8 +327,8 @@ export function Tracks({
       <Suspense fallback={<p>Loading tracks…</p>}>
         {undo}
         <LongList
-          initialScroll={initialScroll} height={numbered ? 46 : playlist || queue ? 54 : 58}
-          count={tracks.length}
+          initialScroll={initialScroll} height={playlist || queue ? 54 : 58}
+          keys={queueKeys} count={tracks.length}
           row={(i) => row(tracks[i], i)}
         />
       </Suspense>
@@ -310,7 +351,19 @@ export function Shelf({
   items: (Card | Track)[];
 }) {
   const list = useRef<HTMLDivElement>(null);
-  const [expanded,setExpanded]=useState(false);
+  const [expanded,setExpanded] = useState(() => {
+    const shelf = history.state?.shelf;
+    return shelf?.title === title && !!shelf.expanded;
+  });
+  useLayoutEffect(() => {
+    const shelf = history.state?.shelf;
+    if (!list.current || shelf?.title !== title) return;
+    const item = items.findIndex(item => item.id === shelf.id);
+    if (item < 0) return;
+    list.current.scrollLeft = shelf.left;
+    list.current.children[item]?.querySelector("button")?.focus({preventScroll:true});
+    history.replaceState({...history.state, shelf:undefined}, "");
+  }, [title,items]);
   if (!items.length) return null;
   return (
     <section
@@ -340,6 +393,9 @@ export function Shelf({
                   if (item.isVideo || item.mvVideoId === item.id) p.setFullscreen(true);
                   return;
                 }
+                history.replaceState({...history.state, shelf:{
+                  title, expanded, id:item.id, left:list.current?.scrollLeft ?? 0
+                }}, "");
                 go(
                   hrefFor(cardKind(item), item.id) ||
                     "/playlist/" + encodeURIComponent(item.id),
@@ -381,7 +437,7 @@ export function Actions({
   return (
     <div className="vy-buttons">
       <button
-        className="play-album bg-white text-black"
+        className="play-album"
         onClick={() => {
           tap();
           p.playQueue(tracks, index);
@@ -398,7 +454,7 @@ export function Actions({
           })
         }
       >
-        <Shuffle size={19} />
+        <Shuffle size={19} /> {collection && <span>Shuffle</span>}
       </button>
       {collection && <>
         <button className="share-collection" title="Copy link" aria-label="Copy link" onClick={async () => {

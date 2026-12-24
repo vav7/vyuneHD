@@ -1,3 +1,5 @@
+import { albumLink } from "@/components/music/links";
+import { go } from "./navigate";
 import { sizedBanner } from "@/lib/artwork";
 import { RailControls } from "./RailControls";
 import { useEffect, useRef, useState } from "react";
@@ -56,7 +58,11 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
         }}
       />
       <span className="vy-eyebrow">Chart spotlight · No. {index + 1}</span>
-      <strong>{track.title}</strong>
+      <strong><a href={albumLink(track)} onClick={event => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        go(albumLink(track));
+      }}>{track.title}</a></strong>
       <span className="vy-byline">
         <Credits track={track}/>
       </span>
@@ -66,7 +72,7 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
         style={
           {
             "--art-tone":
-              palette?.palette?.[0] || palette?.background || "#640836",
+              palette?.palette?.[0] || palette?.background || "#303034",
           } as React.CSSProperties
         }
       >

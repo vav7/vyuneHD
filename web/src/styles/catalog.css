@@ -1,11 +1,5 @@
-html[data-vy-theme="dark"] {
-  --vy-base: #06060b;
-  --vy-tint: #171717d9;
-  --sidebar: #131313;
-  --vy-soft: #ffffffad;
-}
 html[data-vy-theme] {
-  --tile-radius: 4px;
+
   --surface: color-mix(in srgb, var(--vy-ink) 6%, transparent);
 }
 .top-results > .result-cell {
@@ -55,10 +49,11 @@ html[data-vy-theme] {
   background: var(--surface);
   border-radius: 8px;
 }
-.choices button[aria-pressed="true"] {
-  background: var(--vy-ink);
-  color: var(--vy-base);
+.choices[aria-label="Search filters"] button {
+  position:relative; isolation:isolate; background:none; border-radius:24px; min-height:44px;
 }
+.filter-pill { position:absolute; inset:3px 0; background:var(--vy-ink); border-radius:inherit; z-index:-1 }
+.choices button[aria-pressed="true"] { color:var(--vy-base) }
 .discovery [aria-busy="true"] {
   opacity: 0.55;
 }
@@ -72,11 +67,11 @@ form.vy-query {
   border: 1px solid var(--vy-line);
   border-radius: 10px;
   padding: 0 14px;
-  height: 38px;
+  height: 46px;
   color: var(--vy-soft);
 }
 .vy-query:focus-within {
-  outline: 2px solid #3291ff;
+  outline: 2px solid var(--vy-accent);
 }
 form.vy-query input {
   min-width: 0;
@@ -84,7 +79,7 @@ form.vy-query input {
   color: var(--vy-ink);
   background: none;
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
   padding: 0;
   box-shadow: none;
 }
@@ -262,8 +257,7 @@ form.vy-query input {
     max-width: none;
   }
 }
-@media (max-height: 590px) and (min-width: 721px),
-  (max-height: 590px) and (max-width: 720px) {
+@media (max-height: 590px) and (orientation: landscape) {
   .vy-full[data-view="art"] .vy-album {
     width: 100%;
     max-width: 100%;
@@ -290,78 +284,13 @@ form.vy-query input {
   inset: 0;
 }
 .vy-detail + .vy-list .track-row:has(.track-number) {
-  height: 46px;
+  height: 58px;
 }
 .vy-detail + .vy-list .track-row > button.vy-more:not(.vy-info) {
   opacity: 1;
 }
 .vy-detail .vy-poster {
   width: clamp(220px, 28%, 340px);
-}
-.vy-spotlight .vy-feature {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: 1fr auto auto;
-  position: relative;
-  isolation: isolate;
-  color: white;
-  border-radius: 12px;
-}
-.vy-feature .vy-scene {
-  grid-area: 1/1/4/2;
-  margin: 0;
-  z-index: -1;
-  aspect-ratio: 1.66;
-}
-.vy-feature .vy-scene:after {
-  background: linear-gradient(transparent 25%, #08081115 43%, #090a10dc);
-}
-.vy-feature > :is(strong, .vy-eyebrow, .vy-byline) {
-  grid-column: 1;
-  padding-inline: 5% 22%;
-  pointer-events: none;
-}
-.vy-feature .vy-eyebrow {
-  grid-row: 1;
-  align-self: start;
-  padding-top: 5%;
-  color: white;
-  text-shadow: 0 1px 5px #000a;
-  letter-spacing: 0.05em;
-}
-.vy-feature > strong {
-  grid-row: 2;
-  font-size: clamp(20px, 1.8vw, 32px);
-  line-height: 1.2;
-  font-weight: 650;
-  letter-spacing: -0.035em;
-}
-.vy-feature .vy-byline {
-  grid-row: 3;
-  color: #fffd;
-  padding-block: 2px 4%;
-  font-size: 15px;
-}
-.vy-feature .vy-feature-play {
-  bottom: auto;
-  left: auto;
-  right: 4%;
-  top: 6%;
-  border-radius: 50%;
-}
-.vy-feature .vy-inset {
-  right: 5%;
-  bottom: 8%;
-}
-.vy-feature .vy-scene:before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(#0005, transparent 33%);
-  z-index: 1;
-}
-.vy-feature .vy-feature-play {
-  z-index: 2;
 }
 .stage-controls .vy-actions {
   gap: 0;
@@ -383,7 +312,7 @@ form.vy-query input {
 }
 @media (max-width: 639px) {
   html[data-vy-theme] {
-    --gutter: 19px;
+    --gutter: 20px;
   }
   .route-content {
     padding-top: 22px;
@@ -429,23 +358,13 @@ form.vy-query input {
 .latest > img,
 .vy-genres button,
 .result-art:not([data-round="true"]) {
-  border-radius: 5px;
+  border-radius: var(--tile-radius);
 }
 .vy-now .vy-cover,
 .track-row .vy-cover,
 .vy-inset {
-  border-radius: 3px;
+  border-radius: 7px;
 }
-.vy-feature .vy-scene img,
-.lockup-frame img,
-.result-art img,
-.latest > img {
-  filter: saturate(1.12);
-}
-.vy-feature .vy-scene:after {
-  background: linear-gradient(transparent 41%, #08051721 57%, #080513de);
-}
-
 .stage-film {
   position: absolute;
   inset: 0;
@@ -453,9 +372,7 @@ form.vy-query input {
   pointer-events: none;
   z-index: -1;
 }
-.vy-full .ambient:after {
-  background: linear-gradient(130deg, #00000024, #0000006b 78%);
-}
+
 .route-content:has(.vy-spotlight) {
   position: relative;
   isolation: isolate;

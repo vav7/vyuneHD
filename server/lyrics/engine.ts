@@ -57,13 +57,15 @@ export const answers = new AsyncResolver(new TTLCache({ max: 400, ttl: 7 * DAY }
 
 const answerTtl = (a) => (a?.upgrading ? 30_000 : a?.primary?.estimated ? 10 * 60_000 : a?.primary && !a.primary.isSynced ? PLAIN_TTL : undefined);
 
-/** Recordings already identified: "title|artist|duration/3" → { isrc, hit }. Small LRU, memory only. */
+/** Recordings already identified: full recording evidence → { isrc, hit }. Small LRU, memory only. */
 const recordings = new Map();
 const RECORDINGS_MAX = 500;
 
 /* ---------------------------- context ---------------------------- */
 
-const songKey = (p) => ([p.isrc, p.videoId, p.album].join("|")) + "|" + `${normKey(cleanTitle(p.title || '') || p.title || '')}|${normKey(p.artist || '')}|${Math.round(p.duration || 0)}`;
+export const songKey = (p) => JSON.stringify([p.recordingId,p.revision,p.isrc,p.videoId,p.musicId,p.albumId,p.album,
+  p.rawTitle || p.title,p.rawArtist || p.artist,p.duration,p.edition,p.subtitle,p.language,p.explicit]);
+const rawIdentity = ctx => ({...ctx,title:ctx.rawTitle || ctx.title,artist:ctx.rawArtist || ctx.artist});
 
 /** Title/artist as providers want them; an artist-less upload recovers its artist from the search that found it. */
 export function contextFrom(params) {
@@ -89,7 +91,8 @@ export function contextFrom(params) {
     if (rest.length >= 3) artist = rest;
   }
   return {
-    title,
+    title, rawTitle, rawArtist:params.artist, recordingId:params.recordingId, revision:params.revision,
+    albumId:params.albumId, edition:params.edition, subtitle:params.subtitle, language:params.language, explicit:params.explicit,
     artist,
     album,
     duration: params.duration || undefined,
@@ -141,7 +144,7 @@ async function runProvider(provider, ctx, io, env, ms = BUDGET.source) {
 /** Who is this recording? Asked of BiniLyrics, remembered. */
 async function recordingOf(ctx, io, ms) {
   if (ctx.isrc) return { isrc: ctx.isrc, hit: null };
-  const key = `${normKey(ctx.title)}|${normKey(ctx.artist)}|${Math.round((ctx.duration || 0) / 3)}`;
+  const key = songKey(ctx);
   const known = recordings.get(key);
   if (known) {
     recordings.delete(key);
@@ -266,7 +269,7 @@ function answerFor(bk, winner, pool, upgrading) {
 
 /** Ask the identity engine for the canonical names, then re-ask the families that carry timing. */
 async function secondChance(ctx, io, env) {
-  const identity = await withTimeout(identifyCanonical(ctx).catch(() => null), 2_500, null);
+  const identity = await withTimeout(identifyCanonical(rawIdentity(ctx)).catch(() => null), 2_500, null);
   if (!identity?.canonical && !identity?.isrc) return [];
   const better = {
     ...ctx,
@@ -291,7 +294,7 @@ async function forced(name, ctx, bk, started, io, watchMetaP) {
 
   const left = () => Math.max(0, started + BUDGET.total - Date.now());
   const env = { recording: await recordingOf(ctx, io, Math.min(BUDGET.isrc, left())) };
-  const identityP = ctx.isrc ? Promise.resolve(null) : identifyCanonical(ctx).catch(() => null);
+  const identityP = ctx.isrc ? Promise.resolve(null) : identifyCanonical(rawIdentity(ctx)).catch(() => null);
   const attempt = (c, ms) => runProvider(provider, c, io, env, ms);
 
   const canonicalP = identityP.then(async (identity) => {
@@ -339,19 +342,23 @@ async function lookup(params, forceSource, cacheKey) {
   // 1. Identify canonical metadata concurrently from the start (iTunes / Deezer ISRC)
   const identityP = ctx.isrc
     ? Promise.resolve({ isrc: ctx.isrc, canonical: null })
-    : withTimeout(identifyCanonical(ctx).catch(() => null), Math.min(BUDGET.isrc, left()), null);
+    : withTimeout(identifyCanonical(rawIdentity(ctx)).catch(() => null), Math.min(BUDGET.isrc, left()), null);
 
   // 2. Identification runs alongside the providers instead of in front of them
   const recordingP = recordingOf(ctx, io, Math.min(BUDGET.isrc, left()));
   const race = new Race(PROVIDERS, async (provider) => {
     let providerCtx = ctx;
     let env: { recording?: Awaited<ReturnType<typeof recordingOf>> } = {};
-    if (provider.needsRecording || ['lyricsplus', 'amll', 'betterlyrics-ttml', 'betterlyrics-qq', 'netease', 'kugou', 'lrc.red'].includes(provider.id)) {
+    const needsIsrcLookup = provider.needsRecording || ['lrc.red', 'amll', 'musixmatch'].includes(provider.id);
+    if (needsIsrcLookup || weak(ctx)) {
+      const waitMs = ctx.isrc ? 0 : Math.min(850, left());
       const [recording, identity] = await Promise.all([
-        withTimeout(recordingP, ctx.isrc ? 0 : 120, { isrc: null, hit: null }),
-        withTimeout(identityP, 120, null),
+        needsIsrcLookup
+          ? withTimeout(recordingP, waitMs, { isrc: null, hit: null })
+          : Promise.resolve(undefined),
+        withTimeout(identityP, waitMs, null),
       ]);
-      env = { recording };
+      if (recording) env = { recording };
       if (identity?.canonical) {
         providerCtx = {
           ...ctx,
@@ -438,7 +445,7 @@ export function fetchLyrics(params, { refresh = false, forceSource = null } = {}
       return hit && hasLineSync(hit) ? {status:'ok',primary:present(hit),alternates:[]} : null;
     },answerTtl);
   }
-  const key = `ly5:${songKey(params)}|${normKey(params.q || '')}|${forceSource || ''}`;
+  const key = `ly6:${songKey(params)}|${normKey(params.q || '')}|${forceSource || ''}`;
   if (refresh) answers.cache.delete(key);
   return answers.resolve(key, () => lookup(params, forceSource, key), answerTtl);
 }

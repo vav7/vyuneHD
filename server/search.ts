@@ -1,26 +1,10 @@
-/* search.ts — the Search tab's engine: YouTube Music search,
- * continuation, suggestions and typeahead.
- *
- * What it does, and deliberately does NOT do:
- *   • Asks YouTube Music for exactly what was typed, with the filter chip's own
- *     protobuf `params` (All / Songs / Videos / Albums / Artists / Playlists).
- *   • Uses recording metadata and query relevance to rank results, with provider order as the tie-break.
- *   • Pages with the response's own continuation token, so the list can grow
- *     as it is scrolled.
- *   • Typeahead is two cheap calls: `music/get_search_suggestions` for the
- *     completions, and an unfiltered search for the live song/artist rows.
- *
- * Row shapes returned to the client:
- *   { kind: 'top',    track }               the promoted song on the All page
- *   { kind: 'track',  track }               a song / video
- *   { kind: 'browse', item: Card }          an artist / album / playlist
- *   (a promoted artist/album/playlist card is { kind:'browse', item, top:true })
- */
-
+/* Catalog search owns songs, artists and albums. InnerTube supplies the
+ * explicit video and playlist filters and internal entity lookups. */
 import { collectRenderers, getYT, kindForBrowseId, parseDuration, pickThumb } from './yt.ts';
 import { mergeSearchPages } from './search-quality.ts';
-import { resilientFetch } from './network.ts';
-import { UA, withTimeout } from './cache.ts';
+import { catalog } from './catalog.ts';
+import { continuePage, dropdown, paginate } from './search-pages.ts';
+import { withTimeout } from './cache.ts';
 
 /** SearchFilter: the label and the `params` YouTube filters with. */
 export const SEARCH_FILTERS = {
@@ -130,7 +114,7 @@ function trackFrom({ id, title, byline, thumbs, fixedDuration = null, explicit, 
     albumId: linked.albumId,
     duration: parseDuration(duration || fixedDuration || ''),
     thumb: pickThumb(thumbs, video ? 'original' : 'row'),
-    explicit: !!explicit,
+    explicit: explicit || undefined,
     channel: video && validPlainArtist ? validPlainArtist : null,
     // A music-video upload is somebody's copy: the stream resolver sends it
     // through the catalogue matcher before playing it.
@@ -366,7 +350,7 @@ export async function ytPage(query, filter = 'all') {
 }
 
 /** The page after `token`. null means YouTube did not answer. */
-export async function searchContinuation(token, filter = 'all') {
+async function nextYTPage(token:string, filter:string, query:string) {
   const yt = await getYT().catch(() => null);
   if (!yt) return null;
   const response = await withTimeout(
@@ -376,57 +360,22 @@ export async function searchContinuation(token, filter = 'all') {
   ).catch(() => null);
   if (!response?.data) return null;
   const name = normalizeFilter(filter);
-  return filterPage(parseSearchPage(response.data, { includeVideos: name === 'videos' }), name);
+  return filterPage(parseSearchPage(response.data, { includeVideos: name === 'videos', query }), name);
 }
 
-/** What YouTube Music's own search box completes `input` to. */
-export async function searchSuggestions(input) {
-  try {
-    const yt = await getYT();
-    const response = await withTimeout(
-      yt.actions.execute('/music/get_search_suggestions', { input, client: 'YTMUSIC' }),
-      2000,
-      null,
-    ).catch(() => null);
-    const items = response?.data ? parseSearchSuggestions(response.data) : [];
-    if (items.length) return {items:items.filter(clean), rows:[]};
-  } catch {
-    /* fall through to the public endpoint */
-  }
-  return {items:(await publicSuggestions(input)).filter(clean),rows:[]};
+
+export function searchContinuation(token:string, filter:string, query:string) {
+  return continuePage(token,query,filter,nextYTPage);
 }
 
-/** YouTube's public type-ahead endpoint, for the days the InnerTube one is silent. */
-async function publicSuggestions(query) {
-  try {
-    const url = `https://suggestqueries-clients6.youtube.com/complete/search?client=youtube&ds=yt&hl=en&q=${encodeURIComponent(query)}`;
-    const response = await resilientFetch(url, { signal: AbortSignal.timeout(1800), headers: { 'user-agent': UA } });
-    if (!response?.ok) return [];
-    const text = await response.text();
-    const start = text.indexOf('[');
-    const end = text.lastIndexOf(']');
-    if (start < 0 || end < 0) return [];
-    const rows = JSON.parse(text.slice(start, end + 1))?.[1];
-    return (Array.isArray(rows) ? rows : [])
-      .map((row) => (Array.isArray(row) ? row[0] : row))
-      .filter((text) => typeof text === 'string' && text.trim())
-      .map((text) => text.trim());
-  } catch {
-    return [];
-  }
+export async function searchSuggestions(query:string) {
+  const page = await catalog(query,'all').catch(()=>null);
+  return page && dropdown(page,query);
 }
 
-/** Live media rows for the typeahead: the mixed search, first page only. */
-export async function searchTypeahead(input) {
-  const page = await searchPage(input, 'all');
-  return page ? page.rows : null;
-}
-
-import { catalog, clean } from './catalog.ts';
-export async function searchPage(query,filter='all') {
-  if (!['videos','playlists'].includes(filter)) {
-    const page=await catalog(query,filter).catch(()=>null);
-    return page || {rows:[], continuation:null};
-  }
-  return ytPage(query,filter);
+export async function searchPage(query:string,filter='all',size=40) {
+  const page = ['videos','playlists'].includes(filter)
+    ? await ytPage(query,filter).catch(()=>null)
+    : await catalog(query,'all').catch(()=>null);
+  return page && paginate(filterPage(page,filter),query,filter,size);
 }

@@ -17,23 +17,18 @@ function Browse() {
   const charts = useQuery({ queryKey: ["charts"], queryFn: api.charts });
   return (
     <>
-      <h2>Browse by genre</h2>
+      <h2>Genres</h2>
       {!q.data ? (
         <Status error={q.isError} retry={q.refetch} />
       ) : (
         <div className="vy-genres">
-          {(q.data.categories || []).map((c, i) => (
+          {(q.data.categories || []).map((c) => (
             <button
               key={c.params}
               style={{
-                backgroundColor: [
-                  "#D22742",
-                  "#962bc0",
-                  "#00745a",
-                  "#cf2064",
-                  "#0059a2",
-                  "#bd4000",
-                ][i % 6],
+                backgroundColor: "hsl(" + Array.from(c.label).reduce(
+                  (hash, ch) => (hash * 31 + ch.charCodeAt(0)) % 360, 0
+                ) + " 42% 32%)",
               }}
               onClick={() =>
                 go(
@@ -50,7 +45,7 @@ function Browse() {
         </div>
       )}
       <Shelf title="Charts" items={charts.data?.items || []} />
-      <Tracks tracks={charts.data?.tracks || []} />
+      <Tracks tracks={charts.data?.tracks || []} numbered />
     </>
   );
 }
@@ -228,13 +223,19 @@ function Collection({
           <small>{meta}</small>
           {d.description && (
             <details className="album-notes">
-              <summary>About this release · MORE</summary>
+              <summary>About this release</summary>
               <p>{d.description}</p>
             </details>
           )}
           <Actions tracks={d.tracks} collection />
         </div>
       </header>
+      {kind === "playlist" && q.data.partial && full.isFetching &&
+        <p role="status">Loading the rest of the playlist…</p>}
+      {kind === "playlist" && q.data.partial && full.isError &&
+        <button className="load-more" onClick={() => full.refetch()}>Retry loading remaining songs</button>}
+      {kind !== "genre" && !d.tracks.length && !full.isFetching && !full.isError &&
+        <p role="status" className="vy-empty">No songs are available for this release.</p>}
       <Tracks tracks={d.tracks} playlist={kind === "playlist"} numbered={kind === "album"} />
       {(d.label || d.copyright) && (
         <p>
@@ -302,7 +303,7 @@ export default function Library({ path }: { path: string }) {
           <>
             <Actions tracks={tracks} />
             {queue && (
-              <GlassButton onClick={() => p.clearQueue()}>
+              <GlassButton onClick={() => { if (tracks.length <= 2 || confirm("Clear the queue?")) p.clearQueue(); }}>
                 Clear queue
               </GlassButton>
             )}

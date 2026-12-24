@@ -7,12 +7,15 @@ export function liveTrack(t:Track) {
 export function exactCaptions(t: Track) {
   return t.source === "yt" && (!!t.isLive || /\b(live (at|in|from|on)|tiny desk|unplugged|concert|acoustic session)\b|[(\[]live\b/i.test(t.title));
 }
-export interface Track {
+import type { RecordingMetadata } from '../../../server/recording-types.ts';
+export interface Track extends RecordingMetadata {
+  subtitle?: string;
+  edition?: string;
   lyricMatch?: string;
   isLive?: boolean;
   id: string;
   source: 'yt' | 'saavn' | 'apple' | 'deezer';
-  artistCredits?: {name:string;id:string|null}[];
+  artistCredits?: {name:string;id:string|null;roles?:string[]}[];
   isrc?:string; appleMusicId?:string; spotifyId?:string; durationSec?:number;
   genre?:string; discNumber?:number; releaseYear?:number; mvVideoId?:string;
   title: string;
@@ -161,6 +164,10 @@ export interface SearchResult {
 }
 
 export interface StreamResult {
+  mediaId?: string;
+  recordingId?: string;
+  reason?: string;
+  mode?: 'studio' | 'selectedEdition' | 'exactVideo';
   url: string;
   /** Same-origin range proxy for providers whose media URLs reject browser requests. */
   proxy?: string;
@@ -230,10 +237,15 @@ export type SearchFilter = 'all' | 'songs' | 'videos' | 'albums' | 'artists' | '
 /** A search row: the promoted song, a song/video, or an artist/album/playlist. */
 export type SearchRow =
   | { kind: 'top'; track: Track }
-  | { kind: 'track'; track: Track }
+  | { kind: 'track'; track: Track; correction?: string; section?: 'versions' | 'related' | 'lyrics' }
   | { kind: 'browse'; item: Card & { kind: 'artist' | 'album' | 'playlist' }; top?: boolean };
 
-export interface SearchPageResult {
+export interface SearchStatus {
+  stale?: boolean;
+  partial?: boolean;
+}
+
+export interface SearchPageResult extends SearchStatus {
   query: string;
   filter: SearchFilter;
   rows: SearchRow[];

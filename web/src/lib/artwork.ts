@@ -14,7 +14,7 @@ const SAAVN = /saavncdn\.com/;
 const MZSTATIC = /mzstatic\.com/i;
 
 export const isVideoThumbnail = (url?: string | null) =>
-  !!url && /(?:^|\/\/)(?:i\d*\.)?ytimg\.com\//i.test(url);
+  !!url && /(?:^|\/\/)(?:(?:i\d*\.)?ytimg\.com|img\.youtube\.com)\//i.test(url);
 
 /** Request a standard CDN variant sized for the visible frame. */
 export function sizedArtwork(
@@ -118,6 +118,8 @@ export function artworkSources(
 
 /** Artwork belongs to the selected video or playlist row, even when audio is matched elsewhere. */
 export function ownsArtwork(t: Track) {
-  return !!t.thumb && !!(t.source === "yt" || t.isVideo || t.isLive || t.playlistItem || t.fromPlaylist ||
-    t.officialVideoId || t.mvVideoId === t.id || isVideoThumbnail(t.thumb));
+  if (!t.thumb) return false;
+  if (t.isVideo || t.isLive || t.mvVideoId === t.id) return true;
+  if (isVideoThumbnail(t.thumb)) return false;
+  return !!(t.source === "yt" || t.playlistItem || t.fromPlaylist || t.officialVideoId);
 }

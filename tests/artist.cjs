@@ -35,7 +35,7 @@ const assert = require("node:assert/strict");
       return route.fulfill({ json: artist });
     });
     await page.goto(base + "/artist/" + id);
-    await page.waitForSelector(".artist-wash canvas[data-ready]");
+    await page.waitForSelector(".mc-frame > .ambient canvas[data-ready]");
     await page.waitForSelector(".artist-songs .track-row");
     assert.equal(
       await page.locator(".artist-credit h1").textContent(),
@@ -55,10 +55,10 @@ const assert = require("node:assert/strict");
     ]) {
       await page.setViewportSize({ width, height });
       if (width === 1440 && process.env.VYUNE_MOTION)
-        await page.waitForSelector(".artist-banner video[data-ready]");
+        await page.waitForSelector("#artist-plane video[data-ready]");
       await page.waitForTimeout(width === 1440 ? 900 : 300);
       await page.waitForFunction(
-        () => document.querySelector(".artist-banner img")?.naturalWidth > 0,
+        () => document.querySelector("#artist-plane img, .artist-banner img")?.naturalWidth > 0,
       );
       const overflow = await page
         .locator("main")
@@ -67,10 +67,10 @@ const assert = require("node:assert/strict");
       console.log(
         width,
         await page
-          .locator(".artist-banner img")
+          .locator("#artist-plane img, .artist-banner img")
           .evaluate((el) => [el.naturalWidth, el.naturalHeight]),
         "video",
-        await page.locator(".artist-banner video[data-ready]").count(),
+        await page.locator("#artist-plane video[data-ready]").count(),
       );
       if (process.env.VYUNE_CAPTURES)
         await page.screenshot({

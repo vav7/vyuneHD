@@ -52,20 +52,9 @@
   max-width: clamp(640px, 50vw, 780px);
   height: clamp(56px, 4vw, 60px);
   border-radius: 999px;
-  background:
-    linear-gradient(158deg, #ffffff30, transparent 40%, #ffffff12),
-    rgb(12 8 10 / 42%);
-  border-color: #ffffff2e;
-  box-shadow:
-    0 6px 24px #0003,
-    inset 0 1px #ffffff42, inset 0 -1px #ffffff14;
-}
-html[data-vy-theme="light"] .mc-frame .vy-player {
-  background: #ffffffaa;
-  box-shadow:
-    0 4px 18px #16040f19,
-    inset 0 1px #fff9;
-  border-color: #16040f24;
+  background:var(--vy-tint);
+  border-color:var(--vy-line);
+  box-shadow:0 6px 24px #0002;
 }
 .vy-player .vy-now .vy-cover {
   width: 38px;
@@ -83,12 +72,6 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
 .vy-player .vy-transport button:nth-child(-n + 4):not(:first-child) svg {
   width: calc(var(--glyph) + 6px);
   height: calc(var(--glyph) + 6px);
-}
-.vy-actions button svg {
-  transition: transform 0.28s var(--vy-spring);
-}
-.vy-actions button:enabled:active svg {
-  transform: scale(0.86);
 }
 .vy-time input {
   touch-action: pan-y;
@@ -132,8 +115,8 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
     font-size: 20px;
     gap: 5px;
   }
-  .vy-nav .vy-settings button[aria-label="Settings"],
-  .vy-nav .vy-toggle {
+  .vy-nav .vy-settings button[aria-label="Settings"] {
+    height:44px;
     color: var(--symbol-color);
   }
   .vy-player {
@@ -164,8 +147,33 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
   line-height: 1.25;
   letter-spacing: -0.012em;
 }
+.cover-preview { display: none; }
+@media (hover: hover) and (min-width: 900px) {
+  .mini-credit .vy-info { position: relative; }
+  .mini-credit .vy-info:is(:hover, :focus-visible) .cover-preview {
+    display: grid;
+    position: absolute;
+    bottom: calc(100% + 22px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(242px, 45vh);
+    padding: 10px 10px 16px;
+    background: rgba(var(--glass-rgb), .78);
+    backdrop-filter: blur(32px) saturate(150%);
+    border-radius: 22px;
+    box-shadow: 0 16px 50px #0003, inset 0 0 0 1px #ffffff26;
+    pointer-events: none;
+    text-align: center;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .vy-player .vy-now .cover-preview .vy-cover {
+    width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; margin-bottom: 12px;
+  }
+}
 .mini-credit .vy-info {
-  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  padding: 0;
 }
 .mini-credit strong,
 .mini-credit .credit-links,
@@ -180,7 +188,18 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
 .mini-meta {
   min-width: 0;
   display: grid;
-  grid-row: span 2;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: center;
+  gap: 2px;
+  text-align: left;
+}
+.mini-meta > strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.mini-meta .song-link {
+  min-width: 0;
 }
 .mini-credit strong {
   font-size: 13.5px;
@@ -206,7 +225,7 @@ html[data-vy-theme="light"] .mc-frame .vy-player {
 }
 @media (max-width: 639px) {
   .vy-player .vy-time {
-    left: 45px;
+    left: 54px;
   }
 }
 .vy-panel.vy-pane {
@@ -222,3 +241,7 @@ html[data-vy-theme="light"] .vy-player .vy-time input {
     transition: none;
   }
 }
+
+.vy-player .vy-time span {display:none}
+.vy-player .vy-time {left:50px; bottom:-6px}
+.stage-controls .vy-time span {min-width:4ch; font-variant-numeric:tabular-nums}

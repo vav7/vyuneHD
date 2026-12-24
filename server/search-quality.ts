@@ -1,16 +1,8 @@
-// Pure ranking shared by the API and paginated search UI. No network calls or provider state.
-const normalize = (s) =>
-  String(s ?? "")
-    .normalize("NFKC")
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}\p{M}]+/gu, " ")
-    .trim();
-const packaging =
-  /\s*[(\[](?:official\s+)?(?:audio|music video|lyric video|lyrics|visualizer|official video)[)\]]\s*$/i;
-const synthetic =
-  /\b(?:a ?i (?:generated|voice|singing|cover|version|remake|remix|vocals?|song|clone|music)|cover (?:by )?a ?i|voice clone|suno ai|udio ai)\b/;
-const spam =
-  /\b(?:free mp3 download|download free mp3|subscribe to my channel|link in (?:bio|description)|telegram me|buy (?:views|subscribers))\b/;
+// Rank each page locally and resolve the resulting rows as one batch.
+import { resolveTracks } from "./recordings.ts";
+
+import { stripFilmPackaging } from './match.ts';
+import { parseSearchIntent, safeSearchMetadata, searchKey as normalize, versionMarkers, type SearchIntent } from './search-intent.ts';
 const edits = [
   /\b(?:slowed|slow reverb|reverb|sped up|speed up|nightcore|8d audio|bass boosted|pitch shifted)\b/,
   /\b(?:mash ?up|remix|bootleg|rework|radio edit|extended mix)\b/,
@@ -31,15 +23,7 @@ function relevance(row, query, tokens) {
     query === full.trim() ||
     query === (artist + " " + title).trim();
   const intent = query;
-  const inspect = row.item?.kind === "artist" ? title : title + " | " + artist;
-  if (!exact && spam.test(inspect) && !spam.test(intent)) return null;
-  if (
-    !exact &&
-    synthetic.test(inspect) &&
-    !/\b(?:ai|a i|suno|udio|voice clone)\b/.test(intent)
-  )
-    return null;
-
+  if (!safeSearchMetadata(parseSearchIntent(query), title, artist, item.album?.title ?? item.album)) return null;
   const words = new Set(full.split(" "));
   let score = (70 * tokens.filter((t) => words.has(t)).length) / tokens.length;
   if (exact) score += 55;
@@ -79,13 +63,12 @@ function relevance(row, query, tokens) {
 export function mergeSearchPages(pages, query = "") {
   const q = normalize(query);
   const tokens = [...new Set(q.split(" ").filter(Boolean))];
-  const ids = new Set();
-  const recordings = new Map();
-  const result = [];
+  const ranked = [];
   const creditedToQuery = row => row.track?.artists?.some(name => normalize(name) === q);
   // Require corroborating credits before treating an ambiguous title as an artist search.
   const artistQuery = q && pages[0]?.filter(creditedToQuery).length >= 3;
   for (const rows of pages) {
+    if (!rows?.length) continue;
     const scored = [];
     for (const row of rows) {
       const score = tokens.length ? relevance(row, q, tokens) : 0;
@@ -95,30 +78,23 @@ export function mergeSearchPages(pages, query = "") {
       scored.push({ row, score: score + (credited ? 62 : 0) });
     }
     scored.sort((a, b) => b.score - a.score);
-    for (const { row } of scored) {
-      const track = row.track;
-      const id = track
-        ? track.source + ":" + track.id
-        : row.item.kind + ":" + row.item.id;
-      if (ids.has(id)) continue;
-      ids.add(id);
-      if (track && !track.isVideo && track.artists?.length) {
-        const title = normalize(track.title.replace(packaging, ""));
-        const artist = track.artists.map(normalize).join("|");
-        if (title && artist) {
-          const key = [title, artist, track.explicit === true].join("|");
-          const durations = recordings.get(key) || [];
-          const seconds = track.duration || 0;
-          if (
-            durations.some((d) => !d || !seconds || Math.abs(d - seconds) <= 2)
-          )
-            continue;
-          durations.push(seconds);
-          recordings.set(key, durations);
-        }
-      }
-      result.push(row);
-    }
+    for (const { row } of scored) ranked.push(row);
+  }
+
+  // Preserve first-page placement and intentional video selections. Only the
+  // recording resolver may establish equivalence between different track IDs.
+  const tracks = resolveTracks(ranked.flatMap(row => row.track ? [row.track] : []));
+  const seen = new Set<string>();
+  const result = [];
+  let index = 0;
+  for (const row of ranked) {
+    const track = row.track && tracks[index++];
+    const key = !track ? row.item.kind + ":" + row.item.id
+      : track.isVideo ? "video:" + track.source + ":" + track.id
+      : "track:" + (track.recordingId || track.source + ":" + track.id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(track ? {...row, track} : row);
   }
   return result;
 }
@@ -132,10 +108,10 @@ export function topMatches(rows) {
     rows.find(
       (row) =>
         row.item?.kind === "artist" &&
-        normalize(row.item.title) === normalize(primary),
+        (lead.artistIds?.[0] ? row.item.id === lead.artistIds[0] : normalize(row.item.title) === normalize(primary)),
     );
   const album =
-    lead?.albumId && rows.find((row) => row.item?.id === lead.albumId);
+    lead?.albumId && rows.find((row) => row.item?.kind === "album" && row.item.id === lead.albumId);
   const seen = new Set();
   const top = [];
   for (const row of [rows[0], artist, album, ...rows]) {
@@ -149,4 +125,158 @@ export function topMatches(rows) {
     if (top.length === 6) break;
   }
   return top;
+}
+
+
+type CatalogRow = {
+  kind: 'track' | 'browse';
+  track?: any;
+  item?: any;
+  top?: boolean;
+  section?: 'versions' | 'related' | 'lyrics';
+  correction?: string;
+};
+
+const albumOf = (track: any) => track.album?.title ?? track.album ?? '';
+const phrase = (text: string, part: string) => (' ' + text + ' ').includes(' ' + part + ' ');
+
+// One adjacent transposition is a discovery hint, never a recording alias.
+function transposed(a: string, b: string) {
+  if (a.length < 5 || a.length !== b.length || a === b) return false;
+  let i = 0;
+  while (a[i] === b[i]) i++;
+  return a[i] === b[i+1] && a[i+1] === b[i] && a.slice(i+2) === b.slice(i+2);
+}
+
+function coverage(intent: SearchIntent, text: string) {
+  const words = new Set(text.split(' '));
+  const last = intent.tokens.at(-1);
+  return intent.tokens.filter(token => words.has(token) ||
+    (token === last && [...words].some(word => word.startsWith(token)))).length / intent.tokens.length;
+}
+
+function scoreTrack(intent: SearchIntent, track: any, supportingArtists: Set<string>) {
+  const { key, versions } = intent;
+  const album = albumOf(track);
+  const bare = stripFilmPackaging(track.title);
+  const title = normalize(bare);
+  const artists = track.artists.map(normalize);
+  const tags = versionMarkers(track.title, track.edition, album);
+  const explicitness = track.explicit === true ? 'explicit' : track.explicit === false ? 'clean' : '';
+  const requested = [...versions].every(marker => tags.has(marker) || explicitness === marker);
+  const alternative = !requested || [...tags].some(marker => !versions.has(marker));
+  const full = normalize([track.title, ...artists, album, track.edition, explicitness].join(' '));
+  const ratio = coverage(intent, full);
+  const correction = transposed(key, title) && track.artistIds?.some(Boolean) &&
+    (bare !== track.title || /soundtrack/i.test(album)) ? bare : undefined;
+  const row: CatalogRow = { kind: 'track', track };
+  if (correction) row.correction = correction;
+  if (ratio < 0.5 && !correction && !track.lyricMatch) return null;
+  if (track.lyricMatch && ratio < 1) row.section = 'lyrics';
+  else if (correction || ratio < 1 && !versions.size) row.section = 'related';
+  else if (alternative) row.section = 'versions';
+  else if (ratio < 1) row.section = 'related';
+
+  let score = ratio * 100;
+  if (title === key) score += 100;
+  else if (phrase(key, title)) score += 75;
+  else if (title.startsWith(key)) score += 55;
+  else if (title.includes(key)) score += 30;
+  if (artists.includes(key)) score += 65;
+  else if (artists.some((name: string) => phrase(key, name))) score += 35;
+  // An eponymous EP or single adds no evidence to an exact title.
+  // A credited film release helps distinguish competing exact titles.
+  if (title === key && bare !== track.title && track.artistIds?.some(Boolean)) score += artists.length > 1 ? 12 : 6;
+  if (title !== key && album && phrase(key, normalize(album))) score += 15;
+  if (requested && versions.size) score += 70;
+  if (correction) score += 70;
+  // Equally named songs by other performers often appear above the original.
+  // Prefer a studio row whose artist also appears on a matching edition.
+  if (title === key && track.artistIds?.some((id: string) => supportingArtists.has(id))) score += 10;
+  const popularity = Number(track.rank) || 0;
+  return { row, score, popularity };
+}
+
+// Group only the rendered cards. Never move a photo or browse id from one
+// same-name artist to another. Count each release once per provider credit.
+function creditedArtists(intent: SearchIntent, artists: any[], albums: any[], tracks: any[], lead: any) {
+  const credits = new Map<string, Set<string>>();
+  const cards = new Map<string, any>();
+  for (const card of artists) cards.set(card.id, card);
+  function add(id: string, title: string, release: string) {
+    if (!id || !title) return;
+    const card = cards.get(id);
+    if (card && normalize(card.title) !== normalize(title)) return;
+    if (!card) cards.set(id, { kind: 'artist', id, title });
+    if (!credits.has(id)) credits.set(id, new Set());
+    credits.get(id)!.add(release);
+  }
+  for (const track of tracks) track.artists.forEach((name: string, i: number) =>
+    add(track.artistIds?.[i], name, track.albumId || track.id));
+  for (const album of albums) add(album.artistId, album.subtitle, album.id);
+  const groups = new Map<string, any[]>();
+  for (const card of cards.values()) {
+    const name = normalize(card.title);
+    if (!name) continue;
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name)!.push(card);
+  }
+  const leadIds: string[] = lead?.artistIds || [];
+  const strength = (card: any) => credits.get(card.id)?.size || 0;
+  const result = [];
+  for (const [name, group] of groups) {
+    group.sort((a,b) => strength(b) - strength(a) ||
+      Number(leadIds.includes(b.id)) - Number(leadIds.includes(a.id)) ||
+      (b.fans || 0) - (a.fans || 0) || a.id.localeCompare(b.id));
+    const card = group[0];
+    if (!strength(card) && (group.length > 1 || lead && name === normalize(lead.title))) continue;
+    if (!leadIds.includes(card.id) && coverage(intent, name) < 1) continue;
+    result.push(card);
+  }
+  const order = (card: any) => normalize(card.title) === intent.key ? -1 :
+    leadIds.includes(card.id) ? leadIds.indexOf(card.id) : Infinity;
+  return result.sort((a,b) => order(a) - order(b));
+}
+
+export function rankCatalog(query: string, tracks: any[], artists: any[], albums: any[]): CatalogRow[] {
+  const intent = parseSearchIntent(query);
+  if (!intent.key) return [];
+  const safeCard = (card: any) => card?.id && card.title && safeSearchMetadata(intent, card.title, card.subtitle);
+  const safeTrack = (t: any) => t?.title && t.artists?.length &&
+    safeSearchMetadata(intent, t.title, t.edition, ...t.artists, albumOf(t));
+  const native = tracks.filter(safeTrack);
+  const releases = albums.filter(safeCard);
+  const sections = [undefined, 'versions', 'related', 'lyrics'];
+  const resolved = resolveTracks(native, { dedupe: true }).filter(safeTrack);
+  const supportingArtists = new Set<string>();
+  for (const t of resolved) {
+    if (phrase(normalize(t.title), intent.key) && versionMarkers(t.title, t.edition, albumOf(t)).size)
+      for (const id of t.artistIds || []) if (id) supportingArtists.add(id);
+  }
+  const songs = resolved
+    .map(t => scoreTrack(intent, t, supportingArtists)).filter(t => t !== null)
+    .sort((a,b) => sections.indexOf(a.row.section) - sections.indexOf(b.row.section) ||
+      b.score - a.score || b.popularity - a.popularity)
+    .map(entry => entry.row);
+  const lead = songs[0]?.track;
+  const people = creditedArtists(intent, artists.filter(safeCard), releases, native, lead);
+  const rows: CatalogRow[] = [];
+  const exact = people.find(card => normalize(card.title) === intent.key);
+  if (exact) rows.push({ kind: 'browse', item: exact, top: true });
+  rows.push(...songs.filter(row => !row.section));
+  for (const item of people) if (item !== exact) rows.push({ kind: 'browse', item });
+  const seen = new Set<string>();
+  const album = lead && albumOf(lead);
+  if (album && lead.albumId && !releases.some(r => r.id === lead.albumId))
+    releases.unshift({ kind: 'album', id: lead.albumId, title: album, subtitle: lead.artists[0], thumb: lead.thumb });
+  for (const item of releases) {
+    const key = normalize(item.title) + '|' + normalize(item.subtitle);
+    if (seen.has(key) || seen.has(item.id)) continue;
+    if (item.id !== lead?.albumId && coverage(intent, normalize(item.title + ' ' + (item.subtitle || ''))) < 1) continue;
+    seen.add(key);
+    seen.add(item.id);
+    rows.push({ kind: 'browse', item });
+  }
+  rows.push(...songs.filter(row => row.section));
+  return rows;
 }

@@ -1,3 +1,4 @@
+import { playerSpring } from "./motion";
 import { AnimatePresence, motion } from "motion/react";
 import type { Track } from "@/lib/types";
 import { useEffect, useRef, useState } from "react";
@@ -22,7 +23,6 @@ import { LyricsSymbol, TransportSymbol } from "@/components/icons/SfIcons";
 
 import { albumLink } from "@/components/music/links";
 import { albumTitle } from "@/lib/types";
-export const playerSpring = { type: "spring", stiffness: 320, damping: 32, mass: 0.85 } as const;
 
 function SongTitle({ track }: { track: Track }) {
   const href = albumLink(track);
@@ -141,9 +141,10 @@ export function Transport({ stage = false }: { stage?: boolean }) {
   const t = player.current;
   const liked = t && player.isFavorite(t.id);
   const volumeDrag = useRef(false);
+  const [preview, setPreview] = useState(false);
   const [volume, setVolume] = useState(false);
   return (
-    <motion.section layout={stage ? false : "position"} transition={{duration:.28,ease:[.22,1,.36,1]}}
+    <section
       aria-label="Now playing"
       data-player-pill={!stage || undefined}
       className={stage ? "stage-controls" : "vy-player mc-col-chrome"}
@@ -151,13 +152,13 @@ export function Transport({ stage = false }: { stage?: boolean }) {
     >
       <motion.div layoutId="vy-active-controls" transition={playerSpring} className="vy-actions vy-transport">
         <button
-          aria-label="Shuffle"
+          disabled={!t} aria-label="Shuffle"
           aria-pressed={player.shuffle}
           onClick={() => player.toggleShuffle()}
         >
           <Shuffle />
         </button>
-        <button aria-label="Previous" onClick={() => player.prev()}>
+        <button disabled={!t} aria-label="Previous" onClick={() => player.prev()}>
           <TransportSymbol name="previous" />
         </button>
         <button
@@ -171,11 +172,11 @@ export function Transport({ stage = false }: { stage?: boolean }) {
         >
           <TransportSymbol name={player.playing ? "pause" : "play"} />
         </button>
-        <button aria-label="Next" onClick={() => player.next()}>
+        <button disabled={!t} aria-label="Next" onClick={() => player.next()}>
           <TransportSymbol name="next" />
         </button>
         <button
-          aria-label="Repeat"
+          disabled={!t} aria-label="Repeat"
           aria-pressed={!!player.repeat}
           onClick={() => player.cycleRepeat()}
         >
@@ -192,15 +193,26 @@ export function Transport({ stage = false }: { stage?: boolean }) {
           <div className="mini-credit">
             <button
               className="vy-info"
+              onPointerEnter={event => {
+                if (event.pointerType === "mouse" && matchMedia("(min-width:900px)").matches) setPreview(true);
+              }}
+              onPointerLeave={() => setPreview(false)}
+              onFocus={event => setPreview(event.currentTarget.matches(":focus-visible"))}
+              onBlur={() => setPreview(false)}
               disabled={!t}
               aria-label={"Open full screen player"}
               onClick={() => player.setFullscreen(!player.fullscreen)}
             >
-              <motion.span layoutId="vy-active-art" transition={playerSpring} style={{ borderRadius: 6 }} className="vy-cover">
+              <motion.span layoutId="vy-active-art" transition={playerSpring} style={{ borderRadius: 8 }} className="vy-cover">
                 {t ? <Art item={t} size={120} /> : <VyuneMark />}
               </motion.span>
+              {t && !player.fullscreen && preview && <span className="cover-preview" aria-hidden="true">
+                <span className="vy-cover"><Art item={t} size={480} /></span>
+                <strong>{t.title}</strong>
+                <small>{t.artists.join(", ")}</small>
+              </span>}
             </button>
-            <motion.div className="mini-meta" layoutId="vy-active-meta" transition={playerSpring}>
+            <motion.div layoutId="vy-active-meta" transition={playerSpring} className="mini-meta">
               <strong>{t ? <><SongTitle track={t} />{t.explicit && <sup className="explicit">E</sup>}</> : "Nothing playing"}</strong>
               {t ? <ScrollingCredits key={t.id} track={t} /> : <small>Choose a song</small>}
             </motion.div>
@@ -210,7 +222,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
       </div>
       <div className="vy-actions vy-right" data-volume={volume}>
         <button
-          aria-label="Favorite"
+          disabled={!t} aria-label="Favorite"
           aria-pressed={!!liked}
           onClick={() => {
             if (t) {
@@ -224,7 +236,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
         <LyricsSource />
         {
           <button
-            aria-label="Lyrics"
+            disabled={!t} aria-label="Lyrics"
             aria-pressed={
               stage
                 ? ui.lyrics && ui.sidePanel !== "up-next"
@@ -263,7 +275,8 @@ export function Transport({ stage = false }: { stage?: boolean }) {
           <button
             aria-label="Volume"
             aria-expanded={volume}
-            onClick={player.toggleMute}
+            aria-pressed={player.muted}
+            onClick={() => { setVolume(true); player.toggleMute(); }}
           >
             {player.muted || !player.volume ? (
               <VolumeX />
@@ -310,6 +323,6 @@ export function Transport({ stage = false }: { stage?: boolean }) {
           </AnimatePresence>
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 }

@@ -8,7 +8,7 @@ import { queryClient } from '@/lib/queryClient';
 import { currentTier, TIERS } from '@/lib/perf';
 import { useSyncExternalStore } from 'react';
 import { prewarmArtworkColor } from '@/lib/artworkColor';
-import { ownsArtwork } from '@/lib/artwork';
+import { isVideoThumbnail, ownsArtwork } from '@/lib/artwork';
 import { getCachedArtwork, setCachedArtwork, warmTrackArtwork } from '@/lib/artworkCache';
 import { readLS, writeLS } from './persist';
 import { api, warmVideo, mvQueryKey } from '../lib/api';
@@ -468,7 +468,8 @@ function playbackSource(stream: StreamResult) {
 }
 
 function recordingKey(track: Track) {
-  return JSON.stringify([mvQueryKey(track), track.mvVideoId, track.isUpload, track.explicit,
+  return JSON.stringify(['audio-v2', mvQueryKey(track), track.mvVideoId, track.isUpload, track.explicit,
+    track.recordingId, track.durationSec, track.language, track.edition, track.subtitle,
     track.playlistItem || track.fromPlaylist, ownsArtwork(track)]);
 }
 
@@ -495,7 +496,8 @@ async function resolveStream(track: Track, refresh = false,warm: boolean | "next
   return request;
 }
 
-let recoveredTrackId: string | null = null;
+let recoveryCount = 0;
+let lastRecoveryAt = 0;
 let recoveringSession = -1;
 let stallTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -506,9 +508,11 @@ function clearStallTimer() {
 
 async function recoverStream(track: Track, shouldResume: boolean) {
   const session = activeLoadSession;
-  if (recoveringSession === session || recoveredTrackId === track.id || snap().current?.id !== track.id) return;
+  if (recoveringSession === session || recoveryCount >= 2 || snap().current?.id !== track.id) return;
+  if (Date.now() - lastRecoveryAt < 3000) return;
   recoveringSession = session;
-  recoveredTrackId = track.id;
+  recoveryCount++;
+  lastRecoveryAt = Date.now();
   clearStallTimer();
   const resumeAt = audio.currentTime || 0;
   setPlayerStore({ loading: true });
@@ -552,7 +556,7 @@ async function recoverStream(track: Track, shouldResume: boolean) {
 }
 
 function scheduleStreamRecovery(delay: number) {
-  if (audio.paused || recoveringSession === activeLoadSession || recoveredTrackId === snap().current?.id) return;
+  if (audio.paused || recoveringSession === activeLoadSession || recoveryCount >= 2) return;
   clearStallTimer();
   stallTimer = setTimeout(() => {
     const track = snap().current;
@@ -644,7 +648,8 @@ async function loadTrack(index: number, autoplay = true) {
   audio.removeAttribute('src');
   audio.load();
   clearStallTimer();
-  recoveredTrackId = null;
+  recoveryCount = 0;
+  lastRecoveryAt = 0;
   releaseIframeFallback();
 
   setPlayerStore({ index, current: track, loading: true, playing: autoplay });
@@ -656,7 +661,7 @@ async function loadTrack(index: number, autoplay = true) {
   updateNowPlaying(track);
 
   if (!ownsArtwork(track)) {
-    if (!track.thumb || track.isUpload) {
+    if (!track.thumb || track.isUpload || isVideoThumbnail(track.thumb)) {
       void warmTrackArtwork(track).then(thumb => {
         if (!thumb || thumb === track.thumb || session !== activeLoadSession || snap().current?.id !== track.id) return;
         const updated = { ...snap().current!, thumb };
@@ -703,7 +708,8 @@ async function loadTrack(index: number, autoplay = true) {
 
     // Retry refreshing the stream once
     try {
-      recoveredTrackId = track.id;
+      recoveryCount = 1;
+      lastRecoveryAt = Date.now();
       const fallback = await resolveStream(track, true);
       if (session !== activeLoadSession || snap().current?.id !== track.id) return;
       const fallbackSrc = playbackSource(fallback);
@@ -848,10 +854,14 @@ audio.addEventListener('ended', () => {
 });
 audio.addEventListener('loadedmetadata', () => {
   // fill missing durations from the element — metadata is truth
-  const cur = snap().current;
+  const st = snap();
+  const cur = st.current;
   if (cur && (!cur.duration || cur.duration <= 0) && isFinite(audio.duration)) {
-    cur.duration = Math.round(audio.duration);
-    setPlayerStore({ queue: [...snap().queue] });
+    const updated = { ...cur, duration: Math.round(audio.duration) };
+    setPlayerStore({
+      current: updated,
+      queue: st.queue.map((t, i) => (i === st.index ? updated : t)),
+    });
   }
   try {
     navigator.mediaSession.setPositionState?.({

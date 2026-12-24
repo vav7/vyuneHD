@@ -9,7 +9,7 @@
 
 import { parsePayload } from '../parse/envelope.ts';
 import { parseLrc } from '../parse/lrc.ts';
-import { simWords, normWords, cleanTitle, cleanArtist } from '../text.ts';
+import { simWords, normWords, cleanTitle, cleanArtist, artistVariants } from '../text.ts';
 import { isThisSong } from '../verify.ts';
 
 const HOSTS = ['https://api.betterlyrics.org', 'https://lyrics-api.boidu.dev'];
@@ -23,16 +23,33 @@ function query({ title, artist, album, duration }) {
 
 async function ask(route, hosts, ctx, io) {
   if (!ctx.title || !ctx.artist) return null;
-  const queries = [
-    { title: cleanTitle(ctx.title), artist: cleanArtist(ctx.primaryArtist || ctx.artist), album: ctx.album, duration: ctx.duration },
-    { title: ctx.title, artist: ctx.artist, album: ctx.album, duration: ctx.duration },
+  const cleanedTitle = cleanTitle(ctx.title, ctx.artist) || cleanTitle(ctx.title) || ctx.title;
+  const artists = [
+    ...new Set([
+      cleanArtist(ctx.primaryArtist || ctx.artist),
+      ...artistVariants(ctx.artist, ctx.title, 3).map(cleanArtist),
+      ctx.artist,
+    ].filter(Boolean)),
   ];
+  const queries = artists.map((artist) => ({
+    title: cleanedTitle,
+    artist,
+    album: ctx.album,
+    duration: ctx.duration,
+  }));
+  if (cleanedTitle !== ctx.title) {
+    queries.push({ title: ctx.title, artist: ctx.artist, album: ctx.album, duration: ctx.duration });
+  }
   for (const q of queries) {
     if (!q.title || !q.artist) continue;
-    for (const host of hosts) {
-      const body = await io.text(`${host}${route}?${query(q)}`, { timeout: 3500 }).catch(() => null);
-      if (body) return body;
-    }
+    const body = await Promise.any(
+      hosts.map(async (host) => {
+        const res = await io.text(`${host}${route}?${query(q)}`, { timeout: 3500 });
+        if (!res) throw new Error('empty');
+        return res;
+      }),
+    ).catch(() => null);
+    if (body) return body;
   }
   return null;
 }

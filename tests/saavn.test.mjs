@@ -44,7 +44,7 @@ test('conservatively rejects ambiguous conflicting albums when no exact runtime 
   );
   // When target names the album, it resolves cleanly
   assert.equal(
-    evaluateSaavnCandidates([albA, albB], { title: 'Tum Hi Ho', artist: 'Arijit Singh', album: 'Album Two', durationSec: 261 })?.id,
+    evaluateSaavnCandidates([albA, albB], { title: 'Tum Hi Ho', artist: 'Arijit Singh', album: 'Album Two', durationSec: 263 })?.id,
     'a2',
   );
 });
@@ -71,7 +71,7 @@ test('preserves featured-artist requirement', () => {
     null,
   );
 
-  // Multi-artist album cut where JioSaavn omits the featured vocalist (exact duration + >=2 main artists)
+  // Exact timing cannot replace a missing named feature.
   const dre = sv('NNaeBxfp', "Fuck Wit Dre Day (And Everybody's Celebratin')", ['Dr. Dre', 'Snoop Dogg', 'Rbx'], 292, 'The Chronic', true);
   assert.equal(
     evaluateSaavnCandidates([dre], {
@@ -79,8 +79,40 @@ test('preserves featured-artist requirement', () => {
       artist: 'Dr. Dre, Snoop Dogg, RBX, Jewell',
       durationSec: 292,
       requiredArtists: ['Jewell'],
+    }),
+    null,
+  );
+});
+
+test('Gehra Hua multi-artist video recovery & Awarapan 2 soundtrack resolution', () => {
+  const maahi = sv('g1', 'Gehra Hua', ['Maahi', 'Shashwat Sachdev', 'Godswill Mergulhao'], 243, 'Gehra Hua');
+  const eclipsa = sv('g2', 'Gehra Hua Eclipsa Audio', ['Arijit Singh', 'Shashwat Sachdev'], 365, 'Dhurandhar');
+  const arijit = sv('g3', 'Gehra Hua', ['Arijit Singh', 'Shashwat Sachdev', 'Irshad Kamil'], 362, 'Dhurandhar');
+  assert.equal(
+    evaluateSaavnCandidates([maahi, eclipsa, arijit], {
+      title: 'Gehra Hua',
+      artist: 'Shashwat Sachdev, Arijit Singh, Irshad Kamil',
+      durationSec: 240,
+      isVideo: true,
     })?.id,
-    'NNaeBxfp',
+    'g3',
+  );
+
+  const awarapan2 = sv(
+    'aw2',
+    'Tera Mera Rishta - New Version (From "Awarapan 2")',
+    ['Vishal Mishra'],
+    356,
+    'Awarapan: The Complete Soundtrack',
+  );
+  assert.equal(
+    evaluateSaavnCandidates([awarapan2], {
+      title: 'Tera Mera Rishta - New Version',
+      artist: 'Vishal Mishra',
+      album: 'Awarapan 2 (Original Motion Picture Soundtrack)',
+      durationSec: 356,
+    })?.id,
+    'aw2',
   );
 });
 

@@ -5,24 +5,21 @@
  *   - Direct API queries via modern web client context (ctx: web6dot0)
  *   - In-process DES-ECB media decryption (key "38346591")
  *   - Instant 320kbps CD-quality Akamai CDN stream URL construction
- *   - In-memory SWR caching for sub-millisecond repeat resolutions
+ *   - Bounded in-memory search, details and decision caches
  *   - Direct aac.saavncdn.com HTTP Range streaming
  */
 
 import CryptoJS from 'crypto-js';
-import { safeFetch } from './cache.ts';
-import { isNotArtist, parseDuration } from './yt.ts';
+import { safeFetch, TTLCache, withTimeout } from './cache.ts';
+import { isNotArtist, parseDuration, parseExplicit, stripTags } from './normalize.ts';
 import {
-  CREDIT_OVERRIDE_SEC,
   artistNames,
-  hasConflictingAlbums,
+  extractRequiredFeatures,
   queries as matchQueries,
-  ranked,
+  rankEligibleRecordings,
+  recordingEligibility,
   searchableTitle,
-  sharesArtist,
-  toMatchCandidate,
-  uniquelyMostCreditedCloseMatch,
-  withinSeconds,
+  type RecordingEvidence,
 } from './match.ts';
 
 const API = 'https://www.jiosaavn.com/api.php';
@@ -76,16 +73,6 @@ export function buildStreams(decryptedUrl, has320 = true) {
 
 /* ---------------- Helpers & Mapping ---------------- */
 
-function stripTags(s = '') {
-  return String(s || '')
-    .replace(/&quot;/g, '"')
-    .replace(/&amp;/g, '&')
-    .replace(/&#039;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .trim();
-}
-
 function upscaledImage(img) {
   if (!img) return null;
   return String(img)
@@ -93,21 +80,40 @@ function upscaledImage(img) {
     .replace(/[-_](?:50x50|150x150|500x500)(\.\w+)?$/, '-500x500.jpg');
 }
 
-export function mapSaavnTrack(t) {
-  if (!t || !t.id) return null;
-  const mi = t.more_info || {};
+interface SaavnCredit {
+  id: string | null;
+  name: string;
+  role: string;
+}
 
-  const primary =
-    mi.artistMap?.primary_artists?.map((a) => a.name).filter((n) => n && !isNotArtist(n)) ||
-    (mi.primary_artists
-      ? String(mi.primary_artists).split(',').map((s) => s.trim()).filter((n) => n && !isNotArtist(n))
-      : mi.music
-        ? String(mi.music).split(',').map((s) => s.trim()).filter((n) => n && !isNotArtist(n))
-        : []);
-  const subtitleArtist = t.subtitle
-    ? t.subtitle.split(' - ')[0].split(',').map((s) => s.trim()).filter((n) => n && !isNotArtist(n))
-    : [];
-  const artists = primary.length ? primary : subtitleArtist;
+function credits(rows: unknown, role: string): SaavnCredit[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap(row => {
+    const name = stripTags(row?.name);
+    if (!name || isNotArtist(name)) return [];
+    return [{ name, id: row.id ? String(row.id) : null, role: String(row.role || role) }];
+  });
+}
+
+export function mapSaavnTrack(t) {
+  if (!t?.id) return null;
+  const mi = t.more_info || {};
+  const subtitle = stripTags(t.subtitle);
+  const primary = credits(mi.artistMap?.primary_artists, 'primary');
+  if (!primary.length) {
+    const names = stripTags(mi.primary_artists || subtitle.split(' - ')[0]);
+    for (const part of names.split(',')) {
+      const name = part.trim();
+      if (name && !isNotArtist(name)) primary.push({ name, id: null, role: 'primary' });
+    }
+  }
+  // Secondary roles can contradict the primary credits. Retain them for
+  // reconciliation, never turn a composer or a secondary role into a lead.
+  const saavnCredits = [
+    ...primary,
+    ...credits(mi.artistMap?.featured_artists, 'featured'),
+    ...credits(mi.artistMap?.artists, 'artist'),
+  ];
 
   const has320 = mi['320kbps'] === 'true' || mi['320kbps'] === true || mi['320kbps'] === 1;
   const encrypted = mi.encrypted_media_url || null;
@@ -118,14 +124,21 @@ export function mapSaavnTrack(t) {
     id: String(t.id),
     source: 'saavn',
     title: stripTags(t.title || t.name || ''),
-    artists,
+    subtitle,
+    edition: stripTags(mi.edition || t.edition || mi.version || t.version),
+    artists: primary.map(a => a.name),
+    artistCredits: primary.map(({ name, id }) => ({ name, id })),
+    artistIds: primary.map(a => a.id),
+    saavnCredits,
     album: stripTags(mi.album || (typeof t.album === 'string' ? t.album : t.album?.name || '')) || null,
-    duration: parseInt(mi.duration || t.duration || '0', 10) || parseDuration(mi.duration),
+    albumId: mi.albumid || mi.album_id || t.album?.id || null,
+    duration: parseDuration(mi.duration) || parseDuration(t.duration),
+    isrc: mi.isrc || t.isrc || null,
     thumb: upscaledImage(t.image),
-    explicit: t.explicit_content === '1' || t.explicit_content === 1 || mi.explicit_content === '1',
+    explicit: parseExplicit(t.explicit_content) ?? parseExplicit(mi.explicit_content),
     year: t.year ? parseInt(t.year, 10) || null : null,
     playCount: parseInt(t.play_count || mi.play_count || '0', 10) || 0,
-    language: t.language || null,
+    language: t.language || mi.language || null,
     lyrics: typeof t.lyrics === 'string' ? t.lyrics : null,
     has320,
     encrypted,
@@ -136,32 +149,30 @@ export function mapSaavnTrack(t) {
   };
 }
 
-function prioritizeExplicit(tracks) {
-  return tracks.slice().sort((a, b) => Number(!!b.explicit) - Number(!!a.explicit));
+type SaavnTrack = NonNullable<ReturnType<typeof mapSaavnTrack>>;
+const limits = { max: 800, ttl: 3600_000 };
+const searchCache = new TTLCache<SaavnTrack[]>(limits);
+const detailsCache = new TTLCache<SaavnTrack>(limits);
+const matchCache = new TTLCache<SaavnTrack>(limits);
+
+// Keep media credentials inside the resolver. Search rows can be persisted
+// and selecting one must always go through validated details.
+export async function saavnSearch(query: string, limit = 15) {
+  const rows = await searchSaavnMedia(query, limit);
+  return rows.map(({ id, source, title, subtitle, edition, artists, artistCredits, artistIds, saavnCredits,
+    album, albumId, duration, isrc, thumb, explicit, year, playCount, language, has320 }) => ({
+    id, source, title, subtitle, edition, artists, artistCredits, artistIds, saavnCredits,
+    album, albumId, duration, isrc, thumb, explicit, year, playCount, language, has320,
+  }));
 }
 
-/* ---------------- Caches ---------------- */
-
-const searchCache = new Map();
-const detailsCache = new Map();
-const matchCache = new Map();
-
-/* ---------------- Public Search & Details API ---------------- */
-
-/**
- * Direct high-speed JioSaavn search (sub-200ms)
- * @param {string} query
- * @param {number} limit
- */
-export async function saavnSearch(query, limit = 15) {
+async function searchSaavnMedia(query: string, limit: number, deadline = Date.now() + 4500): Promise<SaavnTrack[]> {
   const q = String(query || '').trim();
-  if (!q) return [];
+  if (!q || Date.now() >= deadline) return [];
 
-  const cacheKey = `${q.toLowerCase()}:${limit}`;
+  const cacheKey = JSON.stringify([q.toLowerCase(), limit]);
   const cached = searchCache.get(cacheKey);
-  if (cached && Date.now() - cached.ts < 3600_000) {
-    return cached.data;
-  }
+  if (cached) return cached;
 
   const params = new URLSearchParams({
     __call: 'search.getResults',
@@ -175,53 +186,28 @@ export async function saavnSearch(query, limit = 15) {
   });
 
   try {
-    const res = await safeFetch(`${API}?${params}`, { headers: HEADERS, timeout: 4500 });
-    if (!res || !res.ok) return [];
+    const signal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
+    const res = await safeFetch(`${API}?${params}`, { headers: HEADERS, signal });
+    if (!res?.ok) return [];
     const j = await res.json();
-    const results = (j?.results || [])
-      .map(mapSaavnTrack)
-      .filter((t) => t && t.id && t.title);
-
-    const prioritized = prioritizeExplicit(results);
-    const seenSongs = new Set();
-    const out = [];
-    for (const t of prioritized) {
-      const primaryArtist = String(t.artists?.[0] || '')
-        .toLowerCase()
-        .replace(/[^\p{L}\p{N}]/gu, '')
-        .trim();
-      const titleKey = searchableTitle(t.title, t.artists?.[0] || '')
-        .replace(/[^\p{L}\p{N}]/gu, '')
-        .trim();
-      const key = titleKey ? `${titleKey}|${primaryArtist}|${t.explicit ? 'e' : 'c'}` : t.id;
-      if (seenSongs.has(key)) continue;
-      seenSongs.add(key);
-      out.push(t);
+    if (!Array.isArray(j?.results) || Date.now() >= deadline) return [];
+    const rows = new Map<string, SaavnTrack>();
+    for (const raw of j.results) {
+      const row = mapSaavnTrack(raw);
+      if (row?.title && !rows.has(row.id)) rows.set(row.id, row);
     }
-    searchCache.set(cacheKey, { data: out, ts: Date.now() });
-    if (searchCache.size > 800) {
-      const oldest = searchCache.keys().next().value;
-      searchCache.delete(oldest);
-    }
-    return out;
-  } catch (err) {
-    console.warn('[saavn] search failed:', err?.message || err);
+    return rows.size ? searchCache.set(cacheKey, [...rows.values()]) : [];
+  } catch {
     return [];
   }
 }
 
-/**
- * Direct high-speed JioSaavn song details lookup
- * @param {string} saavnId
- */
-export async function saavnDetails(saavnId) {
-  if (!saavnId) return null;
+export async function saavnDetails(saavnId: string, deadline = Date.now() + 4500) {
+  if (!saavnId || Date.now() >= deadline) return null;
   const id = String(saavnId).trim();
 
   const cached = detailsCache.get(id);
-  if (cached && Date.now() - cached.ts < 3600_000) {
-    return cached.data;
-  }
+  if (cached) return cached;
 
   const params = new URLSearchParams({
     __call: 'song.getDetails',
@@ -233,21 +219,16 @@ export async function saavnDetails(saavnId) {
   });
 
   try {
-    const res = await safeFetch(`${API}?${params}`, { headers: HEADERS, timeout: 4500 });
+    const signal = AbortSignal.timeout(Math.max(1, deadline - Date.now()));
+    const res = await safeFetch(`${API}?${params}`, { headers: HEADERS, signal });
     if (!res || !res.ok) return null;
     const j = await res.json();
-    const raw = j?.songs?.[0] ?? j?.[id] ?? (j && typeof j === 'object' ? Object.values(j)[0] : null);
-    const mapped = raw ? mapSaavnTrack(raw) : null;
-    if (mapped) {
-      detailsCache.set(id, { data: mapped, ts: Date.now() });
-      if (detailsCache.size > 800) {
-        const oldest = detailsCache.keys().next().value;
-        detailsCache.delete(oldest);
-      }
-    }
-    return mapped;
-  } catch (err) {
-    console.warn('[saavn] details failed:', err?.message || err);
+    if (Date.now() >= deadline) return null;
+    const rows = Array.isArray(j?.songs) ? j.songs : [j?.[id], j];
+    const raw = rows.find(row => row?.id != null && String(row.id) === id);
+    const mapped = mapSaavnTrack(raw);
+    return mapped?.title ? detailsCache.set(id, mapped) : null;
+  } catch {
     return null;
   }
 }
@@ -274,18 +255,11 @@ export function selectBestSaavnStream(decryptedUrl, supports320 = true) {
  */
 export async function saavnStreamUrl(track) {
   if (!track) return null;
-  if (track.streamUrl) {
-    return { url: track.streamUrl, bitrate: track.bitrate || 320000 };
-  }
-  if (track.streams?.length > 0 && track.streams[0]?.url) {
-    return { url: track.streams[0].url, bitrate: track.streams[0].kbps ? track.streams[0].kbps * 1000 : 320000 };
-  }
-
   let t = track;
-  if (!t.encrypted && t.id) {
+  if (!t.encrypted && !t.streamUrl && !t.streams?.[0]?.url && t.id) {
     t = await saavnDetails(t.id);
+    if (!t || !recordingEligibility(t, track).ok) return null;
   }
-  if (!t) return null;
 
   if (t.streamUrl) {
     return { url: t.streamUrl, bitrate: t.bitrate || 320000 };
@@ -303,161 +277,84 @@ export async function saavnStreamUrl(track) {
 
 /* ---------------- High-Precision Matching Engine ---------------- */
 
-const NOT_THE_SONG =
-  /karaoke|tribute|originally performed|as made famous|made famous by|in the style of|string quartet|lullaby|\bcover of\b|performance group/i;
+interface SaavnMatchOptions {
+  canonArtist?: string;
+  canonTitle?: string;
+  featArtist?: string;
+  album?: string;
+  duration?: number;
+  explicit?: boolean | null;
+  isVideo?: boolean;
+  language?: string;
+  isrc?: string;
+  edition?: string;
+  subtitle?: string;
+  /** Absolute deadline shared with the audio resolver. */
+  deadline?: number;
+}
 
-/**
- * Ultra-fast JioSaavn catalog matcher
- */
-export async function findSaavnMatch(title: string, artist: string, extra: { canonArtist?: string; canonTitle?: string; featArtist?: string; album?: string; duration?: number; explicit?: boolean; isVideo?: boolean } = {}) {
+export async function findSaavnMatch(title: string, artist: string, extra: SaavnMatchOptions = {}) {
   const cleanT = String(title || '').trim();
   const cleanA = String(artist || extra.canonArtist || '').trim();
-  if (!cleanT) return null;
+  const deadline = extra.deadline ?? Date.now() + 2200;
+  if (!cleanT || !cleanA || Date.now() >= deadline) return null;
 
-  const matchKey = [
-    cleanT,
-    cleanA,
-    extra.featArtist || '',
-    extra.album || '',
-    extra.duration ? Math.round(extra.duration) : '',
-    extra.explicit ?? '',
-    extra.isVideo ? 'v' : '',
-  ]
-    .join('|')
-    .toLowerCase();
-  const cached = matchCache.get(matchKey);
-  if (cached && Date.now() - cached.ts < 3600_000) {
-    return cached.data;
-  }
-
-  // Featured artists named in the title (e.g. "(ft. JENNIE)") are mandatory:
-  // never substitute a solo version when the listener asked for the featured cut.
-  const featFromTitle = cleanT.match(/(?:[([ ]|\b)(?:feat|ft|featuring)\.?\s+([^)\]]+)/i)?.[1]?.trim() || '';
-  const featRaw = String(extra.featArtist || featFromTitle || '').trim();
-  const requiredArtists = featRaw
-    ? featRaw.split(/\s*(?:,|&|\band\b|\bx\b)\s*/i).map((s) => s.trim()).filter(Boolean)
-    : [];
-
-  const target = {
+  const target: RecordingEvidence = {
     title: cleanT,
     artist: cleanA,
-    durationSec: extra.duration > 0 ? Math.round(extra.duration) : null,
+    durationSec: extra.duration > 0 ? extra.duration : null,
     album: extra.album || null,
     isExplicit: extra.explicit ?? null,
     isVideo: !!extra.isVideo,
-    requiredArtists,
+    language: extra.language,
+    isrc: extra.isrc,
+    edition: extra.edition,
+    subtitle: extra.subtitle,
+    requiredArtists: [
+      ...extractRequiredFeatures(cleanT),
+      ...(extra.featArtist ? extractRequiredFeatures(`feat. ${extra.featArtist}`) : []),
+    ],
   };
+  const key = JSON.stringify(['saavn-v2', target, extra.canonTitle]);
+  const cached = matchCache.get(key);
+  if (cached) return cached;
 
-  const wanted = [target];
+  // Simplify only retrieval queries. A pipe suffix, a version or a film
+  // in the raw request remains part of the eligibility decision.
+  const queryTitle = cleanT.replace(/\s*\|\s*/g, ' | ');
+  const baseQueries = matchQueries({ ...target, title: queryTitle });
+  if (queryTitle.includes('|')) baseQueries.push(queryTitle.split('|')[0].trim());
   if (extra.canonTitle && extra.canonTitle !== cleanT) {
-    wanted.push({ ...target, title: extra.canonTitle, artist: cleanA });
+    baseQueries.push(...matchQueries({ ...target, title: extra.canonTitle }));
   }
-  const baseQueries = wanted.flatMap((t) => matchQueries(t));
-  const allArtists = artistNames(cleanA).map((n) => n.join(' ')).filter(Boolean);
-  const fullCreditQuery =
-    allArtists.length > 1
-      ? `${searchableTitle(cleanT, cleanA)} ${allArtists.join(' ')}`.trim()
-      : null;
-  const ordered = [...new Set([...(fullCreditQuery ? [fullCreditQuery] : []), ...baseQueries])];
+  const names = artistNames(cleanA).map(n => n.join(' ')).filter(Boolean);
+  const core = searchableTitle(queryTitle, cleanA);
+  const queries = [...new Set([
+    names.length > 1 && `${core} ${names.join(' ')}`,
+    baseQueries[0],
+    names.length > 1 && `${core} ${names[1]}`,
+    ...baseQueries.slice(1),
+  ].filter(Boolean))].slice(0, 5);
 
-  // 1. Try primary query first (finishes in ~150ms)
-  const primaryQuery = ordered[0];
-  if (primaryQuery) {
-    const res = await saavnSearch(primaryQuery, 10);
-    const match = evaluateSaavnCandidates(res, target);
-    if (match) {
-      matchCache.set(matchKey, { data: match, ts: Date.now() });
-      return match;
-    }
+  // Pool in query order, regardless of response order. An incomplete
+  // batch may serve this request but cannot pin a decision for the next.
+  const batches = await Promise.all(queries.map(query =>
+    withTimeout(searchSaavnMedia(query, 10, deadline), Math.max(1, deadline - Date.now()), []),
+  ));
+  const rows = new Map<string, SaavnTrack>();
+  for (const batch of batches) {
+    for (const row of batch) if (!rows.has(row.id)) rows.set(row.id, row);
   }
-
-  // 2. If primary query missed, try fallback variants in parallel
-  const fallbacks = ordered.slice(1, 4);
-  if (fallbacks.length > 0) {
-    const searchPromises = fallbacks.map((q) => saavnSearch(q, 8).catch(() => []));
-    const resultsArrays = await Promise.all(searchPromises);
-    for (const res of resultsArrays) {
-      const match = evaluateSaavnCandidates(res, target);
-      if (match) {
-        matchCache.set(matchKey, { data: match, ts: Date.now() });
-        return match;
-      }
-    }
-  }
-
-  // An upstream timeout also produces an empty result. Allow the next play to retry.
-  return null;
+  const match = evaluateSaavnCandidates([...rows.values()], target);
+  if (match && batches.every(batch => batch.length)) matchCache.set(key, match);
+  return match;
 }
 
-function hasAllArtists(track, wantedArtists) {
-  if (!wantedArtists.length) return true;
-  const hay = `${(track.artists || []).join(', ')}, ${track.title || ''}`;
-  return wantedArtists.every((name) => sharesArtist(name, hay));
-}
-
-export function evaluateSaavnCandidates(results, target) {
-  if (!results || !results.length) return null;
-
-  const required = target.requiredArtists || [];
-  const baseEligible = results.filter(
-    (t) =>
-      (t.encrypted || t.streams?.length || t.streamUrl) &&
-      !NOT_THE_SONG.test(t.title) &&
-      !NOT_THE_SONG.test(t.album || '') &&
-      (!target.artist || sharesArtist(target.artist, (t.artists || []).join(', '))) &&
-      (!target.durationSec || target.isVideo || !t.duration || Math.abs(t.duration - target.durationSec) <= 15),
-  );
-  if (!baseEligible.length) return null;
-
-  let eligible = required.length ? baseEligible.filter((t) => hasAllArtists(t, required)) : baseEligible;
-  if (!eligible.length && required.length) {
-    // Some catalogs omit a featured vocalist from `primary_artists` on multi-artist album cuts
-    // (e.g. "Fuck Wit Dre Day (feat. Jewell)" credited to "Dr. Dre, Snoop Dogg, Rbx").
-    // Allow only when >= 2 main artists agree AND runtime agrees within CREDIT_OVERRIDE_SEC (2s).
-    const mainWanted = artistNames(target.artist).filter(
-      (n) => !required.some((r) => sharesArtist(r, n.join(' '))),
-    );
-    if (mainWanted.length >= 2 && target.durationSec) {
-      eligible = baseEligible.filter((t) => {
-        const candArtists = (t.artists || []).join(', ');
-        const matchedMain = mainWanted.filter((n) => sharesArtist(n.join(' '), candArtists)).length;
-        return (
-          matchedMain >= 2 &&
-          t.duration &&
-          Math.abs(t.duration - target.durationSec) <= CREDIT_OVERRIDE_SEC
-        );
-      });
-    }
-  }
-  if (!eligible.length) return null;
-
-  const candidates = eligible.map((t) => ({ ...toMatchCandidate(t), track: t }));
-  let matches = ranked(candidates, target);
-  if (!matches.length) return null;
-
-  // For multi-artist collabs, prefer candidates that credit all wanted artists over solo cuts.
-  const allWanted = artistNames(target.artist).map((n) => n.join(' ')).filter(Boolean);
-  if (allWanted.length > 1) {
-    const fullCredit = matches.filter((c) => hasAllArtists(c.track, allWanted));
-    if (fullCredit.length) matches = fullCredit;
-  }
-
-  const exact = matches.filter((c) => withinSeconds(c, target, CREDIT_OVERRIDE_SEC));
-  if (exact.length) return exact[0].track;
-
-  if (hasConflictingAlbums(matches, target)) {
-    if (!target.durationSec) {
-      const runtimes = matches
-        .map((candidate) => candidate.durationSec)
-        .filter((value) => Number.isFinite(value) && value > 0);
-      if (runtimes.length === matches.length && Math.max(...runtimes) - Math.min(...runtimes) <= 2) {
-        return matches[0].track;
-      }
-    }
-    const canonical = uniquelyMostCreditedCloseMatch(matches, target);
-    if (!canonical) return null;
-    matches = [canonical];
-  }
-
-  return matches[0].track;
+export function evaluateSaavnCandidates<T extends RecordingEvidence & {
+  encrypted?: string;
+  streams?: unknown[];
+  streamUrl?: string;
+}>(results: T[], target: RecordingEvidence): T | null {
+  const playable = results.filter(t => t?.id && (t.encrypted || t.streams?.length || t.streamUrl));
+  return rankEligibleRecordings(playable, target)[0] ?? null;
 }

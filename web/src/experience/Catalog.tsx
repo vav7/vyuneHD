@@ -1,4 +1,4 @@
-import { Skeleton } from "./Skeleton";
+import { LoadingMusic } from "./LoadingMusic";
 import { PageArtwork } from "./Ambient";
 import { Discovery } from "./Discovery";
 import { lazy, Suspense } from "react";
@@ -29,14 +29,15 @@ function Home() {
   return (
     <>
       <h1>Home</h1>
-      <PageArtwork src={p.current?.thumb || tracks[0]?.thumb} />
+      <PageArtwork src={tracks[0]?.thumb} />
       <Spotlight tracks={tracks} />
-      <Discovery />
-      <Shelf title="Recently Played" items={p.history.slice(0, 16)} />
+
       <Shelf
         title="New Releases"
         items={(home.newReleases || []).map((a) => ({ ...a, kind: "album" }))}
       />
+      <Shelf title="Recently Played" items={p.history.slice(0, 16)} />
+      <Discovery />
       {!!tracks.length && (
         <>
           <h2>
@@ -44,7 +45,7 @@ function Home() {
             {Math.min(tracks.length, 20)}
           </h2>
           <div className="vy-chart">
-            <Tracks tracks={tracks.slice(0, 20)} />
+            <Tracks tracks={tracks.slice(0, 20)} numbered />
           </div>
         </>
       )}
@@ -69,7 +70,7 @@ export function Status({
   error: boolean;
   retry: () => void;
 }) {
-  if (!error) return <Skeleton />;
+  if (!error) return <LoadingMusic />;
   return (
     <div role="status" className="vy-empty">
       <p>Couldn’t load music.</p>
@@ -88,7 +89,7 @@ export function Catalog({ path }: { path: string }) {
   return path === "/" ? (
     <Home />
   ) : (
-    <Suspense fallback={<Skeleton />}>
+    <Suspense fallback={<LoadingMusic />}>
       <Library path={path} />
     </Suspense>
   );

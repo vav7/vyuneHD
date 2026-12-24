@@ -18,7 +18,7 @@ import { Art, go, Shelf, Tracks } from "./Music";
 import { playerStore } from "@/store/player";
 import { tap } from "./haptics";
 
-import { Skeleton } from "./Skeleton";
+import { LoadingMusic } from "./LoadingMusic";
 import { PageArtwork } from "./Ambient";
 
 export function Artist({ id }: { id: string }) {
@@ -31,7 +31,7 @@ export function Artist({ id }: { id: string }) {
     retry: false,
   });
   const artist = useQuery({
-    enabled: !!preview.data?.preview || preview.isError,
+    enabled: !preview.data || !!preview.data.preview,
     queryKey: ["artist", id],
     queryFn: ({ signal }) => api.artist(id, signal),
   });
@@ -74,29 +74,20 @@ export function Artist({ id }: { id: string }) {
     .find((s) => !failed.includes(s));
 
   const portraits = useQuery({
-    queryKey: ["artist-images", a?.name],
-    queryFn: ({ signal }) => api.artistImages(a!.name, signal),
+    queryKey: ["artist-images", id, a?.name],
+    queryFn: ({ signal }) => api.artistImages(a!.name, id, signal),
     enabled: !!a?.name,
     staleTime: 86400000,
     retry: false,
   });
-  const portrait = [
-    ...(portraits.data?.images || []),
-    photo?.preview,
-    a?.portrait ? a.thumb : undefined,
-  ].find(
-    (url) =>
-      url &&
-      !failed.includes(url) &&
-      src?.split(/[=?]/)[0] !== url.split(/[=?]/)[0],
-  );
+  const portrait = portraits.data?.images?.find(url => !failed.includes(url));
   if (!a)
     return artist.isError ? (
       <button onClick={() => artist.refetch()}>
         Artist unavailable. Retry
       </button>
     ) : (
-      <Skeleton />
+      <LoadingMusic />
     );
   const songs = a.topSongs || [];
   const releases = (a.discography || []).map((d) => ({ ...d, kind: "album" }));
@@ -115,7 +106,7 @@ export function Artist({ id }: { id: string }) {
       .join(" · ");
   return (
     <article className="artist-page">
-      <PageArtwork src={src} />
+      <PageArtwork src={a.thumb || portrait || photo?.wide || photo?.banner || photo?.hero} />
       <header
         className="artist-banner" data-motion={!!clip}
         data-portrait={
@@ -315,7 +306,7 @@ export function Artist({ id }: { id: string }) {
           />
         ))}
       {(about || Object.keys(a.social || {}).length > 0) && (
-        <section className="editorial vy-pane">
+        <section className="editorial">
           {portrait && (
             <img
               src={portrait}
@@ -325,8 +316,8 @@ export function Artist({ id }: { id: string }) {
             />
           )}
           <div>
-            <h2>About {a.name}</h2>
-            {a.genre && <small>{a.genre}</small>}
+            <small>About{a.genre ? " · " + a.genre : ""}</small>
+            <h2>{a.name}</h2>
             {about && <Biography key={id} text={about} />}
             <div className="bio-socials">
               {Object.entries(a.social || {})

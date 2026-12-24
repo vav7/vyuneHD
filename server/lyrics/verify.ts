@@ -8,7 +8,17 @@
  * requirement, not a score.
  */
 
-import { score as matchScore, sharesArtist, albumKey, areSequelClash } from '../match.ts';
+import {
+  score as matchScore,
+  sharesArtist,
+  albumKey,
+  areSequelClash,
+  stripFilmPackaging,
+  extractFilmContext,
+  romajiOf,
+  indicBridge,
+  CREDIT_OVERRIDE_SEC,
+} from '../match.ts';
 import { cleanTitle, normKey, VERSION_WORDS } from './text.ts';
 
 function extractPartNum(str) {
@@ -44,18 +54,25 @@ export function isThisSong(candidate, { title, artist, duration, album }) {
   };
   const cand = { isExplicit: null, album: null, ...candidate };
 
-  // 1. Core title check: candidate must share the core title
-  const targetCore = coreOf(title);
-  const candCore = coreOf(cand.title || '');
+  // 1. Core title check: candidate must share the core title (including script/romaji bridge)
+  const targetCore = coreOf(title, artist);
+  const candCore = coreOf(cand.title || '', cand.artist || '');
   if (!targetCore || !candCore) return false;
 
-  // Title must match or have strong core similarity
   const cleanT = normKey(cleanTitle(title, artist));
   const cleanC = normKey(cleanTitle(cand.title || '', cand.artist || ''));
+  const targetCompact = targetCore.replace(/\s+/g, '');
+  const candCompact = candCore.replace(/\s+/g, '');
+  const targetBridge = normKey(romajiOf(targetCore)).replace(/\s+/g, '');
+  const candBridge = normKey(romajiOf(candCore)).replace(/\s+/g, '');
   const titleMatches =
     targetCore === candCore ||
     cleanT === cleanC ||
-    (targetCore.length >= 5 && candCore.length >= 5 && (targetCore === candCore || targetCore.replace(/\s+/g, '') === candCore.replace(/\s+/g, '')));
+    (targetCompact.length >= 4 && candCompact.length >= 4 && (
+      targetCompact === candCompact ||
+      (targetBridge && candBridge && targetBridge === candBridge) ||
+      indicBridge(targetCompact, candCompact)
+    ));
   
   if (!titleMatches && matchScore(cand, target) == null) {
     return false;
@@ -72,7 +89,17 @@ export function isThisSong(candidate, { title, artist, duration, album }) {
 
   // 3. Artist verification
   if (artist && cand.artist) {
-    if (!sharesArtist(artist, cand.artist)) return false;
+    if (!sharesArtist(artist, cand.artist)) {
+      // Allow composer-vs-singer splits (e.g. "Pritam" vs "Arijit Singh") when
+      // both title AND exact runtime match within CREDIT_OVERRIDE_SEC (2s).
+      const exactTitle = targetCore === candCore || cleanT === cleanC;
+      const exactDuration = Boolean(
+        target.durationSec &&
+        cand.durationSec &&
+        Math.abs(target.durationSec - cand.durationSec) <= CREDIT_OVERRIDE_SEC,
+      );
+      if (!exactTitle || !exactDuration) return false;
+    }
   } else if (artist && !cand.artist) {
     // If target artist is known, candidate without artist MUST match title tightly
     if (targetCore !== candCore && cleanT !== cleanC) return false;
@@ -82,12 +109,21 @@ export function isThisSong(candidate, { title, artist, duration, album }) {
     }
   }
 
-  // 4. Sequel / Part Disambiguation (e.g. Awarapan 1 vs Awarapan 2, Hate Story 4 vs 2005 original)
-  if (areSequelClash(album, cand.album) || areSequelClash(title, cand.title)) {
+  // 4. Sequel / Part Disambiguation (e.g. Awarapan 1 vs Awarapan 2)
+  // Strip film packaging ("(From \"Awarapan 2\")") from titles and compare film/album context separately
+  // so soundtrack anthology albums don't reject the sequel song's own lyrics.
+  const targetFilm = extractFilmContext(title, album);
+  const candFilm = extractFilmContext(cand.title, cand.album);
+  if (targetFilm && candFilm && areSequelClash(targetFilm, candFilm)) {
     return false;
   }
-  const targetPart = extractPartNum(title) || extractPartNum(album);
-  const candPart = extractPartNum(cand.title) || extractPartNum(cand.album);
+  const bareTargetTitle = stripFilmPackaging(title);
+  const bareCandTitle = stripFilmPackaging(cand.title);
+  if (areSequelClash(bareTargetTitle, bareCandTitle)) {
+    return false;
+  }
+  const targetPart = extractPartNum(bareTargetTitle) || extractPartNum(targetFilm);
+  const candPart = extractPartNum(bareCandTitle) || extractPartNum(candFilm);
   if (targetPart != null && candPart != null && targetPart !== candPart) {
     return false;
   }
@@ -120,12 +156,18 @@ export function isThisSong(candidate, { title, artist, duration, album }) {
 /* ---- the strict matcher for free-text search hits ---- */
 
 const BRACKETED = /[(\[][^)\]]*[)\]]/g;
-export const coreOf = (title) => {
-  const stripped = String(title || '').replace(BRACKETED, ' ').trim();
+export const coreOf = (title, artist = '') => {
+  const precleaned = artist ? cleanTitle(title, artist) : String(title || '');
+  const stripped = precleaned.replace(BRACKETED, ' ').trim();
   const parts = stripped.split(/\s*[-–—]\s*/);
   if (parts.length > 1) {
-    const p1 = normKey(parts[0]);
-    if (p1 && p1.length >= 2) return p1;
+    const p0 = normKey(parts[0]);
+    const p1 = normKey(parts[1]);
+    // If parts[0] looks like the artist name ("Arijit Singh - Tum Hi Ho"), take parts[1] instead.
+    if (artist && p0 && p1 && sharesArtist(artist, p0) && !sharesArtist(artist, p1)) {
+      return p1;
+    }
+    if (p0 && p0.length >= 2) return p0;
   }
   return normKey(stripped) || normKey(title);
 };
@@ -146,7 +188,7 @@ export const sameSet = (a, b) => a.size === b.size && [...a].every((x) => b.has(
  * Of the hits that pass, the closest in length wins; the search's own rank breaks a tie.
  */
 export function bestHit(hits, { title, artist, duration }, { tolerance = 4, accept = (_hit: { isrc?: string }): boolean => true } = {}) {
-  const wantedTitle = coreOf(title);
+  const wantedTitle = coreOf(title, artist);
   const wantedVersion = versionOf(title);
   const wantedArtists = artistsOf(artist);
   const reqClean = normKey(cleanTitle(title, artist));
@@ -155,16 +197,23 @@ export function bestHit(hits, { title, artist, duration }, { tolerance = 4, acce
     hits
       .filter((h) => {
         const name = h.title || h.trackName || h.track_name;
+        const hitArtistRaw = h.artist || h.artistName || h.artist_name || '';
         if (!name || !accept(h)) return false;
-        const candTitle = coreOf(name);
-        const candClean = normKey(cleanTitle(name));
+        const candTitle = coreOf(name, hitArtistRaw);
+        const candClean = normKey(cleanTitle(name, hitArtistRaw));
         const titleMatch = candTitle === wantedTitle || candClean === reqClean || candClean === wantedTitle || candTitle === reqClean;
-        const hitArtists = artistsOf(h.artist || h.artistName || h.artist_name || '');
+        const hitArtists = artistsOf(hitArtistRaw);
         const artistMatch = !wantedArtists.size || [...hitArtists].some((a) => [...wantedArtists].some((wa) => wa === a || wa.includes(a) || a.includes(wa)));
+        const exactRuntimeCredit = Boolean(
+          duration > 0 &&
+          h.duration != null &&
+          Math.abs(h.duration - duration) <= CREDIT_OVERRIDE_SEC &&
+          (candTitle === wantedTitle || candClean === reqClean),
+        );
         return (
           titleMatch &&
           sameSet(versionOf(name), wantedVersion) &&
-          artistMatch &&
+          (artistMatch || exactRuntimeCredit) &&
           distance(h) <= tolerance
         );
       })

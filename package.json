@@ -10,7 +10,7 @@
     "dev:node": "node --watch server/index.ts",
     "dev:web": "bun run --filter=web dev",
     "build": "tsc -p server/tsconfig.json && bun run --filter=web build",
-    "test": "bun tests/catalog.test.mjs && bun tests/match.test.mjs && bun tests/search.test.mjs && bun tests/browse-kind.test.mjs && bun tests/lyrics.test.mjs && bun tests/audio-stream.test.mjs && bun test tests/audio-resolution.test.ts && bun test tests/network.test.ts tests/video-stream.test.mjs tests/social.test.mjs && bun tests/boot.test.mjs",
+    "test": "bun tests/catalog.test.mjs && bun tests/match.test.mjs && bun tests/search.test.mjs && bun test tests/search-pages.test.ts tests/search-providers.test.ts tests/search-intent.test.ts tests/search-ui.test.ts && bun tests/browse-kind.test.mjs && bun tests/lyrics.test.mjs && bun tests/audio-stream.test.mjs && bun tests/identify.test.mjs && bun tests/saavn.test.mjs && bun test tests/recording-store.test.ts tests/recording-compatibility.test.ts tests/catalog-identity.test.ts tests/identity-votes.test.ts && bun test tests/recording-eligibility.test.ts && bun test tests/saavn-resolution.test.ts && bun test tests/audio-metadata.test.ts && bun test tests/audio-resolution.test.ts && bun test tests/network.test.ts tests/video-stream.test.mjs tests/social.test.mjs && bun tests/boot.test.mjs",
     "test:playback-ui": "bun tests/playback-ui.ts",
     "test:lyrics": "bun tests/lyrics.test.mjs",
     "test:e2e": "bun tests/run.mjs",
@@ -41,5 +41,8 @@
   "allowScripts": {
     "esbuild@0.28.2": true,
     "bun@1.4.4": true
+  },
+  "patchedDependencies": {
+    "motion-dom@15.0.2": "patches/motion-dom@15.0.2.patch"
   }
 }

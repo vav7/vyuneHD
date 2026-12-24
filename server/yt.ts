@@ -15,7 +15,7 @@ import { socialLinks } from './social.ts';
  * Everything upstream can fail; nothing here throws — callers get null/[].
  */
 
-import { REJECT_BLACKLIST } from './match.ts';
+import { REJECT_BLACKLIST, bestOfficialAudioForVideo, ranked, searchableTitle, toMatchCandidate } from './match.ts';
 import { Innertube, Platform, UniversalCache } from 'youtubei.js';
 import { AsyncResolver, TTLCache, withTimeout, UA } from './cache.ts';
 import { createRequire } from 'node:module';
@@ -122,12 +122,21 @@ export function hiRes(url) {
 export function pickThumb(thumbs, want = 'row') {
   if (!Array.isArray(thumbs) || !thumbs.length) return null;
   const byW = [...thumbs].sort((a, b) => (b.width || 0) - (a.width || 0));
-  if (want === 'original') return byW[0].url;
+  const isSquareThumb = (t) => t?.width && t?.height && Math.abs(t.width - t.height) / t.width < 0.15;
+  const squares = byW.filter(isSquareThumb);
+  const chosen = squares[0] || byW[0];
+  const picked = chosen?.url;
+  if (!picked) return null;
+  const cleanUrl = isYtStill(picked)
+    ? picked.replace(/\/(default|mqdefault)\.(jpg|webp)(\?.*)?$/i, '/hqdefault.$2$3')
+    : picked;
   if (want === 'low') return byW[byW.length - 1].url;
-  // For music releases and tracks, square (1:1) is the official release artwork; prefer it if present
-  const squares = byW.filter((t) => t.width && t.height && Math.abs(t.width - t.height) / t.width < 0.15);
-  const picked = (squares[0] || byW[0]).url;
-  return hiRes(picked)?.replace('w1080-h1080-l90', want === 'card' ? 'w544-h544-l90' : want === 'high' ? 'w1080-h1080-l90' : 'w300-h300-l90');
+  if (want === 'original') {
+    // Keep 16:9 framing for widescreen video stills, but always upgrade square YT Music cover art
+    // (playlists frequently return 120x120 / 226x226 googleusercontent URLs) to 1080x1080.
+    return isSquareThumb(chosen) || squares.length > 0 ? hiRes(cleanUrl) : cleanUrl;
+  }
+  return hiRes(cleanUrl)?.replace('w1080-h1080-l90', want === 'card' ? 'w544-h544-l90' : want === 'high' ? 'w1080-h1080-l90' : 'w300-h300-l90');
 }
 
 /** Artist headers have landscape channel art; never run it through square hiRes(). */
@@ -164,8 +173,8 @@ function rowTypeText(item) {
   return String(type).trim().toLowerCase();
 }
 
-import { normKey, isNotArtist, splitArtists } from './normalize.ts';
-export { normKey, isNotArtist };
+import { normKey, isNotArtist, splitArtists, isYtStill, parseDuration } from './normalize.ts';
+export { normKey, isNotArtist, parseDuration };
 /**
  * Clean and separate song title and artist.
  * Handles patterns like "Artist - Title", "Artist – Title", "Artist : Title".
@@ -235,9 +244,9 @@ export function mapTrack(item, fallbackArtist = null) {
     album: item.album?.name || item.album?.text || null,
     albumId: item.album?.id || null,
     duration: durSec || 0,
-    thumb: pickThumb(item.thumbnails, type?.includes('video') || item.is_live || item.music_video_type === 'MUSIC_VIDEO_TYPE_OMV' ? 'original' : 'row'),
+    thumb: pickThumb(item.thumbnails, type?.includes('video') || item.is_live || item.music_video_type === 'MUSIC_VIDEO_TYPE_OMV' ? 'original' : 'card'),
     playCount:item.play_count?.text || item.views?.text || null,
-    explicit: !!item.is_explicit,
+    explicit: item.is_explicit === true || undefined,
     channel: typeof channel === 'string' ? channel : null,
     // No type column means the row is not a video — treat it as catalogue.
     isUpload: type ? type.includes('video') : false,
@@ -291,14 +300,6 @@ export function mapCard(item) {
   };
 }
 
-export function parseDuration(text) {
-  if (typeof text === 'number') return text;
-  if (!text || typeof text !== 'string') return 0;
-  const parts = text.split(':').map((n) => parseInt(n, 10));
-  if (parts.some(isNaN)) return 0;
-  return parts.reduce((a, b) => a * 60 + b, 0);
-}
-
 /* ------------------------------------------------------------------ */
 /* Search                                                              */
 /* ------------------------------------------------------------------ */
@@ -315,27 +316,31 @@ export function parseDuration(text) {
  */
 export async function searchSongs(query, limit = 25) {
   try {
+    const raw = await rawSearchSongs(query, limit);
+    if (raw.tracks.length) return raw.tracks;
+    if (!raw.unavailable) return [];
     const yt = await getYT();
-    const res = await withTimeout(yt.music.search(query, { type: 'song' }), 7000, null);
+    const res = await withTimeout(yt.music.search(query, { type: 'song' }), 5000, null);
     if (res) {
       const shelf = res.contents?.[0];
       const items = (shelf?.contents || shelf?.items || []).filter(
         (i) => i.type === 'MusicResponsiveListItem' && i.id && i.item_type !== 'video',
       );
-      const isStudio = (t) => !/(?:live|concert|tour|stage|performance|rehearsal|skit|dialogue|scene|reaction|cover)/i.test(t.title);
+      const isStudio = (t) => !/(?:live|concert|tour|stage|performance|rehearsal|skit|dialogue|scene|reaction|cover|remix|slowed|reverb|nightcore|karaoke|instrumental)\b/i.test(t.title);
       const tracks = items
-        .filter(i=>(i.endpoint?.payload?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType || i.music_video_type)==='MUSIC_VIDEO_TYPE_ATV')
+        .filter(i => {
+          const mvType = i.endpoint?.payload?.watchEndpointMusicSupportedConfigs?.watchEndpointMusicConfig?.musicVideoType || i.music_video_type;
+          return !mvType || mvType === 'MUSIC_VIDEO_TYPE_ATV';
+        })
         .map(item => mapTrack(item))
         .filter((track) => track && !track.isUpload)
         .sort((a, b) => Number(isStudio(b)) - Number(isStudio(a)));
       if (tracks.length) return tracks.slice(0, limit);
     }
-    const raw = await rawSearchSongs(query, limit);
-    return raw.tracks;
+    return [];
   } catch (err) {
     console.error('[yt] search failed:', err.message);
-    const raw = await rawSearchSongs(query, limit);
-    return raw.tracks;
+    return [];
   }
 }
 
@@ -1217,7 +1222,7 @@ function mapRawListItem(r, kind = 'song') {
     // m:ss in the byline (e.g. "Artist • 3:45" or "Artist • 4:23 • 1,234 views").
     const bylineText = (r.longBylineText?.runs || []).map((run) => run.text || '').join(' ');
     const durationSource = [bylineText, ...subRuns.map((run) => run.text || '')].join(' ');
-    const durationMatches = [...durationSource.matchAll(/\b(\d{1,2}:\d{2})\b/g)];
+    const durationMatches = [...durationSource.matchAll(/\b(\d+:[0-5]\d(?::[0-5]\d)?)\b/g)];
     const durFromByline = durationMatches.at(-1)?.[1] || null;
     const effectiveDur = parseDuration(durText) ? durText : durFromByline;
     // The catalogue's own row is filed under a release — an album with its
@@ -1246,7 +1251,7 @@ function mapRawListItem(r, kind = 'song') {
       duration: parseDuration(effectiveDur),
       thumb: pickThumb(r.thumbnail?.musicThumbnailRenderer?.thumbnail?.thumbnails, playlist || video ? 'original' : 'row'),
       ...(playlist ? { playlistItem: true, ...(omv ? { officialVideoId: id } : {}) } : {}),
-      explicit: collectRenderers(r,"iconType").includes("MUSIC_EXPLICIT_BADGE"),
+      explicit: collectRenderers(r,"iconType").includes("MUSIC_EXPLICIT_BADGE") || undefined,
       channel: subText && !isNotArtist(subText) ? subText : null,
       // An upload, or a row the catalogue filed without a credited artist —
       // either way it is not the release, so the stream resolver sends it
@@ -1395,12 +1400,55 @@ export async function getPlaylist(playlistId, { pages: maxPages = 4 } = {}) {
     const tracks = rows.map(r => mapRawListItem(r, 'playlist')).filter(Boolean);
     if (!tracks.length) return null;
 
+    // Curated YouTube playlists often mix OMV/video uploads with i.ytimg.com 16:9 stills that look
+    // blurry when cropped square. Resolve their linked YouTube Music ATV square artwork up front.
+    const stillTracks = tracks.filter((t) => t?.id && isYtStill(t.thumb) && !t.isVideo).slice(0, 12);
+    if (stillTracks.length) {
+      await withTimeout(
+        Promise.allSettled(
+          stillTracks.map(async (t) => {
+            const paired = await linkedCounterpart(t.id, 'ATV').catch(() => null);
+            const pairedThumb = pickThumb(paired?.thumbnail?.thumbnails, 'high');
+            if (pairedThumb && !isYtStill(pairedThumb)) {
+              t.thumb = pairedThumb;
+              return;
+            }
+            const artist = (t.artists || []).slice(0, 2).join(' ');
+            const q = [searchableTitle(t.title, artist), artist].filter(Boolean).join(' ').trim();
+            if (!q) return;
+            const res = await rawSearchSongs(q, 5).catch(() => null);
+            const hits = Array.isArray(res) ? res : (res?.tracks || []);
+            const studio = hits.filter((h) => !h.isUpload && h.thumb && !isYtStill(h.thumb)).map(toMatchCandidate);
+            if (!studio.length) return;
+            const target = {
+              title: t.title,
+              artist: (t.artists || []).join(', '),
+              album: t.album || null,
+              durationSec: t.duration || null,
+              isExplicit: t.explicit ?? null,
+              isVideo: true,
+            };
+            const hit = ranked(studio, target)[0] || bestOfficialAudioForVideo(studio, target);
+            if (hit?.thumb && !isYtStill(hit.thumb)) {
+              t.thumb = hiRes(hit.thumb);
+            }
+          }),
+        ),
+        1500,
+        null,
+      );
+    }
+
     const subtitleBits = [header.author, header.count].filter(Boolean);
+    const playlistThumb =
+      header.thumb && !isYtStill(header.thumb)
+        ? header.thumb
+        : tracks.find((t) => t.thumb && !isYtStill(t.thumb))?.thumb || header.thumb || tracks[0]?.thumb || null;
     return {
       id: playlistId,
       title: header.title || playlistId,
       subtitle: subtitleBits.length ? subtitleBits.join(' • ') : null,
-      thumb: header.thumb || tracks[0]?.thumb || null,
+      thumb: playlistThumb,
       tracks,
       // true while more pages exist upstream that this answer has not fetched yet
       partial: !!token && pages >= maxPages,
@@ -1452,7 +1500,7 @@ export async function getRadio(videoId) {
             album: album && !/^(?:\d{4}|[\d,.]+\s*[KMB]?\s+(?:views?|plays?|streams?))$/i.test(album) ? album : null,
             duration: parseDuration(runsText(it.lengthText) || it.duration),
             thumb: pickThumb(it.thumbnail?.thumbnails),
-            explicit: false,
+            explicit: collectRenderers(it,"iconType").includes("MUSIC_EXPLICIT_BADGE") || undefined,
           });
       }
       const continuation = collectRenderers(data, 'nextRadioContinuationData')[0];
@@ -1591,7 +1639,6 @@ export async function getTrackCard(videoId) {
         albumId: meta.albumId || null,
         duration: meta.duration || 0,
         thumb: pickThumbFromVideoId(videoId),
-        explicit: false,
       };
     }
   } catch {
@@ -1614,7 +1661,6 @@ export async function getTrackCard(videoId) {
           album: null,
           duration: 0, // filled client-side from audio metadata on play
           thumb: j.thumbnail_url || pickThumbFromVideoId(videoId),
-          explicit: false,
         };
       }
     }
@@ -1634,7 +1680,6 @@ export async function getTrackCard(videoId) {
       album: null,
       duration: b.duration || 0,
       thumb: pickThumb(b.thumbnails) || pickThumbFromVideoId(videoId),
-      explicit: false,
     };
   } catch (err) {
     console.error('[yt] track card failed:', err.message);
@@ -1725,7 +1770,10 @@ interface MediaFormat {
 interface PlayerData {
   streamingData?: { adaptiveFormats?: MediaFormat[] };
   playabilityStatus?: { status?: string };
-  videoDetails?: { author?: string; shortDescription?: string; musicVideoType?: string };
+  videoDetails?: {
+    videoId?: string; title?: string; author?: string; lengthSeconds?: number | string;
+    shortDescription?: string; musicVideoType?: string;
+  };
 }
 
 const vision = new AsyncResolver(new TTLCache({ max: 16 }), { ttl: 30 * 60_000, negativeTtl: 2500 });
@@ -1758,13 +1806,15 @@ export function visionPlayer(videoId: string, timeout = 2500): Promise<PlayerDat
         cachedVisitorData = '';
         visitorDataFetchedAt = 0;
       }
-      if (data.playabilityStatus?.status !== 'OK') return null;
+      if (data.playabilityStatus?.status !== 'OK' ||
+          (data.videoDetails?.videoId && data.videoDetails.videoId !== videoId)) return null;
       return { streamingData: { adaptiveFormats: data.streamingData?.adaptiveFormats }, videoDetails: data.videoDetails };
     } catch { return null; }
   });
 }
 
 function audioFormat(data: PlayerData | null, client: 'IOS' | 'VISIONOS', preferOpus: boolean) {
+  const vd = data?.videoDetails;
   const formats = data?.streamingData?.adaptiveFormats ?? [];
   const preference = (f: MediaFormat) => preferOpus
     ? (f.itag === 251 ? 2 : Number(/opus|webm/i.test(f.mimeType)))
@@ -1776,7 +1826,11 @@ function audioFormat(data: PlayerData | null, client: 'IOS' | 'VISIONOS', prefer
   return {
     url: chosen.url, client, mime: chosen.mimeType.split(';')[0],
     bitrate: chosen.bitrate || 130000, contentLength: Number(chosen.contentLength) || null,
-    isVideoCut: !isStudioAtvDetails(data.videoDetails),
+    isVideoCut: !isStudioAtvDetails(vd),
+    details: {
+      id: vd?.videoId, title: vd?.title, author: vd?.author,
+      duration: parseDuration(vd?.lengthSeconds), videoType: vd?.musicVideoType,
+    },
   };
 }
 
@@ -1809,18 +1863,17 @@ function isStudioAtvDetails(vd) {
   const author = String(vd?.author || '');
   const desc = String(vd?.shortDescription || '').trim();
   const type = String(vd?.musicVideoType || '');
-  return (
-    type === 'MUSIC_VIDEO_TYPE_ATV' ||
-    /\s-\s*topic$/i.test(author) ||
-    /^Provided to YouTube by\b/i.test(desc)
-  );
+  if (type) return type === 'MUSIC_VIDEO_TYPE_ATV';
+  // Older player clients omit the type. These hints never override a known video cut.
+  return /\s-\s*topic$/i.test(author) || /^Provided to YouTube by\b/i.test(desc);
 }
 
 export async function resolveCatalogAudio(videoId, preferOpus = false) {
   try {
     const yt = await getYT();
     const raw = await withTimeout(yt.actions.execute('/player', { videoId, client: 'IOS' }), 4000, null);
-    if (raw?.data?.playabilityStatus?.status !== 'OK') return null;
+    if (raw?.data?.playabilityStatus?.status !== 'OK' ||
+        (raw.data.videoDetails?.videoId && raw.data.videoDetails.videoId !== videoId)) return null;
     return playableAudio(audioFormat(raw.data, 'IOS', preferOpus));
   } catch {
     return null;
@@ -1831,10 +1884,11 @@ export async function resolveStream(videoId, { skipClients = [], preferOpus = fa
   if (!/^[a-zA-Z0-9_-]{11}$/.test(videoId)) return null;
 
   if (skipClients.length) vision.cache.delete(videoId);
-  if (!skipClients.includes('VISIONOS')) {
-    const fast = await resolveFastAudio(videoId, preferOpus);
-    if (fast) return fast;
+  if (skipClients.includes('VISIONOS')) {
+    return skipClients.includes('IOS') ? null : resolveCatalogAudio(videoId, preferOpus);
   }
+  const fast = await resolveFastAudio(videoId, preferOpus);
+  if (fast) return fast;
 
   // A transient player miss must not poison the fallback via negative cache.
   // Retry with a longer deadline alongside the validated IOS alternative.
@@ -2104,7 +2158,8 @@ export function pickBestMusicVideo(candidates, { cleanTitle, cleanArtist, album 
     }
 
     // --- Step 2: Google-style authority + relevance ranking ---
-    let rank = 0;
+    let rank = /\b(?:animated|animation|alternate|alternative)\b/i.test(rawTitle) &&
+      !/\b(?:animated|animation|alternate|alternative)\b/i.test(srcText) ? -120 : 0;
 
     if (isYtMusicOmv) rank += 65;
     if (hasExactPhrase) rank += 30;
@@ -2154,7 +2209,7 @@ export async function resolveMusicVideo(title: string, artist: string, songVideo
     .replace(/ft\..*$/i, '')
     .trim();
 
-  const cleanTitle = videoCore(title || '') || (title || '').trim();
+  const cleanTitle = searchableTitle((title || '').replace(/[-–—]+/g, ' '), cleanArtist) || videoCore(title || '');
 
   const queryKey = JSON.stringify([songVideoId, cleanTitle, cleanArtist, album, Math.round(targetDuration)]);
   const mvCached = mvResolveCache.get(queryKey);
@@ -2179,7 +2234,7 @@ function artistRuns(byline, album) {
   for (const run of byline?.runs || []) {
     const [text, rest] = (run.text || '').split('\u2022');
     const id = run.navigationEndpoint?.browseEndpoint?.browseId;
-    if (text && !/^(MPREb|OLAK)/.test(id) && (!album || normKey(text) !== normKey(album))) result.push({...run,text});
+    if (text && !/^(MPREb|OLAK)/.test(id) && (id?.startsWith('UC') || !album || normKey(text) !== normKey(album))) result.push({...run,text});
     if (rest !== undefined) break;
   }
   return result;
@@ -2189,10 +2244,18 @@ export function officialVideo(videos, title, artist, duration, album = '') {
   return pickBestMusicVideo(videos, { cleanTitle: videoCore(title), cleanArtist: artist, targetDuration: duration, album });
 }
 
+const counterparts = new AsyncResolver(new TTLCache({ max: 300 }), {
+  ttl: 30 * 60_000, negativeTtl: 10_000,
+});
+
 export async function linkedCounterpart(songVideoId: string, kind: 'ATV' | 'OMV') {
+  if (!/^[\w-]{11}$/.test(songVideoId)) return null;
+  return counterparts.resolve(kind + ':' + songVideoId, () => fetchCounterpart(songVideoId, kind));
+}
+
+async function fetchCounterpart(songVideoId: string, kind: 'ATV' | 'OMV') {
     const yt = await getYT();
-    return songVideoId && /^[\w-]{11}$/.test(songVideoId)
-        ? withTimeout(
+    return withTimeout(
             yt.actions.execute('/next', { videoId: songVideoId, client: 'YTMUSIC', parse: false }),
             2_500,
             null,
@@ -2205,38 +2268,75 @@ export async function linkedCounterpart(songVideoId: string, kind: 'ATV' | 'OMV'
                 for (const entry of (wrapper.counterpart || []).map(
                   (item) => item.counterpartRenderer?.playlistPanelVideoRenderer,
                 )) {
-                  const type = entry?.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs
-                    ?.watchEndpointMusicConfig?.musicVideoType;
+                  const type =
+                    entry?.navigationEndpoint?.watchEndpoint?.watchEndpointMusicSupportedConfigs
+                      ?.watchEndpointMusicConfig?.musicVideoType ||
+                    collectRenderers(entry, 'musicVideoType')[0];
                   if (entry?.videoId !== songVideoId && /^[\w-]{11}$/.test(entry?.videoId || '') && type === 'MUSIC_VIDEO_TYPE_' + kind) {
-                    return entry;
+                    if (kind !== 'ATV') return entry;
+                    const byline = entry.longBylineText || entry.shortBylineText;
+                    const album = byline?.runs?.find(run =>
+                      /^(MPRE|OLAK)/.test(run.navigationEndpoint?.browseEndpoint?.browseId))?.text ||
+                      runsText(byline).split('\u2022')[1]?.trim() || null;
+                    const runs = artistRuns(byline, album);
+                    const linked = runs.filter(run =>
+                      run.navigationEndpoint?.browseEndpoint?.browseId?.startsWith('UC')).map(run => run.text.trim());
+                    const artists = linked.length ? linked : splitArtists(runs.map(run => run.text).join(''));
+                    return { ...entry, track: {
+                      id: entry.videoId, title: runsText(entry.title), artists, album,
+                      duration: parseDuration(runsText(entry.lengthText) || entry.duration),
+                      explicit: collectRenderers(entry, 'iconType').includes('MUSIC_EXPLICIT_BADGE') || undefined,
+                    } };
                   }
                 }
               }
               return null;
             })
-            .catch(() => null)
-        : Promise.resolve(null);
+            .catch(() => null);
 }
 
 async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targetDuration) {
   try {
     const yt = await getYT();
-
-    // Tier 0: Direct /next counterpartRenderer (if songVideoId is an ATV track with an OMV link)
-
-    const counterpartPromise = linkedCounterpart(songVideoId, 'OMV')
-      .then(entry => entry ? videoResult(entry.videoId, runsText(entry.title) || cleanTitle,
-        pickThumb(entry.thumbnail?.thumbnails, 'original')) : null);
-
-    // Search in parallel while giving the linked counterpart priority.
     const primaryArtist = splitArtists(cleanArtist)[0] || '';
-    const query = '"' + cleanTitle + '" ' + primaryArtist;
-    const music = searchVideos(query.trim(), 8).catch(() => []);
+    const hasYtId = /^[\w-]{11}$/.test(songVideoId || '');
+
+    // Tier 0: Direct /next counterpartRenderer (if songVideoId is an ATV track with an OMV link).
+    // For non-YT tracks (Apple Music / Deezer / JioSaavn), resolve the exact YT Music ATV song first
+    // so we still hit InnerTube's curated ATV -> OMV counterpart link (~85%+ coverage).
+    const resolveCounterpart = async () => {
+      if (hasYtId) {
+        const direct = await withTimeout(linkedCounterpart(songVideoId, 'OMV'), 2500, null);
+        if (direct) return direct;
+      }
+      const query = [cleanTitle, primaryArtist].filter(Boolean).join(' ').trim();
+      if (!query) return null;
+      const songs = await withTimeout(searchSongs(query, 8), 2500, []).catch(() => []);
+      const rankedAtv = ranked(
+        songs.filter((s) => s?.id && !s.isUpload).map(toMatchCandidate),
+        { title: cleanTitle, artist: cleanArtist, album: album || null, durationSec: targetDuration || null },
+      );
+      const atvId = rankedAtv[0]?.id;
+      if (!atvId || atvId === songVideoId) return null;
+      return withTimeout(linkedCounterpart(atvId, 'OMV'), 2500, null);
+    };
+
+    const counterpartPromise = resolveCounterpart()
+      .then(entry => entry ? videoResult(entry.videoId, runsText(entry.title) || cleanTitle,
+        pickThumb(entry.thumbnail?.thumbnails, 'original')) : null)
+      .catch(() => null);
+
+    // Search in parallel while giving the linked ATV -> OMV counterpart priority.
+    const ytmQueries = [
+      [cleanTitle, primaryArtist].filter(Boolean).join(' ').trim(),
+      album && normKey(album) !== normKey(cleanTitle) ? `${cleanTitle} ${album}`.trim() : '',
+    ].filter(Boolean);
+    const music = Promise.all(ytmQueries.map(q => searchVideos(q, 12).catch(() => []))).then(groups => groups.flat());
     const queries = [
-      primaryArtist + ' ' + cleanTitle + ' official music video',
+      [primaryArtist, cleanTitle, 'official music video'].filter(Boolean).join(' '),
       album && normKey(album) !== normKey(cleanTitle)
-        ? cleanTitle + ' ' + album + ' full video song'
-        : primaryArtist + ' ' + cleanTitle + ' official video',
+        ? `${cleanTitle} ${album} full video song`
+        : [primaryArtist, cleanTitle, 'official video'].filter(Boolean).join(' '),
     ];
     const searches = Promise.all(queries.map(q =>
       withTimeout(yt.search(q, { type: 'video' }), 4000, null).catch(() => null)));
@@ -2246,15 +2346,37 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
     const candidates = new Map();
     for (const v of await music) {
       if (v.musicVideoType === 'MUSIC_VIDEO_TYPE_UGC') continue;
-      candidates.set(v.id, { ...v, channel: v.artists?.join(', ') || v.channel });
+      candidates.set(v.id, {
+        ...v,
+        _ytMusicOmv: v.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV',
+        channel: v.channel || v.artists?.join(', '),
+      });
     }
     const target = { cleanTitle, cleanArtist, album, targetDuration };
-    const rank = () => pickBestMusicVideo([...candidates.values()], { ...target, returnAll: true });
+    const titleWords = tokens(cleanTitle);
+    const preselect = () => {
+      const strict = pickBestMusicVideo([...candidates.values()], { ...target, returnAll: true });
+      if (strict.length) return strict;
+      // If unverified YT search hits lacked verified badges prior to getBasicInfo(), pre-filter
+      // loosely by title token presence and non-banned keywords before hydrating metadata.
+      return [...candidates.values()].filter((v) => {
+        const rawTitle = String(v?.title?.text || v?.title || '').trim();
+        if (!rawTitle || hasBannedMvKeyword(rawTitle, `${cleanTitle} ${album}`)) return false;
+        const candWords = new Set(tokens(rawTitle));
+        return titleWords.length > 0 && titleWords.every((w) => candWords.has(w));
+      });
+    };
     const verify = async hits => {
       const verified = await Promise.all(hits.map(async v => {
         const info = await withTimeout(yt.getBasicInfo(v.id), 3500, null).catch(() => null);
         const data = info?.basic_info;
-        if (!data?.title || !data.duration) return null;
+        if (!data?.title || !data.duration) {
+          if (!v.duration || !/^[\w-]{11}$/.test(v.id)) return null;
+          const response = await fetch('https://www.youtube.com/oembed?url=https://www.youtube.com/watch?v=' + v.id,
+            { signal: AbortSignal.timeout(1800) }).catch(() => null);
+          const meta = response?.ok ? await response.json().catch(() => null) : null;
+          return meta?.title && meta.author_name ? { ...v, title: meta.title, channel: meta.author_name } : null;
+        }
         const channel = data.author || data.channel?.name || v.channel;
         return { ...v, channel, title: data.title, duration: Number(data.duration),
           description: data.short_description, viewCount: data.view_count,
@@ -2274,7 +2396,8 @@ async function findMusicVideo(cleanTitle, cleanArtist, songVideoId, album, targe
         });
       }
     }
-    return await verify(rank().filter(v => v.id !== songVideoId || v.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV').slice(0, 5));
+    return await verify(preselect().filter(v => v.id !== songVideoId || v.musicVideoType === 'MUSIC_VIDEO_TYPE_OMV' ||
+      /\bofficial (?:music )?video\b/i.test(String(v.title?.text || v.title || ''))).slice(0, 8));
   } catch (err) {
     console.warn('[yt] resolveMusicVideo error:', err?.message || err);
   }

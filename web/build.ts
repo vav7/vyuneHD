@@ -54,7 +54,7 @@ async function staticImports(entryFile: string): Promise<string[]> {
 export async function buildFrontend({ clean = true, css = true, production = true }: { clean?: boolean; css?: boolean; production?: boolean } = {}) {
   if (clean) await rm(DIST, { recursive: true, force: true });
   await mkdir(ASSETS, { recursive: true });
-  await cp(path.join(WEB,'src/assets/fonts'),path.join(ASSETS,'fonts'),{recursive:true});
+  await cp(path.join(WEB,'src/assets/fonts'),path.join(ASSETS,'fonts'),{recursive:true, filter: src => !path.basename(src).startsWith('sf-pro-')});
   if (!clean) {
     for (const name of await readdir(ASSETS)) if (name.endsWith('.js')) await rm(path.join(ASSETS, name), { force: true });
   }

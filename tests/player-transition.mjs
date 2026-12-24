@@ -29,14 +29,14 @@ const cover = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000">
 </svg>`;
 const bitmap = rasterCover ? await readFile(new URL('../web/public/preview-bg-d-3.jpg', import.meta.url)) : undefined;
 
-// 45 seconds of PCM at a low volume keeps a real media clock running during the clicks.
+// Silent PCM keeps the real media clock running.
 const rate = 8000;
 const wav = Buffer.alloc(44 + rate * 45 * 2);
 wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8);
 wav.writeUInt32LE(16, 16); wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22);
 wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28); wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34);
 wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40);
-for (let sample = 0; sample < rate * 45; sample++) wav.writeInt16LE(Math.round(400 * Math.sin(sample * Math.PI * 2 * 220 / rate)), 44 + sample * 2);
+
 
 function frameBudget(gaps, lostForeground) {
   const missed = gaps.reduce((sum, ms) => sum + Math.max(0, Math.round(ms / frameMs) - 1), 0);
@@ -75,7 +75,7 @@ try {
   if (output) await mkdir(output, { recursive: true });
   const desktop = ['desktop', { width: 1360, height: 820 }, 1];
   const phone = ['mobile-viewport', { width: 390, height: 844 }, 2];
-  const viewports = coldOnly ? Array.from({ length: 5 }, (_, i) => [`desktop-cold-${i + 1}`, desktop[1], desktop[2]]) : [desktop, phone];
+  const viewports = coldOnly ? Array.from({ length: 5 }, (_, i) => [`desktop-cold-${i + 1}`, desktop[1], desktop[2]]) : process.argv.includes('--phone') ? [phone] : [desktop, phone];
   for (const [name, viewport, deviceScaleFactor] of viewports) {
     const mobile = name === phone[0];
     if (!browser) {
@@ -87,16 +87,23 @@ try {
     const page = await browser.newPage({ viewport, deviceScaleFactor, serviceWorkers: 'block', colorScheme: 'dark', hasTouch: mobile });
     page.setDefaultTimeout(8000);
     const errors = [];
-    page.on('pageerror', (error) => errors.push(error.message));
-    await page.addInitScript(({ track }) => localStorage.setItem('mc-player', JSON.stringify({ queue: [track], index: 0, autoDj: false })), { track });
+    page.on('pageerror', (error) => { console.error(page.url(), error.message); errors.push(error.stack || error.message); });
+    await page.addInitScript(({ track }) => { localStorage.setItem("vy-view","art"); localStorage.setItem('mc-player', JSON.stringify({ queue: [track], index: 0, autoDj: false })); }, { track });
+    let streamRequests = 0;
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== base) return route.abort();
       if (url.pathname === coverPath || url.pathname === '/api/img') {
         return route.fulfill({ contentType: bitmap ? 'image/jpeg' : 'image/svg+xml', body: bitmap ?? cover });
       }
-      if (url.pathname === '/fixture.wav') return route.fulfill({ contentType: 'audio/wav', body: wav });
-      if (url.pathname === '/api/saavn/stream') return route.fulfill({ json: { url: `${base}/fixture.wav`, source: 'saavn' } });
+      if (url.pathname === '/fixture.wav') {
+        streamRequests++;
+        const start = Number(route.request().headers().range?.match(/bytes=(\d+)/)?.[1] ?? 0);
+        return route.fulfill({contentType:'audio/wav', status:206, headers:{
+          'accept-ranges':'bytes', 'content-range':'bytes ' + start + '-' + (wav.length - 1) + '/' + wav.length
+        }, body:wav.subarray(start)});
+      }
+      if (url.pathname === '/api/stream' || url.pathname.startsWith('/api/audio/warm/')) return route.fulfill({ json: { url: `${base}/fixture.wav`, source: 'saavn' } });
       if (url.pathname === '/api/home') return route.fulfill({ json: { charts: { tracks: [track] }, global: { tracks: [track] }, genres: { rows: [] } } });
       if (verifyNavigation && url.pathname === '/api/search/page') {
         const rows = Array.from({ length: 32 }, (_, i) => ({
@@ -119,6 +126,8 @@ try {
     await page.waitForFunction(() => window.__mcAudio.currentTime > 0.15);
     await page.waitForTimeout(650);
     if (output) await page.screenshot({ path: join(output, `${name}-compact.png`) });
+    const originalRequests = streamRequests;
+    const originalElement = await page.evaluateHandle(() => window.__mcAudio);
     const initialAudio = await page.evaluate(() => ({ src: window.__mcAudio.src, time: window.__mcAudio.currentTime }));
     const trace = (measurePresented || (output && captureTrace)) ? await page.context().newCDPSession(page) : undefined;
 
@@ -140,6 +149,8 @@ try {
             const spikes = [];
             let last;
             let mount;
+            const mini = document.querySelector('.mini-credit .vy-cover');
+            const origin = mini.getBoundingClientRect();
             let traveled = false;
             let duplicated = false;
             let lostForeground = !document.hasFocus() || document.visibilityState !== 'visible';
@@ -156,10 +167,18 @@ try {
               }
               last = now;
               if (mount === undefined && document.querySelector('[data-full-screen]')) mount = performance.now() - start;
-              if (!traveled) {
-                const flight = document.querySelector('[data-art-in-flight="open"]');
-                traveled = !!flight;
-                if (flight && checkArtwork) duplicated = !!flight.querySelector('.now-playing-art-preview');
+              const poster = document.querySelector('.stage-layer .vy-poster');
+              if (poster && checkArtwork) {
+                const box = poster.getBoundingClientRect();
+                traveled ||= box.width > origin.width + 2 && box.width < poster.offsetWidth - 2 && !!poster.querySelector("img")?.naturalWidth;
+                const visible = node => {
+                  for (; node; node = node.parentElement) {
+                    const style = getComputedStyle(node);
+                    if (style.visibility === 'hidden' || Number(style.opacity) < .05) return false;
+                  }
+                  return true;
+                };
+                duplicated ||= visible(mini) && visible(poster);
               }
               if (now - start < 620) requestAnimationFrame(frame);
               else {
@@ -209,7 +228,7 @@ try {
     const budget = frameBudget(gaps, samples.some((sample) => sample.lostForeground));
     console.log(JSON.stringify({
       name, artwork: bitmap ? 'jpeg' : 'svg', samples: samples.length, mountMs: samples.map((sample) => Math.round(sample.mount)), frameGaps: gaps.length,
-      p50Ms: percentile(0.5), p95Ms: percentile(0.95), worstMs: budget.worstMs, estimatedMissedVsyncs: budget.estimatedMissedVsyncs,
+      p50Ms: percentile(0.5), p95Ms: percentile(0.95), p99Ms: percentile(.99), worstMs: budget.worstMs, estimatedMissedVsyncs: budget.estimatedMissedVsyncs,
       ...(coldOnly && { passedFrameBudget: budget.passedFrameBudget }),
       ...(measurePresented && { firstOpenPresented: presented }),
       spikes: samples.flatMap((sample, index) => sample.spikes.map((spike) => ({ open: index + 1, ...spike }))),
@@ -220,49 +239,33 @@ try {
       assert.ok(samples.every((sample) => sample.traveled), 'a loaded cover makes the handoff on every open');
       assert.ok(samples.every((sample) => !sample.duplicated), 'identical cover URLs use one image during the handoff');
       await opener.click();
-      const options = dialog.getByRole('button', { name: 'More options' });
+      const options = dialog.getByRole('button', { name: 'Lyrics options' });
       await options.click();
-      const menu = page.getByRole('menu', { name: 'Player options' });
+      const menu = page.getByRole('group', { name: 'Player options' });
       await menu.waitFor();
       await page.keyboard.press('Escape');
       await menu.waitFor({ state: 'detached' });
       assert.equal(await options.evaluate((element) => document.activeElement === element), true, 'Escape returns focus to the options button');
       const handle = dialog.getByRole('button', { name: 'Minimize player' });
-      await page.waitForFunction(() => {
-        const sheet = document.querySelector('.now-playing-sheet');
-        return sheet && sheet.getAnimations().length === 0 && !sheet.closest('[data-art-in-flight]');
-      });
-      const box = await handle.boundingBox();
-      assert.ok(box);
-      const x = box.x + box.width / 2;
-      const y = box.y + box.height / 2;
-      const touch = mobile ? await page.context().newCDPSession(page) : null;
-      const drag = async (distance) => {
-        if (touch) {
-          await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
-          for (let step = 1; step <= 8; step++) {
-            await touch.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + distance * step / 8 }] });
-          }
-        } else {
-          await page.mouse.move(x, y);
-          await page.mouse.down();
-          await page.mouse.move(x, y + distance, { steps: 8 });
-        }
-        await page.waitForFunction((minimum) => parseFloat(document.querySelector('.now-playing-sheet').style.transform.split(',')[1]) > minimum, distance - 8);
-        if (touch) await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        else await page.mouse.up();
-      };
-      await drag(21);
-      await page.waitForTimeout(380);
-      assert.equal(await dialog.count(), 1, 'short pull settles back');
-      await drag(170);
-      await page.locator('[data-full-screen]').waitFor({ state: 'detached' });
+      await handle.click();
+      console.log(name, "minimize");
+      await dialog.waitFor({ state: 'detached' });
+      // Interrupt opening, reverse it, and check that one stage survives.
+      await opener.click();
+      await page.keyboard.press('Escape');
+      await opener.evaluate(el => el.click());
+      await page.locator(".stage-layer:not([inert])").waitFor();
+      await page.waitForTimeout(550);
+      assert.equal(await dialog.count(), 1);
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'detached' });
+      console.log(name, 'interruption passed');
       await page.emulateMedia({ reducedMotion: 'reduce' });
       await opener.click();
-      await dialog.waitFor();
-      assert.equal(await page.locator('[data-art-in-flight]').count(), 0, 'reduced motion skips artwork travel');
-      await handle.click();
-      await page.locator('[data-full-screen]').waitFor({ state: 'detached' });
+      await dialog.locator('.vy-poster').waitFor();
+      assert.ok(await dialog.locator('.vy-poster').evaluate(el => Math.abs(el.getBoundingClientRect().width - el.offsetWidth) < 1), 'reduced motion skips travel');
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({ state: 'detached' });
     }
     if (verifyNavigation) {
       await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -270,27 +273,24 @@ try {
         const content = await page.locator('#scrollable-page').boundingBox();
         assert.ok(content && Math.abs(content.x) < 1 && Math.abs(content.width - viewport.width) < 1, 'the phone content fills the viewport');
         assert.equal(await page.getByRole('button', { name: /^(Show|Hide) sidebar$/ }).count(), 0, 'the desktop sidebar toggle is hidden on phones');
-        const drawer = page.getByRole('navigation', { name: 'Main' });
-        const menu = page.getByRole('button', { name: 'Open menu' });
-        await menu.click();
-        await drawer.getByRole('button', { name: 'Close menu' }).waitFor();
-        await page.keyboard.press('Escape');
-        await drawer.waitFor({ state: 'hidden' });
-        assert.equal(await menu.evaluate((button) => document.activeElement === button), true, 'closing the drawer restores focus');
+        assert.equal(await page.locator('.vy-tabs a').count(), 4);
+        assert.ok((await page.locator('.vy-tabs').boundingBox()).y > viewport.height - 110);
       }
-      const navigation = page.getByRole('navigation', { name: mobile ? 'Quick navigation' : 'Main' });
+      const navigation = page.getByRole('navigation', { name: 'Main navigation' });
       const searchTab = navigation.getByRole('link', { name: 'Search', exact: true });
       await searchTab.click();
       await page.waitForURL('**/search');
       assert.equal(await searchTab.getAttribute('aria-current'), 'page');
       if (output) await page.screenshot({ path: join(output, `${name}-search.png`) });
-      const input = page.getByRole('searchbox');
+      const input = page.getByRole('combobox');
       await input.fill('Blue Hour');
       await input.press('Enter');
-      const album = page.getByRole('link', { name: /Blue Hour Edition 16/ });
+      await page.getByRole('button',{name:'Albums',exact:true}).filter({has:page.locator('span[aria-hidden]')}).click();
+      const album = page.getByRole('button', { name: /Blue Hour Edition 16/ });
+      await page.waitForTimeout(320);
       await album.scrollIntoViewIfNeeded();
       await album.evaluate((link) => link.focus({ preventScroll: true }));
-      const results = page.locator('[data-search-scroll]');
+      const results = page.locator('#scrollable-page');
       const position = await results.evaluate((el) => el.scrollTop);
       assert.ok(position > 0, 'search results scrolled before opening album');
       await album.press('Enter');
@@ -299,9 +299,9 @@ try {
       if (output) await page.screenshot({ path: join(output, `${name}-album.png`) });
       if (mobile) await page.goBack();
       else await page.getByRole('button', { name: 'Back', exact: true }).click();
-      await page.waitForURL('**/search?q=Blue+Hour');
+      await page.waitForURL(url => url.pathname === '/search' && url.searchParams.get('q') === 'Blue Hour');
       try {
-        await page.waitForFunction((top) => Math.abs(document.querySelector('[data-search-scroll]').scrollTop - top) < 8, position);
+        await page.waitForFunction((top) => Math.abs(document.querySelector('#scrollable-page').scrollTop - top) < 8, position);
       } catch {
         const current = await results.evaluate((el) => el.scrollTop);
         throw new Error(`Back restored search scroll to ${current}px, expected ${position}px`);
@@ -309,6 +309,20 @@ try {
       assert.equal(await album.evaluate((link) => document.activeElement === link), true, 'Back restores the focused result');
       console.log(`${name}: navigation, scroll and focus restoration passed`);
     }
+    if (verify && mobile) {
+      await page.setViewportSize({width:320,height:568});
+      await opener.click();
+      await dialog.locator('.stage-controls').waitFor();
+      await page.waitForTimeout(550);
+      for (const selector of ['.vy-poster','.stage-controls','.stage-tools','.vy-transport','.vy-right']) {
+        const rect = await dialog.locator(selector).boundingBox();
+        assert.ok(rect && rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= 321 && rect.y + rect.height <= 569, selector + ' fits a small phone');
+      }
+      await page.keyboard.press('Escape');
+      await dialog.waitFor({state:'detached'});
+    }
+    assert.equal(streamRequests,originalRequests,'UI changes do not reload the audio');
+    assert.ok(await originalElement.evaluate(el => el === window.__mcAudio),'audio element survives');
     const finalAudio = await page.evaluate(() => ({ src: window.__mcAudio.src, time: window.__mcAudio.currentTime, paused: window.__mcAudio.paused }));
     assert.equal(finalAudio.paused, false, 'audio keeps playing');
     assert.equal(finalAudio.src, initialAudio.src, 'the same audio stream survives the transition');

@@ -103,6 +103,8 @@ export function registerProxies(app) {
 
 const MAX_CACHED_AUDIO_BYTES = 16 * 1024 * 1024;
 const MAX_CACHED_AUDIO_TRACKS = 16;
+const SMALL_RANGE = 1024 * 1024;
+const limitedUrls = new TTLCache<boolean>({ max: 64, ttl: 30 * 60_000 });
 const audioTrackCache = new Map();
 
 
@@ -166,7 +168,8 @@ export function warmOpening(stream,load) {
   return openings.resolve(new URL(stream.url).href,async()=>{
     const response=await load();
     const match=response.headers.get('content-range')?.match(/^bytes 0-(\d+)\/(\d+)$/);
-    if(response.status!==206 || !match || Number(match[1])>=262144){
+    if(response.status!==206 || !match || Number(match[1])>=262144 || Number(match[1])>=Number(match[2]) ||
+        (stream.contentLength > 0 && Number(match[2]) !== stream.contentLength)){
       await response.body?.cancel();return null;
     }
     const buf=new Uint8Array(await response.arrayBuffer());
@@ -195,13 +198,24 @@ export async function streamMedia(c, rawUrl, declaredSize = null) {
     // 1) Serve from whole-track RAM cache if already downloaded (0ms seek & zero mid-song stalls)
     const cached = getCachedAudio(u.href);
     const opening = !cached && openings.cache.get(u.href);
-    if(opening && requested.start<opening.buf.length){
-      const end=Math.min(requested.end??Infinity,opening.buf.length-1);
-      return new Response(opening.buf.slice(requested.start,end+1),{status:206,headers:{
-        'Content-Type':opening.mime,'Content-Length':String(end-requested.start+1),
-        'Accept-Ranges':'bytes','Content-Range':'bytes '+requested.start+'-'+end+'/'+opening.total,
-        'Cache-Control':'no-store','Content-Disposition':'inline'
-      }});
+    if (totalSize && ((cached && cached.buf.byteLength !== totalSize) || (opening && opening.total !== totalSize))) {
+      return c.body(null, 502);
+    }
+    const canServeOpening = opening && requested.start < opening.buf.length &&
+      (opening.buf.length >= 262144 || (requested.end !== null && requested.end < opening.buf.length));
+    if (canServeOpening) {
+      const end = Math.min(requested.end ?? Infinity, opening.buf.length - 1);
+      return new Response(opening.buf.slice(requested.start, end + 1), {
+        status: 206,
+        headers: {
+          'Content-Type': opening.mime || 'audio/mp4',
+          'Content-Length': String(end - requested.start + 1),
+          'Accept-Ranges': 'bytes',
+          'Content-Range': 'bytes ' + requested.start + '-' + end + '/' + opening.total,
+          'Cache-Control': 'no-store',
+          'Content-Disposition': 'inline',
+        },
+      });
     }
     if (cached) {
       const total = cached.buf.byteLength;
@@ -256,6 +270,10 @@ export async function streamMedia(c, rawUrl, declaredSize = null) {
       headers.Range = range;
     }
 
+    const smallEnd = Math.min(requested.start + SMALL_RANGE - 1, requested.end ?? Infinity,
+      totalSize ? totalSize - 1 : Infinity);
+    const smallRange = 'bytes=' + requested.start + '-' + smallEnd;
+    if (isYouTube && limitedUrls.get(u.href)) headers.Range = smallRange;
     let up = await resilientFetch(finalUrl.href, { headers, signal });
 
     // If upstream rejects with 403/401 (e.g. Google Video header mismatch), retry immediately with clean minimal headers
@@ -264,6 +282,15 @@ export async function streamMedia(c, rawUrl, declaredSize = null) {
       if (headers.Range) cleanHeaders.Range = headers.Range;
       await up.body?.cancel();
       up = await resilientFetch(finalUrl.href, { headers: cleanHeaders, signal });
+      // Some audio CDNs accept the opening but reject a multi-MiB read.
+      // Keep the same signed rendition and offset for every subsequent seek.
+      if ((up.status === 401 || up.status === 403) && isAudioRequest &&
+          parseByteRange(headers.Range)?.end > smallEnd) {
+        await up.body?.cancel();
+        headers.Range = smallRange;
+        up = await resilientFetch(finalUrl.href, { headers, signal });
+        if (up.status === 206) limitedUrls.set(u.href, true);
+      }
     }
 
     // An upstream that refuses the range is answered once more without one
@@ -301,6 +328,10 @@ export async function streamMedia(c, rawUrl, declaredSize = null) {
     }
 
     if(up.status===200 && requested.start>0){await up.body?.cancel();return c.body(null,502)}
+    if (up.status === 200 && totalSize && Number(len) > 0 && Number(len) !== totalSize) {
+      await up.body?.cancel();
+      return c.body(null, 502);
+    }
     if(up.status===200 && Number(len)>0){
       const end=Math.min(requested.end??Infinity,Number(len)-1);
       out['Content-Range']='bytes 0-'+end+'/'+len;
@@ -314,7 +345,10 @@ export async function streamMedia(c, rawUrl, declaredSize = null) {
       }
     }
     const bounds=out['Content-Range']?.match(/^bytes (\d+)-(\d+)\/(\d+)$/);
-    if(!bounds || +bounds[1]!==requested.start || +bounds[2]>=+bounds[3] || +bounds[2]<+bounds[1]){
+    const endLimit = parseByteRange(headers.Range)?.end ?? requested.end ?? Infinity;
+    if (!bounds || +bounds[1] !== requested.start || +bounds[2] >= +bounds[3] || +bounds[2] < +bounds[1] ||
+        +bounds[2] > endLimit || (totalSize && +bounds[3] !== totalSize) ||
+        (up.status === 206 && len !== null && Number(len) !== +bounds[2] - requested.start + 1)) {
       await up.body?.cancel();return c.body(null,502);
     }
     out['Content-Length']=String(+bounds[2]-requested.start+1);

@@ -163,7 +163,7 @@ export const UA =
  * every first visitor paying for a cold upstream. Loaded once at boot; saved a few seconds after a
  * change and on shutdown. Only JSON-safe content caches belong here (never signed stream URLs).
  */
-export function persistCaches(dir: string, named: Record<string, TTLCache>, { maxBytes = 6_000_000, delay = 10_000 } = {}) {
+export function persistCaches(dir: string, named: Record<string, TTLCache>, { maxBytes = 6_000_000, delay = 10_000, project = (_name:string, rows:any[]) => rows } = {}) {
   const dirty = new Set<string>();
   let timer = null;
   const fileOf = (name) => `${dir}/${name}.json`;
@@ -189,7 +189,7 @@ export function persistCaches(dir: string, named: Record<string, TTLCache>, { ma
   /** One cache → one file. Over the cap, the OLDEST half of the rows goes until it fits. */
   const saveOne = async (name) => {
     const { writeFile, rename, unlink, mkdir } = await import('node:fs/promises');
-    let rows = [...named[name].map.entries()];
+    let rows = project(name, [...named[name].map.entries()]);
     let text = JSON.stringify(rows);
     while (text.length > maxBytes && rows.length > 1) {
       rows = rows.slice(Math.ceil(rows.length / 2));

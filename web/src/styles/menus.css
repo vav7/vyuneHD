@@ -31,7 +31,7 @@ html[data-vy-theme] .song-menu[data-glass-off] {
   border: 1px solid var(--vy-line);
 }
 .song-menu [role="menuitem"] {
-  height: 36px;
+  height: 44px;
   flex: none;
   padding: 0 11px;
   border-radius: 11px;
@@ -56,6 +56,7 @@ html[data-vy-theme] .vy-dialog {
   flex-direction: column;
   width: min(376px, calc(100vw - 32px));
   max-height: calc(100dvh - 32px);
+  overflow-y:auto;
   border-radius: 21px;
   gap: 12px;
   padding: 22px 20px 16px;
@@ -139,8 +140,10 @@ html[data-vy-theme] .vy-dialog {
   margin: 0;
   justify-content: flex-end;
 }
-.settings-actions button[data-glass-pick] {
-  height: 35px;
+.vy-dialog .settings-actions button {
+  min-width:80px;
+  padding-inline:18px;
+  height: 44px;
   flex: 0 0 auto;
   border-radius: 9px;
   color: var(--vy-accent);

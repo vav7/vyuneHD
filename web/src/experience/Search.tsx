@@ -1,12 +1,14 @@
-import { Skeleton } from "./Skeleton";
-import { queryClient } from "@/lib/queryClient";
+import { motion } from "motion/react";
+import { selectionSpring } from "./motion";
+import { LoadingMusic } from "./LoadingMusic";
+import { choiceKey, searchChoices, searchRows } from "@/lib/searchRows";
 import { useState, useEffect } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Search as Lens, X } from "@/components/icons/SfIcons";
 import type { SearchFilter, SearchRow } from "@/lib/types";
 import { api } from "@/lib/api";
 import { playerStore as p } from "@/store/player";
-import { artistHover, Art, Credits, hoverWarm, go, Shelf, Tracks } from "./Music";
+import { artistHover, SuggestionPortrait, Art, Credits, hoverWarm, go, Shelf, Tracks } from "./Music";
 import { hrefFor } from "@/components/music/links";
 
 const filters: SearchFilter[] = [
@@ -18,17 +20,18 @@ const filters: SearchFilter[] = [
   "videos",
   "saavn",
 ];
-function useResults(query: string, filter: SearchFilter, enabled = true) {
+function useResults(query: string, filter: SearchFilter) {
   return useInfiniteQuery({
     queryKey: ["results", query, filter],
-    enabled: enabled && !!query,
+    enabled: !!query,
     retry: false,
-    staleTime: 300000,
     initialPageParam: "",
     queryFn: ({ signal, pageParam }) =>
       pageParam
-        ? api.searchMore(pageParam, filter, signal)
+        ? api.searchMore(query, pageParam, filter, signal)
         : api.searchPage(query, filter, signal),
+    staleTime: ({ state }) => state.data?.pages.some(page => page.partial || page.stale || !page.rows.length)
+      ? 5000 : 300000,
     getNextPageParam: (last, _pages, _current, loaded) =>
       last.continuation && !loaded.includes(last.continuation)
         ? last.continuation
@@ -43,36 +46,34 @@ export function Search({ children }: { children: React.ReactNode }) {
   const [value, setValue] = useState(query);
   const [draft, setDraft] = useState("");
   const [focused, setFocused] = useState(false);
+  const [activeKey, setActiveKey] = useState("");
   useEffect(() => {
     setValue(query);
     setDraft("");
+    setActiveKey("");
   }, [query]);
+  const term = value.trim();
   useEffect(() => {
-    const timer = setTimeout(() => setDraft(value.trim()), 220);
+    if (!focused || term === query || term.length < 2) return;
+    const timer = setTimeout(() => setDraft(term), 220);
     return () => clearTimeout(timer);
-  }, [value]);
+  }, [focused, term, query]);
+  // Detach immediately so React Query aborts during the next debounce.
+  const currentDraft = focused && draft === term && draft !== query ? draft : "";
   const suggestions = useQuery({
-    queryKey: ["suggest", draft],
-    enabled: focused && draft.length > 1 && draft !== query,
-    queryFn: ({ signal }) => api.suggest(draft, signal),
+    queryKey: ["suggest", currentDraft],
+    enabled: !!currentDraft,
+    queryFn: ({ signal }) => api.suggest(currentDraft, signal),
+    staleTime: ({ state }) => state.data?.partial || state.data?.stale || !state.data?.rows?.length ? 5000 : 60000,
     retry: false,
-    refetchInterval:q=>focused && !q.state.data?.rows?.length && q.state.dataUpdateCount<3?900:false,
   });
-  useEffect(() => {
-    if (!focused || draft === query || draft.length < 3) return;
-    const timer = window.setTimeout(() => {
-      void queryClient.prefetchInfiniteQuery({
-        queryKey: ["results", draft, "all"],
-        initialPageParam: "",
-        getNextPageParam: () => undefined,
-        queryFn: ({ signal }) => api.searchPage(draft, "all", signal),
-        retry: false,
-      });
-    }, 320);
-    return () => clearTimeout(timer);
-  }, [focused, draft, query]);
-  function submit(text: string, f: SearchFilter = "all") {
+  function dismiss() {
     setFocused(false);
+    setActiveKey("");
+    setDraft("");
+  }
+  function submit(text: string, f: SearchFilter = "all") {
+    dismiss();
     go(
       text.trim()
         ? "/search?q=" + encodeURIComponent(text.trim()) + "&filter=" + f
@@ -80,31 +81,23 @@ export function Search({ children }: { children: React.ReactNode }) {
     );
   }
   const results = useResults(query, filter);
-  const pages = results.data?.pages.flatMap((page) => page.rows) || [];
-  // Some mixed responses contain only artist cards. Reuse the Songs
-  // filter cache so the right column still offers playable recordings.
-  const missingSongs = filter === "all" && pages.length > 0 && pages.every(row => row.kind === "browse");
-  const songs = useResults(query, "songs", missingSongs);
-  const rows = missingSongs
-    ? [...pages, ...(songs.data?.pages[0]?.rows.filter(row => row.kind !== "browse").slice(0, 4) || [])]
-    : pages;
-  const [active, setActive] = useState(-1);
-  const choices: (SearchRow | string)[] =
-    focused && draft === value.trim() && draft !== query
-      ? [
-          ...(suggestions.data?.rows || []),
-          ...(suggestions.data?.items || []).slice(0, 5),
-        ]
-      : [];
+  const pages = results.data?.pages || [];
+  const rows = searchRows(pages.flatMap(page => page.rows));
+  const choices = searchChoices(term, currentDraft, suggestions.data);
+  const active = choices.findIndex(choice => choiceKey(choice) === activeKey);
   function choose(r: SearchRow | string) {
-    setFocused(false);
+    dismiss();
     if (typeof r === "string") submit(r);
     else if (r.kind === "browse") open(r);
     else p.playQueue([r.track]);
   }
   const tracks = rows.flatMap((r) => (r.kind === "browse" ? [] : [r.track]));
-  const top = filter === "all" ? rows.slice(0, 1) : [];
-  const remaining = rows.filter((row) => !top.includes(row));
+  const correction = rows.flatMap(row =>
+    row.kind === "track" && row.correction ? [row.correction] : [],
+  )[0];
+  const primary = rows.filter(row => row.kind !== "track" || !row.section);
+  const top = filter === "all" ? primary.slice(0, 1) : [];
+  const remaining = primary.filter((row) => !top.includes(row));
   const otherSongs = remaining.flatMap((row) =>
     row.kind === "browse" ? [] : [row.track],
   );
@@ -124,39 +117,41 @@ export function Search({ children }: { children: React.ReactNode }) {
           submit(value);
         }}
         onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false);
+          if (!e.currentTarget.contains(e.relatedTarget)) dismiss();
         }}
       >
         <Lens size={17} />
         <input
           autoFocus={!query}
           type="search"
+          role="combobox"
+          aria-expanded={!!choices.length}
+          aria-controls={choices.length ? "catalog-options" : undefined}
+          aria-activedescendant={active >= 0 ? "catalog-option-" + active : undefined}
+          aria-autocomplete="list"
           aria-label="Search catalog"
           placeholder="Songs, artists, albums and more"
           value={value}
           onFocus={() => setFocused(true)}
           onChange={(e) => {
-            setActive(-1);
+            setActiveKey("");
             setValue(e.target.value);
             setFocused(true);
           }}
           onKeyDown={(e) => {
+            if (e.nativeEvent.isComposing) return;
             if (e.key === "Escape") {
               e.preventDefault();
-              setFocused(false);
-              setActive(-1);
+              dismiss();
+              return;
             }
             if (!choices.length) return;
             if (e.key === "ArrowDown" || e.key === "ArrowUp") {
               e.preventDefault();
-              setActive((i) =>
-                i < 0
-                  ? e.key === "ArrowUp"
-                    ? choices.length - 1
-                    : 0
-                  : (i + (e.key === "ArrowDown" ? 1 : -1) + choices.length) %
-                    choices.length,
-              );
+              const delta = e.key === "ArrowDown" ? 1 : -1;
+              const next = active < 0 ? (delta > 0 ? 0 : choices.length - 1)
+                : (active + delta + choices.length) % choices.length;
+              setActiveKey(choiceKey(choices[next]));
             }
             if (e.key === "Enter" && choices[active]) {
               e.preventDefault();
@@ -177,7 +172,12 @@ export function Search({ children }: { children: React.ReactNode }) {
           </button>
         )}
         {!!choices.length && (
-          <div className="suggestions vy-pane" role="listbox">
+          <div
+            className="suggestions vy-pane"
+            id="catalog-options"
+            role="listbox"
+            onMouseDown={(e) => e.preventDefault()}
+          >
             {choices.map((r, i) => {
               const item =
                 typeof r === "string"
@@ -188,15 +188,16 @@ export function Search({ children }: { children: React.ReactNode }) {
               return (
                 <button
                   {...(item && "kind" in item && item.kind === "artist" ? artistHover(item.id) : {})}
+                  id={"catalog-option-" + i}
                   role="option"
                   aria-selected={active === i}
                   type="button"
-                  key={i}
+                  key={choiceKey(r)}
                   onClick={() => choose(r)}
                 >
                   {item ? (
                     <>
-                      <Art item={item} size={42} />
+                      {"kind" in item && item.kind === "artist" ? <SuggestionPortrait item={item} /> : <Art item={item} size={42} />}
                       {item.title}
                       <small>
                         {"artists" in item ? item.artists[0] : item.kind}
@@ -225,12 +226,21 @@ export function Search({ children }: { children: React.ReactNode }) {
                 aria-pressed={filter === f}
                 onClick={() => submit(query, f)}
               >
+                {filter === f && <motion.span className="filter-pill" layoutId="search-filter" transition={selectionSpring} />}
                 {f === "saavn" ? "JioSaavn" : f}
               </button>
             ))}
           </div>
+          {correction && (
+            <button type="button" onClick={() => submit(correction, filter)}>
+              <small>Did you mean <u>{correction}</u>?</small>
+            </button>
+          )}
+          {pages.some(page => page.stale) && (
+            <small role="status">Showing cached results</small>
+          )}
           {results.isPending ? (
-            <Skeleton />
+            <LoadingMusic />
           ) : results.isError && !results.data ? (
             <button onClick={() => results.refetch()}>
               Search failed. Try again
@@ -300,7 +310,7 @@ export function Search({ children }: { children: React.ReactNode }) {
                       {!!otherSongs.length && (
                         <>
                           <h2>Songs</h2>
-                          <Tracks tracks={otherSongs.slice(0, 4)} />
+                          <Tracks playbackTracks={tracks} tracks={otherSongs.slice(0, 4)} />
                         </>
                       )}
                     </section>
@@ -317,9 +327,18 @@ export function Search({ children }: { children: React.ReactNode }) {
               {otherSongs.length > (top.length ? 4 : 0) && (
                 <>
                   <h2>{filter === "videos" ? "Videos" : "Songs"}</h2>
-                  <Tracks tracks={otherSongs.slice(top.length ? 4 : 0)} />
+                  <Tracks playbackTracks={tracks} tracks={otherSongs.slice(top.length ? 4 : 0)} />
                 </>
               )}
+              {(["versions", "related", "lyrics"] as const).map(section => {
+                const group = rows.flatMap(row => row.kind === "track" && row.section === section ? [row.track] : []);
+                return group.length > 0 && (
+                  <section key={section}>
+                    <h2>{{ versions: "Other versions", related: "Related songs", lyrics: "Lyrics matches" }[section]}</h2>
+                    <Tracks tracks={group} playbackTracks={tracks} />
+                  </section>
+                );
+              })}
               {results.hasNextPage && (
                 <button
                   className="load-more"

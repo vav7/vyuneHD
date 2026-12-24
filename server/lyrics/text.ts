@@ -12,10 +12,9 @@
  * stamp are not different recordings, so those do come off.
  */
 
-import { isNotArtist } from '../yt.ts';
+import { isNotArtist, normKey } from '../normalize.ts';
 
-/** Lower case, letters/digits/marks only. Combining marks stay: they are the Devanagari vowel signs. */
-export const normKey = (s = '') => String(s).toLowerCase().replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
+export { normKey };
 
 /** Words of a title/credit, for overlap tests. One-letter Latin words are noise; one-letter Indic words are not. */
 export const normWords = (s = '') =>
@@ -98,9 +97,9 @@ export const cleanIsrc = (value) => {
   return ISRC.test(code) ? code : null;
 };
 
-/** Words that make a bracket a different recording rather than a different label. */
+/** Words that mark an audio-distinct alternate recording rather than release packaging or vocalist labels. */
 export const VERSION_WORDS = new Set([
   'live', 'remix', 'remixed', 'mix', 'acoustic', 'unplugged', 'instrumental', 'karaoke', 'cappella', 'acapella',
-  'demo', 'edit', 'version', 'cover', 'sped', 'slowed', 'reverb', 'nightcore', 'lofi', 'orchestral', 'extended',
-  'sad', 'reprise', 'female', 'male', 'duet', 'dialogue', 'intro', 'outro', 'part', 'fast', 'slow', 'club', 'radio', 'jhankar',
+  'demo', 'cover', 'sped', 'slowed', 'reverb', 'nightcore', 'lofi', 'orchestral', 'extended',
+  'sad', 'reprise', 'fast', 'slow', 'club', 'jhankar', 'eclipsa', 'spatial', 'atmos', '8d', 'reply',
 ]);

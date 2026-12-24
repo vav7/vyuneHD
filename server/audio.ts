@@ -1,21 +1,21 @@
 import { withTimeout } from './cache.ts';
-import { allowedVersion } from './catalog.ts';
-import { cleanTitle } from './lyrics/text.ts';
-import { ranked, toMatchCandidate } from './match.ts';
+import {
+  audioIntent, rankEligibleRecordings, recordingEligibility, searchableTitle,
+  type AudioIntent, type RecordingEvidence,
+} from './match.ts';
+import { splitArtists } from './normalize.ts';
 import * as saavn from './saavn.ts';
 import * as yt from './yt.ts';
 
-interface Song {
+interface Song extends RecordingEvidence {
   id: string;
-  title: string;
   artists: string[];
-  duration?: number;
   isUpload?: boolean;
 }
 
-interface RequestTrack {
+interface RequestTrack extends RecordingEvidence {
   id: string;
-  title: string;
+  recordingId?: string;
   artist: string;
   album: string;
   duration: number;
@@ -37,16 +37,19 @@ type Stream = {
   contentLength?: number | null;
   mime: string;
   bitrate: number;
+  mediaId: string;
+  recordingId: string;
+  mode: AudioIntent;
+  reason: string;
 };
+
+function eligibleSongs(tracks: Song[], target: RecordingEvidence) {
+  return rankEligibleRecordings(tracks.filter(t => t?.id && !t.isUpload), target);
+}
 
 export function studioSongs(tracks: Song[], title: string, artist: string, album: string,
   duration: number, isExplicit: boolean | null = null, isVideo = false): Song[] {
-  const candidates = tracks.filter(t => t?.id && !t.isUpload && allowedVersion(t.title, title) &&
-    (t.title.match(/\b(?:live|concert|tour|stage|performance|rehearsal|skit|dialogue|scene|reaction|cover)\b/gi) ?? [])
-      .every(word => new RegExp('\\b' + word + '\\b', 'i').test(title)));
-  return ranked(candidates.map(toMatchCandidate), {
-    title, artist, album: album || null, durationSec: duration || null, isExplicit, isVideo,
-  });
+  return eligibleSongs(tracks, { title, artist, album, duration, isExplicit, isVideo });
 }
 
 async function firstStream(...requests: Promise<Stream | null>[]) {
@@ -57,73 +60,90 @@ async function firstStream(...requests: Promise<Stream | null>[]) {
   })).catch(() => null);
 }
 
-async function saavnAudio(song: Song | null): Promise<Stream | null> {
-  const media = song && await saavn.saavnStreamUrl(song);
-  return media?.url ? { ...media, mime: 'audio/mp4', source: 'saavn' } : null;
-}
-
-export async function resolveAudio(track: RequestTrack, failedClient?: string) {
-  const { id, artist, album, duration, isUpload, explicit, preferOpus } = track;
-  const youtube = /^[\w-]{11}$/.test(id);
-  const title = cleanTitle(track.title.split('|')[0], artist);
-  const featArtist = track.title.match(/\b(?:feat|ft|featuring)\.?\s+([^\])|]+)/i)?.[1]?.trim();
-  const skipSaavn = failedClient === 'saavn' && !!title;
+export async function resolveAudio(track: RequestTrack, failedClient?: string): Promise<Stream | null> {
+  const { id, artist, title, preferOpus } = track;
+  const youtube = (!track.source || track.source === 'yt') && /^[\w-]{11}$/.test(id);
+  const target = { ...track, isVideo: track.isUpload || track.officialVideo };
+  const recordingId = track.recordingId || id;
+  const mode = audioIntent(target);
+  const skipSaavn = failedClient === 'saavn';
   const skipClients = failedClient && !skipSaavn ? [failedClient] : [];
+  const deadline = Date.now() + 6500;
+  const bounded = <T>(request: Promise<T>, limit = Infinity) =>
+    withTimeout(request, Math.max(1, Math.min(limit, deadline - Date.now())), null);
 
-  async function tryVideo(videoId: string, allowNonAtv = false): Promise<Stream | null> {
+  async function video(videoId: string, row?: RecordingEvidence, exact = false): Promise<Stream | null> {
+    if (Date.now() >= deadline) return null;
+    const decision = row && recordingEligibility(row, target);
+    if (row && (row.id !== videoId || !decision.ok)) return null;
     const result = await yt.resolveStream(videoId, { preferOpus, skipClients }).catch(() => null);
-    if (!result?.url || (!allowNonAtv && result.isVideoCut)) return null;
-    return { ...result, videoId, source: 'yt' };
+    if (!result?.url || (!exact && result.isVideoCut)) return null;
+    const { details, ...media } = result;
+    if (details?.id && details.id !== videoId) return null;
+    if (!exact && details) {
+      // The player response belongs to the already selected row. Check its
+      // title and actual runtime against that row, even for a short film cut.
+      const expected = row || target;
+      const observed = { ...expected, title: details.title || expected.title,
+        duration: details.duration || expected.duration, durationSec: undefined };
+      if (!recordingEligibility(observed, { ...expected, isVideo: false }).ok) return null;
+      if (/\s-\s*Topic$/i.test(details.author)) {
+        const primary = details.author.replace(/\s-\s*Topic$/i, '');
+        if (!recordingEligibility(expected, { ...expected, artists: [primary] }).ok) return null;
+      }
+    }
+    return { ...media, videoId, source: 'yt', recordingId, mediaId: videoId,
+      mode: exact ? 'exactVideo' : mode, reason: exact ? 'exact-video' : decision?.reason || 'selected-atv' };
   }
 
-  // Explicit video playback must use the audio from the same cut.
-  if (track.videoAudio && youtube) return tryVideo(id, true);
-  if (!skipSaavn && (track.source === 'saavn' || (!youtube && /^[\w-]{8}$/.test(id)))) {
-    const direct = await saavn.saavnDetails(id).then(saavnAudio).catch(() => null);
-    if (direct) return direct;
+  async function saavnAudio(song: Song | null): Promise<Stream | null> {
+    if (!song?.id || Date.now() >= deadline) return null;
+    const decision = recordingEligibility(song, target);
+    if (!decision.ok) return null;
+    const media = await saavn.saavnStreamUrl(song);
+    return media?.url ? { ...media, mime: 'audio/mp4', source: 'saavn', recordingId,
+      mediaId: song.id, mode, reason: decision.reason } : null;
   }
-  if (!title) return youtube ? tryVideo(id, true) : null;
 
-  const saavnLookup = skipSaavn ? Promise.resolve(null) : saavn.findSaavnMatch(title, artist, {
-    album, duration, featArtist, explicit, isVideo: isUpload,
+  if (track.videoAudio) return youtube ? bounded(video(id, undefined, true)) : null;
+  if (!title || !artist) return null;
+  if (track.source === 'saavn' || (!track.source && /^[\w-]{8}$/.test(id))) {
+    const details = await bounded(saavn.saavnDetails(id, deadline).catch(() => null), 2000);
+    if (!details || details.id !== id || !recordingEligibility(details, target).ok) return null;
+    if (!skipSaavn) {
+      const direct = await bounded(saavnAudio(details).catch(() => null));
+      if (direct) return direct;
+    }
+  }
+
+  const catalog = skipSaavn ? Promise.resolve(null) : saavn.findSaavnMatch(title, artist, {
+    album: track.album, duration: track.duration, explicit: track.explicit, isVideo: target.isVideo,
+    language: track.language, isrc: track.isrc, edition: track.edition, subtitle: track.subtitle,
+    deadline: Math.min(deadline, Date.now() + 2200),
   }).then(saavnAudio).catch(() => null);
-  const saavnPromise = withTimeout(saavnLookup, 2500);
-
-  // Keep a video cut for last-resort
-  // playlist playback without performing a second player lookup.
-  const direct = youtube ? tryVideo(id, true) : null;
-  const linked = youtube && track.officialVideo
-    ? yt.linkedCounterpart(id, 'ATV').then(entry => entry ? tryVideo(entry.videoId) : null).catch(() => null)
-    : Promise.resolve(null);
-  if (track.officialVideo) {
-    const preferred = await withTimeout(linked, 650, null);
-    if (preferred) return preferred;
-  } else if (direct && !isUpload) {
-    const winner = await withTimeout(firstStream(saavnPromise, direct.then(s => s && !s.isVideoCut ? s : null)), 2500);
-    if (winner) return winner;
-  } else if (isUpload) {
-    const quick = await withTimeout(saavnPromise, 100, null);
-    if (quick) return quick;
+  if (failedClient && !skipSaavn) {
+    const recovery = await bounded(catalog, 2300);
+    if (recovery) return recovery;
   }
 
-  const matches = withTimeout(yt.searchSongs([title, artist, featArtist].filter(Boolean).join(' '), 12), 2500)
-    .then(songs => studioSongs(songs ?? [], title, artist, album, duration, explicit, isUpload)
-      .filter(hit => hit.id !== id).slice(0, 3)).catch(() => []);
-  const studio = matches.then(hits => hits.length ? tryVideo(hits[0].id) : null);
-  const studioRace = firstStream(linked, withTimeout(saavnLookup, 4500), studio);
-  // Resolve the original concurrently, but give the studio cut priority.
-  const winner = direct && (isUpload || track.playlist)
-    ? await withTimeout(studioRace, 950, null)
-    : await studioRace;
-  if (winner) return winner;
+  const direct = youtube && !target.isVideo ? video(id) : Promise.resolve(null);
+  const linked = youtube && track.officialVideo
+    ? yt.linkedCounterpart(id, 'ATV').then(entry => entry?.track ? video(entry.videoId, entry.track) : null).catch(() => null)
+    : Promise.resolve(null);
+  const selected = await bounded(firstStream(direct, linked), 1600);
+  if (selected) return selected;
 
-  // Keep listening for the preferred stream if the original is slow.
-  const original = direct?.then(stream =>
-    stream && (!stream.isVideoCut || isUpload || track.playlist) ? stream : null);
-  const playable = original ? await firstStream(studioRace, original) : await studioRace;
-  if (playable) return playable;
-  // A slow catalogue match can finish after its race deadline while YouTube
-  // is retrying. Reuse that result before reporting a missing stream.
-  const remaining = (await matches).slice(1).map(hit => tryVideo(hit.id));
-  return firstStream(withTimeout(saavnLookup, 2000), ...remaining);
+  const query = [searchableTitle(title, artist) || title, ...splitArtists(artist).slice(0, 2)].join(' ');
+  const studio = bounded(yt.searchSongs(query, 12), 3000).then(async songs => {
+    const matches = eligibleSongs(songs || [], target).filter(hit => hit.id !== id).slice(0, 3);
+    if (!matches.length) return null;
+    return firstStream(...matches.map(hit => video(hit.id, hit)));
+  }).catch(() => null);
+
+  const preferred = await bounded(firstStream(direct, linked, studio), youtube ? 3200 : 1200);
+  if (preferred) return preferred;
+  const fallback = await bounded(firstStream(direct, linked, studio, catalog));
+  if (fallback) return fallback;
+  // A playlist upload can retain its own cut, never a different video.
+  return youtube && track.playlist && target.isVideo ? bounded(video(id, undefined, true)) : null;
 }

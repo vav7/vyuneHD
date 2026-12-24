@@ -12,15 +12,55 @@ import {
 } from "react";
 import { lyricsQuery } from "@/lib/lyricsQuery";
 import { AnimatePresence, motion } from "motion/react";
-import { exactCaptions, albumTitle, type Track } from "@/lib/types";
+import { exactCaptions, albumTitle, type LyricsPrimary, type Track } from "@/lib/types";
 import { subscribeProgress, audio, playerStore as p } from "@/store/player";
 import { ensureIndicFonts } from "@/lib/fonts";
 import { useOptions } from "@/store/preferences";
 
 const font =
-  "'MC SF Pro Display', 'SF Pro Rounded', 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Inter', system-ui, sans-serif";
+  "-apple-system, BlinkMacSystemFont, 'Inter Variable', 'Inter', system-ui, sans-serif";
 export function Lyrics({ track }: { track: Track }) {
   return <LyricsView key={track.id} track={track} />;
+}
+function PlainLyrics({ sheet, offset }: {sheet: LyricsPrimary; offset: number}) {
+  const box = useRef<HTMLDivElement>(null);
+  const [manual, setManual] = useState(false);
+  const timed = sheet.isSynced && !sheet.estimated;
+  const [active, setActive] = useState(-1);
+  useEffect(() => {
+    if (!timed) return;
+    let previous = -1;
+    return subscribeProgress(seconds => {
+      let lo = 0, hi = sheet.lines.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (sheet.lines[mid].timestamp <= seconds * 1000 + offset) lo = mid + 1;
+        else hi = mid;
+      }
+      if (lo - 1 !== previous) setActive(previous = lo - 1);
+    });
+  }, [sheet, timed, offset]);
+  useLayoutEffect(() => {
+    const root = box.current;
+    const line = root?.children[active] as HTMLElement | undefined;
+    if (manual || !root || !line) return;
+    root.scrollTo({top:line.offsetTop - root.clientHeight * .34,
+      behavior:matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+  }, [active, manual]);
+  const pauseFollow = () => { if (timed) setManual(true); };
+  return <>
+    <div className="plain-lyrics" ref={box} onWheel={pauseFollow} onTouchMove={pauseFollow}
+      onKeyDown={event => { if (["PageUp","PageDown","ArrowUp","ArrowDown","Tab"].includes(event.key)) pauseFollow(); }}>
+      {sheet.lines.map((line, i) => {
+        const text = line.text.map(t => t.text).join("");
+        if (!timed || line.section || !Number.isFinite(line.timestamp) || line.timestamp < 0)
+          return <p key={i} dir="auto">{text}</p>;
+        return <button key={i} dir="auto" aria-current={active === i ? "true" : undefined}
+          onClick={() => { setManual(false); p.seek(line.timestamp / 1000); }}>{text}</button>;
+      })}
+    </div>
+    {manual && <button className="resume-lyrics" onClick={() => setManual(false)}>Follow lyrics</button>}
+  </>;
 }
 function LyricsView({ track }: { track: Track }) {
   const prefs = useOptions();
@@ -124,18 +164,7 @@ function LyricsView({ track }: { track: Track }) {
   return (
     <div className="vy-lyrics" ref={host}>
       {sheet && !ttml ? (
-        <div className="plain-lyrics">
-          {sheet.lines.map((line, i) => (
-            <p
-              key={i}
-              onClick={() => {
-                if (sheet.isSynced) p.seek(line.timestamp / 1000);
-              }}
-            >
-              {line.text.map((t) => t.text).join("")}
-            </p>
-          ))}
-        </div>
+        <PlainLyrics sheet={sheet} offset={prefs.offset} />
       ) : (
         createPortal(
           <AmLyrics
@@ -149,12 +178,10 @@ function LyricsView({ track }: { track: Track }) {
             noBlur={prefs.noBlur}
             fontFamily={font}
             highlightColor="#ffffff"
-            onLineClick={(e) =>
-              p.seek(
-                (e as CustomEvent<{ timestamp: number }>).detail.timestamp /
-                  1000,
-              )
-            }
+            onLineClick={(e) => {
+              const time = (e as CustomEvent<{ timestamp:number }>).detail.timestamp;
+              if (!sheet?.estimated && Number.isFinite(time) && time >= 0) p.seek(time / 1000);
+            }}
           />,
           mount,
         )
@@ -236,6 +263,8 @@ export function LyricStrip({ track }: { track: Track }) {
   const [index, setIndex] = useState(-1);
   const lineRefs = useRef(new Map<number, HTMLDivElement>());
   const [cue, setCue] = useState("");
+  const indexRef = useRef(-1);
+  const cueRef = useRef("");
   useEffect(() => {
     if (!lines) return;
     function tick() {
@@ -275,9 +304,15 @@ export function LyricStrip({ track }: { track: Track }) {
             ) % choices.length
           ]
         : "";
-      if (message !== cue) setCue(message);
+      if (message !== cueRef.current) {
+        cueRef.current = message;
+        setCue(message);
+      }
 
-      if (next !== index) setIndex(next);
+      if (next !== indexRef.current) {
+        indexRef.current = next;
+        setIndex(next);
+      }
     }
     // Only schedule React updates at line and cue boundaries.
     let timer = 0;
@@ -303,11 +338,17 @@ export function LyricStrip({ track }: { track: Track }) {
     schedule();
     events.forEach((event) => audio.addEventListener(event, schedule));
     const fills: string[] = [];
+    let lastActiveIndex = -1;
 
     const stop = subscribeProgress((cur) => {
       const time = cur * 1000 + offset;
-      const active = lineRefs.current.get(index);
-      const line = lines[index];
+      const activeIdx = indexRef.current;
+      if (activeIdx !== lastActiveIndex) {
+        fills.length = 0;
+        lastActiveIndex = activeIdx;
+      }
+      const active = lineRefs.current.get(activeIdx);
+      const line = lines[activeIdx];
       if (active && line?.isWordSynced) {
         line.text.forEach((word, j) => {
           const progress =
@@ -329,7 +370,7 @@ export function LyricStrip({ track }: { track: Track }) {
       clearTimeout(timer);
       events.forEach((event) => audio.removeEventListener(event, schedule));
     };
-  }, [lines, offset, index, cue, track.id]);
+  }, [lines, offset, track.id]);
   if (!lines) return null;
   const line = lines[index];
   return (

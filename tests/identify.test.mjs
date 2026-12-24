@@ -24,11 +24,11 @@ test('rejects live/remix/karaoke/sequel candidates even when no studio match exi
 
 test('respects explicit flag and does not substitute clean for explicit', () => {
   const candidates = [
-    { source: 'itunes', title: 'Starboy', artist: 'The Weeknd', album: 'Starboy', duration: 230, isrc: 'CLEAN1', isExplicit: false },
-    { source: 'deezer', title: 'Starboy', artist: 'The Weeknd', album: 'Starboy', duration: 230, isrc: 'EXP1', isExplicit: true },
+    { source: 'itunes', title: 'Starboy', artist: 'The Weeknd', album: 'Starboy', duration: 230, isrc: 'USABC2500002', isExplicit: false },
+    { source: 'deezer', title: 'Starboy', artist: 'The Weeknd', album: 'Starboy', duration: 230, isrc: 'USABC2500001', isExplicit: true },
   ];
   const resExp = selectBestIdentityCandidate({ title: 'Starboy', artist: 'The Weeknd', duration: 230, isExplicit: true }, candidates);
-  assert.equal(resExp?.isrc, 'EXP1');
+  assert.equal(resExp?.isrc, 'USABC2500001');
   assert.equal(resExp?.canonical.explicit, true);
 
   const onlyClean = [candidates[0]];
@@ -38,22 +38,22 @@ test('respects explicit flag and does not substitute clean for explicit', () => 
 test('recovers real artist when query artist is a label or channel', () => {
   assert.ok(isLabelish('T-Series'));
   const cands = [
-    { source: 'itunes', title: 'Tum Hi Ho', artist: 'Arijit Singh', album: 'Aashiqui 2', duration: 262, isrc: 'IN123', isExplicit: false },
+    { source: 'itunes', title: 'Tum Hi Ho', artist: 'Arijit Singh', album: 'Aashiqui 2', duration: 262, isrc: 'INABC2500003', isExplicit: false },
   ];
   const res = selectBestIdentityCandidate({ title: 'Tum Hi Ho', artist: 'T-Series', duration: 262 }, cands);
   assert.equal(res?.canonical.artist, 'Arijit Singh');
-  assert.equal(res?.isrc, 'IN123');
+  assert.equal(res?.isrc, 'INABC2500003');
   assert.ok(res?.confidence >= 0.9);
 });
 
 test('prefers ISRC agreed upon by two independent sources', () => {
   const cands = [
-    { source: 'itunes', title: 'Track One', artist: 'Artist X', album: 'Album X', duration: 210, isrc: 'ISRC_BAD', isExplicit: false },
-    { source: 'deezer', title: 'Track One', artist: 'Artist X', album: 'Album X', duration: 210, isrc: 'ISRC_GOOD', isExplicit: false },
-    { source: 'lrcred', title: 'Track One', artist: 'Artist X', album: 'Album X', duration: 210, isrc: 'ISRC_GOOD', isExplicit: false },
+    { source: 'itunes', title: 'Track One', artist: 'Artist X', album: 'Album X', duration: 210, isrc: 'INABC2500004', isExplicit: false },
+    { source: 'deezer', title: 'Track One', artist: 'Artist X', album: 'Album X', duration: 210, isrc: 'INABC2500005', isExplicit: false },
+    { source: 'lrcred', title: 'Track One', artist: 'Artist X', album: 'Album X', duration: 210, isrc: 'INABC2500005', isExplicit: false },
   ];
   const res = selectBestIdentityCandidate({ title: 'Track One', artist: 'Artist X', duration: 210 }, cands);
-  assert.equal(res?.isrc, 'ISRC_GOOD');
+  assert.equal(res?.isrc, 'INABC2500005');
 });
 
 console.log(`\nidentify.test.mjs: ${passed} test groups passed`);

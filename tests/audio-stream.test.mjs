@@ -3,7 +3,7 @@ import { streamMedia, warmOpening } from "../server/proxy.ts";
 
 const original = globalThis.fetch;
 const url = "https://fixture.googlevideo.com/audio?mime=audio";
-const read = (range, source = url) =>
+const read = (range, source = url, size = 8) =>
   streamMedia(
     {
       req: {
@@ -14,7 +14,7 @@ const read = (range, source = url) =>
       header() {},
     },
     source,
-    8,
+    size,
   );
 let requests = 0;
 try {
@@ -58,10 +58,10 @@ try {
       start(controller) { controller.enqueue(new Uint8Array(65536).fill(7)); },
     }), { status: 206, headers: { "Content-Range": "bytes 0-99999/100000" } });
   };
-  const reader = (await read("bytes=0-", shortPlay)).body.getReader();
+  const reader = (await read("bytes=0-", shortPlay, 100000)).body.getReader();
   assert.equal((await reader.read()).value.byteLength, 65536);
   await reader.cancel();
-  const replay = await read("bytes=0-1", shortPlay);
+  const replay = await read("bytes=0-1", shortPlay, 100000);
   assert.deepEqual([...new Uint8Array(await replay.arrayBuffer())], [7, 7]);
   assert.equal(requests, 3);
   console.log("Complete, prewarmed and cancelled audio replayed from RAM");

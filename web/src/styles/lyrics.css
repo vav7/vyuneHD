@@ -1,15 +1,6 @@
 am-lyrics {
   container-type:inline-size; overflow:hidden;
-  font-family:
-    'MC SF Pro Display',
-    'SF Pro Rounded',
-    'SF Pro Display',
-    -apple-system,
-    BlinkMacSystemFont,
-    'Inter Variable',
-    'Inter',
-    system-ui,
-    sans-serif;
+  font-family: var(--font-family);
   font-weight: 700;
   font-synthesis: none;
   letter-spacing: -0.022em;
@@ -59,9 +50,18 @@ am-lyrics {
 }
 .plain-lyrics {
   overflow: auto;
-  padding-block: 34%;
+  position:relative;
+  padding-block: min(26dvh,34%) 45dvh;
+  scrollbar-width:none;
 }
-.plain-lyrics p {
+.plain-lyrics button {display:block; text-align:start; color:var(--vy-soft); transition:color .2s ease}
+.plain-lyrics button:is([aria-current],:hover,:focus-visible) {color:var(--vy-ink)}
+.resume-lyrics {
+  position:absolute; bottom:28px; align-self:center; border-radius:24px;
+  padding:12px 18px; background:var(--vy-ink); color:var(--vy-base); font-weight:600;
+}
+.stage-layer .resume-lyrics {color:#141416}
+.plain-lyrics :is(p,button) {
   font: 700 var(--vy-size) / 1.22 var(--font-family);
   letter-spacing: -0.022em;
   margin-bottom: var(--vy-spacing);
@@ -118,10 +118,10 @@ am-lyrics {
     scale: 1;
   }
 }
-@media (max-height: 590px) {
+@media (max-height: 590px) and (orientation: landscape) {
   .vy-full[data-view="art"] .vy-album:has(.lyric-strip) {
     display: grid;
-    grid-template-columns: min(33vw, 100dvh - 138px) 45vw;
+    grid-template-columns: min(33vw, 100dvh - 166px) 45vw;
     gap: 0 5vw;
   }
   .vy-full[data-view="art"] .vy-album:has(.lyric-strip) .vy-poster {

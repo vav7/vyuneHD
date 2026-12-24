@@ -8,13 +8,12 @@ const normalize = (name?: string | null) =>
     .toLowerCase()
     .replace(/[^\p{L}\p{M}\p{N}]/gu, "") || "";
 export function artistCredits(track: Track) {
-  const album = normalize(albumTitle(track));
   const credits = track.artistCredits ?? track.artists.map((name, i) => ({name, id: track.artistIds?.[i]}));
   return credits.flatMap(({name, id}, i) => {
     const link = id || track.artistIds?.[i];
     if (/^(MPREb|OLAK)/.test(link || "")) return [];
     const artist = name.split("\u2022")[0].trim();
-    return artist && normalize(artist) !== album ? [{ name: artist, id: link }] : [];
+    return artist ? [{ name: artist, id: link }] : [];
   });
 }
 
@@ -57,6 +56,7 @@ export async function lookupCredits(track: Track, signal: AbortSignal) {
       .flatMap((row) => (row.kind === "browse" ? [] : [row.track]))
       .find(
         (t) =>
+          (!track.recordingId || (t.recordingId === track.recordingId && t.status !== 'conflict' && track.status !== 'conflict')) &&
           normalize(t.title) === normalize(track.title) &&
           normalize(t.artists[0]) === normalize(track.artists[0]) &&
           (!track.duration ||

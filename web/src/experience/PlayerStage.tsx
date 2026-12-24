@@ -1,19 +1,20 @@
+import { playerSpring, selectionSpring } from "./motion";
 import { liveTrack } from "@/lib/types";
 import { useQuery } from "@tanstack/react-query";
 import { api, mvQueryKey } from "@/lib/api";
 import { change, useOptions } from "@/store/preferences";
 import { useCallback, useLayoutEffect } from "react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion } from "motion/react";
 import { ChevronDown, Maximize, Minimize } from "@/components/icons/SfIcons";
 import { playerStore as p, trackArtwork } from "@/store/player";
 import type { Track } from "@/lib/types";
 import { Ambient } from "./Ambient";
-import { Art, Tracks } from "./Music";
-import { Transport, playerSpring } from "./Transport";
+import { Tracks } from "./Music";
+import { Transport } from "./Transport";
 import { Lyrics, LyricStrip } from "./Lyrics";
 import { usePanel } from "./panel";
-const MotionCover = lazy(() => import("./MotionCover"));
+import MotionCover from "./MotionCover";
 
 // Keep the audio clock independent of the controls' visibility.
 function useStageVisibility(isLyrics: boolean) {
@@ -35,6 +36,7 @@ function useStageVisibility(isLyrics: boolean) {
     };
     const hide = () => {
       if (
+        document.activeElement?.closest(chrome) ||
         dragging ||
         keyboard ||
         (isLyrics
@@ -227,7 +229,7 @@ export default function PlayerStage({ track }: { track: Track }) {
   const root = useStageVisibility(lyrics && panel !== "up-next");
   const [film, setFilm] = useState<HTMLDivElement | null>(null);
   return (
-    <motion.div
+    <div
       ref={root}
       tabIndex={-1}
       data-cinema={cinema}
@@ -243,16 +245,10 @@ export default function PlayerStage({ track }: { track: Track }) {
               : "art"
       }
     >
-      <motion.div
-        className="stage-backdrop"
-        initial={{ opacity: 0, scale: 0.97 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.97 }}
-        transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
-      >
+      <div className="stage-backdrop">
         <Ambient src={trackArtwork(track)} />
         <div aria-hidden="true" className="stage-film" ref={setFilm} />
-      </motion.div>
+      </div>
       {((watching && !videoId) || failed) && (
         <div className="film-status" role="status">
           {failed ? "Video unavailable" : "Loading video…"}
@@ -275,7 +271,7 @@ export default function PlayerStage({ track }: { track: Track }) {
                 aria-pressed={active}
                 onClick={() => selectMode(mode)}
               >
-                {active && <motion.span layoutId="stage-mode" />}
+                {active && <motion.span layoutId="stage-mode" transition={selectionSpring} />}
                 {mode}
               </button>
             );
@@ -285,22 +281,21 @@ export default function PlayerStage({ track }: { track: Track }) {
           <ScreenToggle />
         </div>
       </header>
-      <motion.div
+      <div
         className="vy-album"
         data-mv={watching}
         data-mv-ready={watching && ready}
       >
-        <motion.div layoutId="vy-active-art" transition={playerSpring} style={{ borderRadius: cinema ? 0 : 12 }} className="vy-poster">
-          <Suspense fallback={<Art item={track} size={900} />}>
-            <MotionCover
-              watching={watching}
-              videoId={videoId}
-              onReady={setReady}
-              film={film}
-              key={track.id}
-              track={track}
-            />
-          </Suspense>
+        <motion.div layoutId="vy-active-art" transition={playerSpring}
+          style={{ borderRadius: cinema ? 0 : 16 }} className="vy-poster">
+          <MotionCover
+            watching={watching}
+            videoId={videoId}
+            onReady={setReady}
+            film={film}
+            key={track.id}
+            track={track}
+          />
           {watching && (
             <button
               className="expand-mv"
@@ -316,12 +311,12 @@ export default function PlayerStage({ track }: { track: Track }) {
           <LyricStrip key={track.id} track={track} />
         )}
         <Transport stage />
-      </motion.div>
+      </div>
       {panel === "up-next" ? (
         <Tracks tracks={p.queue} queue />
       ) : (
         lyrics && <Lyrics key={track.id} track={track} />
       )}
-    </motion.div>
+    </div>
   );
 }

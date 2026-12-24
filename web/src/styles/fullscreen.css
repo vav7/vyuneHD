@@ -27,6 +27,7 @@
   transition: scale 0.55s var(--stage-ease);
 }
 .vy-full > header {
+  top: max(12px, env(safe-area-inset-top));
   pointer-events: none;
 }
 .vy-full > header > * {
@@ -54,7 +55,11 @@
   isolation: isolate;
   pointer-events: none;
 }
+.vy-player {
+  transition: opacity 0.16s ease;
+}
 .mc-frame[inert] .vy-player {
+  transition:none;
   opacity: 0;
   pointer-events: none;
 }
@@ -94,7 +99,7 @@
 .vy-full[data-idle="true"] button {
   cursor: inherit;
 }
-@media (min-height: 591px) {
+@media (min-height: 591px) and (prefers-reduced-motion: no-preference) {
   .vy-full[data-idle="true"][data-cinema="true"] .vy-album {
     translate: none;
   }
@@ -102,7 +107,7 @@
     scale: 1.1;
   }
 }
-@media (min-width: 721px) and (min-height: 591px) {
+@media (min-width: 721px) and (min-height: 591px) and (prefers-reduced-motion: no-preference) {
   .vy-full[data-idle="true"][data-view="lyrics"] .vy-poster {
     scale: 1.04;
   }
@@ -159,8 +164,8 @@
 .vy-full .stage-tools button {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   color: white;
   background: #2225;
@@ -182,8 +187,8 @@
   }
   .vy-full > header > button,
   .vy-full .stage-tools button {
-    width: 32px;
-    height: 32px;
+    width: 44px;
+    height: 44px;
   }
 }
 
@@ -210,4 +215,39 @@
 }
 .vy-full[data-view="lyrics"][data-idle="true"] :is(header, .stage-controls) * {
   pointer-events: none;
+}
+
+@media (max-width:720px) and (min-height:591px), (max-width:720px) and (orientation:portrait) {
+  .vy-full[data-view="art"] .vy-album,
+  .vy-full[data-view="art"] .vy-album:has(.lyric-strip) {
+    width:min(86vw,420px,calc(100dvh - 350px));
+    min-width:min(80vw,240px);
+  }
+  .vy-full[data-view="art"] .stage-controls {
+    grid-template-columns:minmax(0,1fr);
+    row-gap:16px;
+  }
+  .vy-full[data-view="art"] .stage-controls .vy-actions {
+    --key:44px;
+    justify-content:space-between;
+  }
+  .vy-full[data-view="art"] .stage-controls .vy-play svg { width:34px; height:34px }
+  .vy-full[data-view="art"] .stage-controls .vy-transport { margin-top:8px }
+  .vy-full[data-view="art"] .stage-controls .vy-right {color:#fffd}
+}
+
+@media (max-width:720px) and (orientation:portrait) and (max-height:670px) {
+  .vy-full[data-view="art"] .vy-album,
+  .vy-full[data-view="art"] .vy-album:has(.lyric-strip) {
+    width:86vw;
+    margin-top:44px;
+    max-width:420px;
+  }
+  .vy-full[data-view="art"] .vy-poster {
+    width:min(100%,max(100px,100dvh - 320px));
+    margin:auto;
+  }
+  .vy-full[data-view="art"] .lyric-strip {height:36px; margin-top:6px}
+  .vy-full[data-view="art"] .stage-controls {margin-top:8px; row-gap:8px}
+  .vy-full[data-view="art"] .stage-name strong {font-size:19px}
 }

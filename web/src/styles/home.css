@@ -3,13 +3,17 @@
   margin-block: 20px 24px;
 }
 .vy-spotlight .vy-rail .vy-feature {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
   grid-template-rows: auto auto auto auto;
+  isolation:isolate;
   border-radius: 0;
   color: var(--vy-ink);
-  border-top: 1px solid var(--vy-line);
-  padding-top: 11px;
+  padding-top: 0;
 }
 .vy-spotlight .vy-feature > :is(strong, .vy-eyebrow, .vy-byline) {
+  position:relative;
+  z-index:2;
   padding: 0;
   width: 100%;
   display: block;
@@ -25,7 +29,8 @@
   font-size: 11px;
 }
 .vy-spotlight .vy-feature > strong {
-  font-size: clamp(18px, 1.45vw, 24px);
+  font-size: clamp(20px, 1.55vw, 26px);
+  line-height:1.24;
   font-weight: 600;
   letter-spacing: -0.025em;
 }
@@ -38,23 +43,18 @@
   margin-top: 12px;
   aspect-ratio: 1.78;
   background: var(--art-tone);
-  border-radius: 6px;
+  border-radius: 16px;
   z-index: 0;
 }
-.vy-spotlight .vy-scene:before {
-  background: linear-gradient(20deg, var(--art-tone), transparent 64%);
-  mix-blend-mode: color;
-  opacity: 0.65;
-  pointer-events: none;
-}
+
 .vy-spotlight .vy-scene:after {
   background: linear-gradient(20deg, #0005, transparent 37%);
 }
 .vy-spotlight .vy-feature .vy-inset {
-  width: 14%;
+  width: 13%;
   right: 4%;
   bottom: 7%;
-  border-radius: 4px;
+  border-radius: 8px;
   outline: 1px solid #fff3;
 }
 .vy-spotlight .vy-feature .vy-feature-play {
@@ -62,8 +62,10 @@
   top: auto;
   left: 4%;
   right: auto;
-  background: #09040d66;
-  border: 1px solid #fff4;
+  width:44px;
+  height:44px;
+  background: #10101499;
+  border-radius:50%;
 }
 
 .discovery .choices {
@@ -111,8 +113,8 @@
 }
 .vy-spotlight .vy-scene[data-portrait="false"] {
   background:
-    radial-gradient(ellipse at 72% 18%, var(--art-tone), transparent 75%),
-    color-mix(in srgb, var(--art-tone) 60%, #090403);
+    radial-gradient(ellipse at 72% 18%, color-mix(in srgb, var(--art-tone) 55%, #17171c), transparent 75%),
+    color-mix(in srgb, var(--art-tone) 30%, #19191c);
 }
 .vy-spotlight .vy-scene > img:first-child {
   object-fit: contain;
@@ -124,4 +126,11 @@
 }
 .vy-spotlight .vy-inset:has(svg) {
   visibility: hidden;
+}
+
+.vy-feature > strong a:hover {text-decoration:underline}
+.vy-feature .feature-action:focus-visible {outline-offset:-3px; border-radius:16px}
+.vy-spotlight .vy-feature:has(.feature-action:hover) .vy-feature-play {background:#151518cc}
+@media (min-width:640px) and (max-width:999px) {
+  .vy-spotlight .vy-rail {grid-auto-columns:min(92%,470px)}
 }

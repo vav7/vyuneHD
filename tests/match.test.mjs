@@ -4,6 +4,7 @@ import {
   best, ranked, score, queries, searchableTitle, parseTitle, romajiOf, sharesArtist,
   hasConflictingAlbums, uniquelyMostCreditedCloseMatch, isSevereMismatch, secondsOf,
   bestOfficialAudioForVideo, withinSeconds, toMatchCandidate, areSequelClash,
+  cleanSearchQuery, extractRequiredFeatures,
 } from '../server/match.ts';
 import { pickBestMusicVideo } from '../server/yt.ts';
 
@@ -26,12 +27,12 @@ test('version & twin refusals (live, karaoke, instrumental)', () => {
   assert.equal(score(T('Song (Karaoke)', 'X', 200), T('Song', 'X', 200)), null);
   assert.equal(score(T('Song', 'X', 200, 'Song (Instrumental Edition)'), T('Song', 'X', 200, 'Song')), null);
   assert.ok(score(T('Song (Album Version)', 'X', 200), T('Song', 'X', 200)) != null);
-  assert.ok(score(T('Song (Radio Edit)', 'X', 200), T('Song', 'X', 200)) != null);
+  assert.equal(score(T('Song (Radio Edit)', 'X', 200), T('Song', 'X', 200)), null);
 });
 
-test('credit matching & exact runtime vouching', () => {
+test('credit mismatch survives exact runtime', () => {
   const target = T('Song', 'Singer A', 233);
-  assert.ok(score(T('Song', 'Composer B', 233), target) != null);
+  assert.equal(score(T('Song', 'Composer B', 233), target), null);
   assert.equal(score(T('Song (Remix)', 'Composer B', 233), target), null);
   assert.equal(score(T('Song', 'Cover Band', 90), target), null);
   assert.equal(score(T('Song', 'Someone Else'), T('Song', 'Singer A')), null);
@@ -49,16 +50,16 @@ test('video-to-audio matching rules', () => {
   const single = T('Song', 'Artist A', 195, 'Debut Album');
   const live = T('Song (Live)', 'Artist A', 240);
   const cover = T('Song', 'Tribute Band', 195);
-  assert.equal(bestOfficialAudioForVideo([live, cover, single], video), single);
+  assert.equal(bestOfficialAudioForVideo([live, cover, single], video), null);
 });
 
 test('duration semantics & bounds', () => {
   assert.equal(score(T('Song', 'X', 600), T('Song', 'X', 200)), null);
   assert.ok(score(T('Song', 'X', 210), T('Song', 'X', 200)) != null);
   const drifted = score(T('Song', 'X', 231), T('Song', 'X', 200));
-  assert.ok(drifted != null && drifted < score(T('Song', 'X', 210), T('Song', 'X', 200)));
+  assert.equal(drifted, null);
   assert.equal(score(T('Song', 'Other', 210), T('Song', 'Real', 200)), null);
-  assert.ok(score(T('Song', 'Other', 201), T('Song', 'Real', 200)) != null);
+  assert.equal(score(T('Song', 'Other', 201), T('Song', 'Real', 200)), null);
   assert.ok(isSevereMismatch(302, 209));
   assert.ok(!isSevereMismatch(302, 300));
   assert.equal(secondsOf('3:45'), 225);
@@ -146,7 +147,7 @@ test('Stage 1 regressions: "with" in titles, remaster years, explicit tags, toMa
   assert.ok(score(T('WAP (Explicit)', 'Cardi B', 187), T('WAP', 'Cardi B', 187, null, true)) != null);
   const cleanCand = T('Song', 'Artist', 200, null, false);
   const expCand = T('Song', 'Artist', 200, null, true);
-  assert.equal(ranked([cleanCand, expCand], T('Song', 'Artist', 200, null, null))[0], expCand);
+  assert.equal(ranked([cleanCand, expCand], T('Song', 'Artist', 200, null, null))[0], cleanCand);
 
   // toMatchCandidate normalizes YT/Saavn track shapes and treats duration=0 as null
   const mapped = toMatchCandidate({ title: 'Track', artists: ['A', 'B'], duration: 0, explicit: true });
@@ -397,6 +398,48 @@ test('official videos respect version words, credits and the absolute duration c
     assert.equal(pickBestMusicVideo([v], {...song, album: 'Hello ' + word}), v);
     assert.equal(pickBestMusicVideo([{...v, duration:721}], {...song, cleanTitle:v.title, targetDuration:610}), null);
   }
+});
+
+test('cleanSearchQuery & extractRequiredFeatures handle noisy titles cleanly', () => {
+  assert.equal(cleanSearchQuery('Kesariya (From "Brahmastra") [Official Video]'), 'Kesariya');
+  assert.equal(cleanSearchQuery('Starboy (Remix) - Official Audio | 4K'), 'Starboy (Remix)');
+  assert.equal(cleanSearchQuery('Arijit Singh - Tum Hi Ho [Lyrics]'), 'Arijit Singh Tum Hi Ho');
+  assert.deepEqual(extractRequiredFeatures('Dracula (feat. JENNIE) [Official Video]'), ['JENNIE']);
+  assert.deepEqual(extractRequiredFeatures('Song feat. Artist A & Artist B - Remix'), ['Artist A', 'Artist B']);
+  assert.deepEqual(extractRequiredFeatures('Song ft. Artist C | Movie Name'), ['Artist C']);
+});
+
+test('Awarapan 2 film-tag & anthology disambiguation + Gehra Hua Eclipsa / multi-artist scoring', () => {
+  const awarapan2Target = T(
+    'Tera Mera Rishta - New Version',
+    'Vishal Mishra',
+    356,
+    'Awarapan 2 (Original Motion Picture Soundtrack)',
+  );
+  const awarapan2Saavn = T(
+    'Tera Mera Rishta - New Version (From "Awarapan 2")',
+    'Vishal Mishra',
+    356,
+    'Awarapan: The Complete Soundtrack',
+  );
+  const awarapan1WrongAlbum = T(
+    'Tera Mera Rishta - New Version',
+    'Vishal Mishra',
+    356,
+    'Awarapan (Original Motion Picture Soundtrack)',
+  );
+  assert.notEqual(score(awarapan2Saavn, awarapan2Target), null);
+  assert.equal(score(awarapan1WrongAlbum, awarapan2Target), null);
+
+  const gehraTarget = T('Gehra Hua', 'Shashwat Sachdev, Arijit Singh, Irshad Kamil', 362);
+  const gehraEclipsa = T('Gehra Hua Eclipsa Audio', 'Shashwat Sachdev, Arijit Singh', 365);
+  const gehraMaahi = T('Gehra Hua', 'Maahi, Shashwat Sachdev', 243);
+  const gehraArijit = T('Gehra Hua', 'Arijit Singh, Shashwat Sachdev, Irshad Kamil', 362);
+  assert.equal(score(gehraEclipsa, gehraTarget), null);
+  assert.equal(
+    bestOfficialAudioForVideo([gehraMaahi, gehraArijit], { ...gehraTarget, durationSec: 240, isVideo: true }),
+    gehraArijit,
+  );
 });
 
 console.log(`\nmatch.test.mjs: ${passed} test groups passed`);
