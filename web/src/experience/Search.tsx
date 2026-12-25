@@ -1,9 +1,11 @@
 import { motion } from "motion/react";
-import { selectionSpring } from "./motion";
+import { selectionSpring, useDesktopSalon } from "./motion";
+import { DesktopSurfaceGlass } from "./OpticalGlass";
 import { LoadingMusic } from "./LoadingMusic";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { searchRows } from "@/lib/searchRows";
-import { useState, useEffect } from "react";
+import { editorialChoices, editorialTitle, resultItem, type EditorialChoice } from "@/lib/editorialSearch";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Search as Lens, X } from "@/components/icons/SfIcons";
 import type { SearchFilter, SearchRow } from "@/lib/types";
@@ -39,13 +41,30 @@ function useResults(query: string, filter: SearchFilter) {
   });
 }
 
+function EditorialSearchRow({choice}:{choice:Extract<EditorialChoice,{kind:"result"}>}) {
+  const item=resultItem(choice.row);
+  return <>
+    <span className="editorial-result-art" data-round={choice.row.kind==="browse"&&choice.row.item.kind==="artist"}>
+      <Art item={{id:item.id,title:item.title,thumb:item.thumb,kind:choice.row.kind==="browse"?choice.row.item.kind:"song"}} size={48}/>
+    </span>
+    <span className="editorial-result-copy">
+      <strong>{choice.title}{"explicit" in item&&item.explicit&&<sup className="explicit">E</sup>}</strong>
+      <small>{choice.subtitle}</small>
+    </span>
+  </>;
+}
+
 export function Search({ children }: { children: React.ReactNode }) {
   const params = new URLSearchParams(location.search);
   const query = params.get("q")?.trim() || "";
   const filter = filters.find((f) => f === params.get("filter")) || "all";
   const [value, setValue] = useState(query);
   const [draft, setDraft] = useState("");
+  const [richDraft,setRichDraft]=useState("");
   const [focused, setFocused] = useState(false);
+  const searchForm = useRef<HTMLFormElement>(null);
+  const searchPopup=useRef<HTMLDivElement>(null);
+  const desktop=useDesktopSalon();
   useEffect(() => {
     const url = new URL(location.href);
     if (url.searchParams.has("filter") && url.searchParams.get("filter") !== filter) {
@@ -72,9 +91,24 @@ export function Search({ children }: { children: React.ReactNode }) {
     staleTime: 600000,
     retry: false,
   });
+  // Native completions appear first; richer metadata has its own short
+  // dwell and abortable query. A stale prefix can never populate this list.
+  useEffect(()=>{
+    if(!desktop||!currentDraft)return;
+    const timer=window.setTimeout(()=>setRichDraft(currentDraft),150);
+    return ()=>clearTimeout(timer);
+  },[desktop,currentDraft]);
+  const previewTerm=desktop&&currentDraft&&richDraft===currentDraft?richDraft:"";
+  const preview=useQuery({
+    queryKey:["ytm-search-v2",navigator.language,"rich-preview",previewTerm],
+    enabled:!!previewTerm,
+    queryFn:({signal})=>api.typeahead(previewTerm,signal),
+    staleTime:300_000,retry:false,
+  });
   function dismiss() {
     setFocused(false);
     setDraft("");
+    setRichDraft("");
   }
   function submit(text: string, f: SearchFilter = "all") {
     dismiss();
@@ -87,7 +121,17 @@ export function Search({ children }: { children: React.ReactNode }) {
   const results = useResults(query, filter);
   const pages = results.data?.pages || [];
   const rows = searchRows(pages.flatMap(page => page.rows));
-  const choices = currentDraft ? suggestions.data?.items ?? [] : [];
+  const choices=useMemo(()=>editorialChoices(value,currentDraft,suggestions.data?.items??[],previewTerm?preview.data?.rows??[]:[],desktop?3:6),
+    [value,currentDraft,suggestions.data,previewTerm,preview.data,desktop]);
+  const activate=(choice:EditorialChoice)=>{
+    if(choice.kind==="completion"){submit(choice.text);return;}
+    dismiss();
+    const row=choice.row;
+    if(row.kind==="browse"){go(hrefFor(row.item.kind,row.item.id)||"/browse");return;}
+    // A rich suggestion opens the exact catalog record; it does not
+    // fetch audio or automatically start playback while searching.
+    go("/t/"+encodeURIComponent(row.track.id));
+  };
   const tracks = rows.flatMap((r) => (r.kind === "browse" ? [] : [r.track]));
   const correction = rows.flatMap(row =>
     row.kind === "track" && row.correction ? [row.correction] : [],
@@ -106,29 +150,38 @@ export function Search({ children }: { children: React.ReactNode }) {
   }
   return (
     <div data-search-scroll>
-      <Autocomplete.Root items={choices} filter={null} value={value}
+      <Autocomplete.Root items={choices} itemToStringValue={editorialTitle} filter={null} value={value}
+        open={focused && term !== query && term.length >= 2 && !!choices.length}
+        autoHighlight={false} keepHighlight
         onValueChange={(text,details) => {
-          setValue(text);
-          if (details.reason === "item-press") submit(text);
-          else setFocused(true);
+          // Item.onClick handles mouse and keyboard activation with its
+          // typed identity, even two recordings with the same displayed title.
+          if(details.reason==="item-press")return;
+          setValue(text);setFocused(true);
         }}
-        onOpenChange={open => { if (!open) dismiss(); }}
+        onOpenChange={(open,details) => {
+          if (!open && ["escape-key","outside-press","focus-out","close-press"].includes(details.reason)) dismiss();
+        }}
       >
-        <form role="search" className="vy-query" onSubmit={e => {e.preventDefault();submit(value);}}>
-          <Lens size={17} />
+        <form ref={searchForm} role="search" data-glass-host={desktop?true:undefined} data-vy-material={desktop?"search-field":undefined} className="vy-query" onSubmit={e => {e.preventDefault();submit(value);}}>
+          <DesktopSurfaceGlass kind="search-field" hostRef={searchForm}/><Lens size={19} />
           <Autocomplete.Input autoFocus={!query} type="search" aria-label="Search catalog"
-            placeholder="Songs, artists, albums and more" onFocus={() => setFocused(true)} />
+            placeholder="Search songs, artists, albums" onFocus={() => setFocused(true)} />
           {value && <button type="button" aria-label="Clear search" onClick={() => {setValue("");submit("");}}><X size={16}/></button>}
         </form>
-        {!!choices.length && <Autocomplete.Portal>
-          <Autocomplete.Positioner className="menu-anchor" sideOffset={6}>
-            <Autocomplete.Popup className="suggestions">
-              <Autocomplete.List>
-                {(item:string) => <Autocomplete.Item key={item} value={item}><Lens size={14}/>{item}</Autocomplete.Item>}
+        <Autocomplete.Portal>
+          <Autocomplete.Positioner anchor={searchForm} align="start" className="menu-anchor crystal-search-anchor" sideOffset={3}>
+            <Autocomplete.Popup ref={searchPopup} data-glass-host data-vy-material={desktop?"search-menu":undefined} className="suggestions shared-salon-surface crystal-search-suggestions">
+              <DesktopSurfaceGlass kind="search-menu" hostRef={searchPopup}/>
+              <Autocomplete.List className="crystal-search-list" aria-label="Catalog suggestions">
+                {(choice:EditorialChoice) => <Autocomplete.Item key={choice.key} value={choice}
+                  onClick={()=>activate(choice)} className={choice.kind==="completion"?"editorial-completion":"editorial-result"}>
+                  {choice.kind==="completion"?<><Lens size={15}/><span>{choice.text}</span></>:<EditorialSearchRow choice={choice}/>}
+                </Autocomplete.Item>}
               </Autocomplete.List>
             </Autocomplete.Popup>
           </Autocomplete.Positioner>
-        </Autocomplete.Portal>}
+        </Autocomplete.Portal>
       </Autocomplete.Root>
       {currentDraft && suggestions.isError && <button onClick={()=>suggestions.refetch()}>Suggestions unavailable. Retry</button>}
       {!query ? (

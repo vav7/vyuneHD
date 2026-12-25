@@ -90,6 +90,10 @@ export type GlassOptics = {
   frostMix?: number
   /** With `blur`: × the frost at the rim, where the glass bends (default 1). */
   frostEdge?: number
+  /** Optional composited lens opacity at core/rim; band is measured in CSS px. */
+  lensMix?: { core: number; rim: number; band: number }
+  /** Multi-scale sampling of the extended scene, not an artwork-wide tint. */
+  sceneMesh?: { amount: number; local: number; broad: number; contrast: number; exposure: number }
   /** Saturation of what shows through the glass (default 1; 1.5 = more vivid, 0 = grey). */
   saturation?: number
   /** Without frost: blur of the clear glass in its middle and at its rim, in mip levels (default 0.35 and 2.2). */
@@ -983,6 +987,8 @@ export function GlassLayer({
             bendDepth: o.bendDepth,
             saturation: o.saturation,
             frostEdge: o.frostEdge,
+            lensMix: o.lensMix,
+            sceneMesh: o.sceneMesh,
           },
           color: mixRgb(color[0], color[1], colorT),
           border: border ? mixRgb(border[0], border[1], colorT) : undefined,
@@ -1000,7 +1006,7 @@ export function GlassLayer({
             paint: (around, reach) => {
               const r = host.getBoundingClientRect()
               const box = { left: r.left + (r.width - w) / 2 - padX, top: r.top + (r.height - h) / 2 - padTop, width: w + 2 * padX + spare, height: h + padTop + padBottom }
-              drawAround(around, (backdrop ? host.closest(backdrop) : null) ?? document.body, box, reach, {
+              drawAround(around, (backdrop ? host.closest(backdrop) ?? document.querySelector(backdrop) : null) ?? document.body, box, reach, {
                 skip: (el) => el === host || el.hasAttribute('data-glass-skip') || (!!except && el.matches(except)),
                 onStale: dirty,
               })
@@ -1015,7 +1021,7 @@ export function GlassLayer({
                   page.fill = fill
                   back.fillStyle = fill
                   back.fillRect(-padX, -padTop, w + 2 * padX + spare, h + padTop + padBottom)
-                  const root = (backdrop ? host.closest(backdrop) : null) ?? document.body
+                  const root = (backdrop ? host.closest(backdrop) ?? document.querySelector(backdrop) : null) ?? document.body
                   const r = host.getBoundingClientRect()
                   const lx = r.left + (r.width - w) / 2
                   const ly = r.top + (r.height - h) / 2
@@ -1261,6 +1267,14 @@ export function GlassLayer({
     ro.observe(host)
     // The host's owner resized it by hand and says so (see the top of this file).
     host.addEventListener('glass-measure', dirty)
+    // A palette change behind a stationary glass surface invalidates its cached
+    // texture. Explicit refresh avoids keeping the capture loop permanently on.
+    const refreshBackdrop = () => {
+      page.stale = true
+      view.repaint = true
+      dirty()
+    }
+    host.addEventListener('glass-backdrop-refresh', refreshBackdrop)
     // Content changes (label, selected state) re-check the droplet and colours.
     const mo = new MutationObserver(dirty)
     mo.observe(host, {
@@ -1312,6 +1326,7 @@ export function GlassLayer({
       io.disconnect()
       ro.disconnect()
       host.removeEventListener('glass-measure', dirty)
+      host.removeEventListener('glass-backdrop-refresh', refreshBackdrop)
       mo.disconnect()
       cancelAnimationFrame(scrollFrame)
       removeEventListener('scroll', onScroll, { capture: true })

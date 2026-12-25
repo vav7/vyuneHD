@@ -371,10 +371,23 @@ export async function searchSuggestions(query:string) {
   const input = query.normalize('NFKC').trim();
   return prefixes.resolve('ytm-search-v2:en-'+(process.env.YT_LOCATION || 'US')+':'+input.toLowerCase(), async () => {
     const response = await withTimeout(getYT().then(yt =>
-      yt.actions.execute('/music/get_search_suggestions', {input, client:'YTMUSIC'})
+      yt.actions.execute('/music/get_search_suggestions', {input, client:'YTMUSIC', parse:false})
     ), 3000, null);
     if (!response?.data || response.data.error) return null;
     return {items:parseSearchSuggestions(response.data), rows:[]};
+  }).catch(()=>null);
+}
+
+// The quick native completions stay independent. A separately cached, bounded
+// metadata lookup yields rich catalog cards without delaying text suggestions.
+const previewRows = new AsyncResolver(new TTLCache({max:256}), {ttl:300_000});
+export async function searchTypeahead(query:string) {
+  const input=query.normalize('NFKC').trim();
+  if(input.length<2||input.length>160)return {rows:[]};
+  return previewRows.resolve('ytm-typeahead-v1:'+(process.env.YT_LOCATION||'US')+':'+input.toLowerCase(),async()=>{
+    const page=await ytPage(input,'all').catch(()=>null);
+    if(!page)return null;
+    return {rows:page.rows.filter(row=>row.kind==='browse'||(row.track&&!row.track.isVideo&&!row.section)).slice(0,6)};
   }).catch(()=>null);
 }
 

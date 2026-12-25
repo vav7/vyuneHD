@@ -94,8 +94,8 @@ export const api = {
   },
 
   genres: () => getJSON<{ categories: GenreCategory[] }>('/api/genres'),
-  genrePlaylists: (params: string) =>
-    getJSON<{ items: Card[]; sections: { title: string; items: Card[] }[] }>(`/api/genres/playlists?params=${enc(params)}`),
+  genrePlaylists: (params: string, signal?: AbortSignal) =>
+    getJSON<{ items: Card[]; sections: { title: string; items: Card[] }[] }>(`/api/genres/playlists?params=${enc(params)}`,signal),
   /** The home page's rows: YouTube Music's own playlists, grouped into themes. */
   discovery:(mood:string, signal?:AbortSignal)=>getJSON<{filters:string[];rows:{title:string;items:(Card|Track)[]}[]}>("/api/discovery?mood="+enc(mood),signal),
   home: () =>

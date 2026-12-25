@@ -1,0 +1,877 @@
+/* Studio Now Playing: four mutually exclusive views, one metadata action,
+   one primary transport. Shared layout IDs remain on the content nodes. */
+/* Small categorized corner controls leave the entire center unobstructed. */
+.vy-full > header.studio-corner-header {
+  display:grid;grid-template-columns:1fr auto;align-items:center;
+  top:max(16px,env(safe-area-inset-top));left:22px;right:22px;gap:10px;
+}
+.studio-corner-header .studio-window-button {
+  width:38px;height:38px;display:grid;place-items:center;justify-self:start;
+  border:1px solid #ffffff22;border-radius:50%;
+  background:#ffffff0c;backdrop-filter:blur(18px) saturate(135%);
+}
+.studio-corner-header .studio-window-button svg {width:18px;height:18px}
+.studio-corner-tools {display:flex;align-items:center;gap:10px;justify-self:end;}
+.studio-corner-group {
+  height:40px;display:flex;align-items:center;gap:3px;padding:3px;
+  border:1px solid #ffffff28;border-radius:999px;
+  background:#ffffff0d;
+  box-shadow:inset 0 1px 1px #ffffff16,0 3px 14px #0002;
+  backdrop-filter:blur(18px) saturate(135%);
+}
+.studio-corner-group button {
+  display:grid;place-items:center;position:relative;isolation:isolate;
+  width:34px;height:32px;padding:0;
+  color:#ffffffb9;background:none;border:0;border-radius:999px;
+  box-shadow:none;
+}
+.studio-corner-group svg {width:19px;height:19px;position:relative;z-index:1;}
+.studio-corner-group button[aria-pressed=true] {color:white;}
+.studio-corner-group button:not([aria-pressed=true]):hover {background:#ffffff12;}
+.studio-mode-highlight {position:absolute;inset:0;z-index:0;border-radius:999px;background:linear-gradient(150deg,#ffffff36,#ffffff13);box-shadow:inset 0 1px 1px #fff4,0 2px 5px #0001;}
+.studio-utility-group button[aria-pressed=true] {background:linear-gradient(150deg,#ffffff36,#ffffff13);box-shadow:inset 0 1px 1px #fff4;}
+@media(max-width:720px) {
+  .vy-full > header.studio-corner-header {left:10px;right:10px;top:max(12px,env(safe-area-inset-top));}
+  .studio-corner-tools {gap:6px;}
+  .studio-corner-group {height:40px;gap:1px;}
+  .studio-corner-group button {width:34px;height:34px;}
+}
+.vy-full .studio-controls {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  row-gap:10px;
+  min-width:0;
+  width:100%;
+  margin-top:22px;
+  color:white;
+}
+.vy-full .studio-controls .vy-now {
+  grid-column:1;
+  grid-row:1;
+  padding:0;
+  position:relative;
+}
+.studio-metadata {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  gap:12px;
+  align-items:center;
+}
+.vy-full .studio-controls .stage-name {
+  min-width:0;
+  display:grid;
+  gap:3px;
+  line-height:1.25;
+  letter-spacing:-.025em;
+}
+.vy-full .studio-controls .stage-name strong {
+  font-size:clamp(21px,2.3vw,26px);
+  font-weight:650;
+}
+.vy-full .studio-controls .stage-name .track-credits {
+  font-size:14px;
+  font-weight:450;
+  color:#ffffffbd;
+  line-height:1.35;
+}
+.studio-more {
+  display:grid;place-items:center;
+  color:white;width:34px;height:34px;flex:none;
+  border-radius:50%;border:1px solid #ffffff22;
+  background:rgb(255 255 255 / .09);
+}
+.studio-more:is(:hover,[aria-expanded=true]) {background:#ffffff22}
+.studio-more svg {width:19px;height:19px}
+.vy-full .studio-controls .vy-time {
+  position:static;
+  margin-top:13px;
+  height:20px;
+  gap:9px;
+  color:#ffffffdf;
+}
+.studio-controls .vy-time span {
+  min-width:3.5ch;
+  font-size:11px;
+  font-variant-numeric:tabular-nums;
+  color:#ffffffb0;
+}
+.studio-controls .vy-time span:last-child {text-align:right}
+.studio-controls .vy-time input {
+  height:20px;border-block-width:8px;opacity:1;
+  color:#fffffff0;
+}
+.studio-controls .vy-time input::-webkit-slider-thumb {
+  width:10px;height:10px;background:#fff;border-radius:50%;
+}
+/* The primary transport geometry; direct secondary buttons are sized below. */
+.vy-full .studio-controls .vy-transport {
+  grid-area:2/1;
+  justify-content:center;
+  display:grid;
+  grid-template-columns:48px 64px 48px;
+  align-items:center;
+  gap:26px;
+  margin:0;
+}
+.vy-full .studio-controls .vy-transport button {
+  width:48px;height:48px;
+  display:grid;place-items:center;
+  color:white;
+  border-radius:50%;
+  background:transparent;
+  border:none;
+  opacity:.95;
+}
+.vy-full .studio-controls .vy-transport button svg {
+  width:29px;height:29px;max-width:none;
+}
+.vy-full .studio-controls .vy-transport .vy-play {
+  width:64px;height:64px;
+  background:linear-gradient(150deg,#fffffffa,#ffffffcf);
+  color:#161616;
+  border:1px solid #ffffffb0;
+  box-shadow:inset 0 1px 1px #fff,0 6px 22px #0002;
+}
+.vy-full .studio-controls .vy-transport .vy-play svg {
+  width:39px;height:39px;
+}
+.vy-full .studio-controls .vy-transport button:active {scale:.94}
+.vy-full .studio-controls .vy-transport .vy-play:active {background:linear-gradient(150deg,#ffffffeb,#ffffffb0);color:#161616}
+.vy-full .studio-controls .vy-transport button:disabled {opacity:.35}
+@media (min-width:721px) and (min-height:591px) {
+  .vy-full[data-view="art"] .vy-album {
+    width:min(460px,52dvh,calc(100dvh - 252px));
+    max-width:none;
+    margin-top:32px;
+  }
+}
+@media (max-width:720px) and (orientation:portrait),(max-width:720px) and (min-height:591px) {
+  .vy-full[data-view="art"] .vy-album {
+    width:min(84vw,420px,calc(100dvh - 240px));
+    max-width:none;min-width:0;
+    margin-top:36px;
+  }
+  .vy-full .studio-controls {margin-top:16px;row-gap:8px}
+  .vy-full .studio-controls .vy-transport {
+    gap:20px; grid-template-columns:44px 58px 44px;
+  }
+  .vy-full .studio-controls .vy-transport button {width:44px;height:44px;}
+  .vy-full .studio-controls .vy-transport .vy-play {width:58px;height:58px;}
+  .vy-full:not([data-view="art"]) .studio-controls {padding-bottom:max(18px,env(safe-area-inset-bottom));}
+}
+@media (max-height:590px) and (orientation:landscape) {
+  .vy-full[data-view="art"] .studio-controls {width:min(43vw,420px);margin:0}
+}
+.studio-options-anchor {z-index:110;}
+.studio-options-popup {
+  color:#fff;
+  width:min(294px,var(--available-width,294px));
+  max-height:min(500px,var(--available-height,500px));
+  overflow:auto;
+  padding:7px;
+  border-radius:19px;
+  border:1px solid #ffffff22;
+  background:rgb(24 24 26 / .88);
+  backdrop-filter:blur(24px) saturate(145%);
+  box-shadow:0 15px 38px #0005,inset 0 1px 1px #ffffff18;
+  transform-origin:var(--transform-origin);
+  transition:opacity .16s ease,transform .18s cubic-bezier(.22,1,.36,1);
+  font: 450 13px/1.4 var(--font-family);
+}
+.studio-options-popup:is([data-starting-style],[data-ending-style]) {opacity:0;transform:scale(.96)}
+.studio-options-heading {
+  display:flex;align-items:center;gap:8px;padding:9px 10px 7px;
+}
+.studio-options-heading h2 {
+  font-size:12px;line-height:1.35;font-weight:600;
+  color:#ffffffa8;letter-spacing:0;margin:0;
+}
+.studio-options-heading button {display:grid;place-items:center;width:26px;height:26px;border-radius:7px;}
+.studio-option-list {display:grid;gap:1px}
+.studio-option {
+  display:flex;align-items:center;gap:10px;text-align:left;
+  padding:8px 10px;min-height:38px;width:100%;border-radius:9px;
+}
+.studio-option:disabled {opacity:.5;}
+.studio-option:not(:disabled):is(:hover,:focus-visible),.studio-options-heading button:hover {background:#ffffff12}
+.studio-option svg {width:17px;height:17px;flex:none;}
+.studio-option span:first-of-type {flex:1;min-width:0;}
+.studio-option small {font-size:12px;color:#ffffffa8;}
+.studio-option[aria-pressed=true] svg:last-child {color:#fff;}
+.studio-option-divider {height:1px;background:#ffffff16;margin:5px 8px;}
+.studio-volume-row {
+  display:flex;align-items:center;gap:10px;padding:8px 10px;color:white;
+}
+.studio-volume-row label {min-width:0;flex:1;display:grid;gap:7px}
+.studio-volume-row label>span,.studio-volume-row>span {display:flex;justify-content:space-between}
+.studio-volume-row small {font-size:11px;color:#ffffffa8;}
+.studio-volume-row input {width:100%;accent-color:white;}
+.studio-volume-row.studio-volume-row:has(>input) {display:grid;gap:7px}
+.studio-mute {width:32px;height:32px;display:grid;place-items:center;border-radius:9px;background:#ffffff0f;}
+.studio-option-label {padding:6px 10px 0;color:#ffffffa8;font-size:11px;}
+.studio-option-segment {
+  margin:3px 10px 6px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));
+  border-radius:10px;background:#ffffff0e;padding:3px;
+}
+.studio-option-segment button {font-size:11px;min-height:28px;border-radius:7px;text-transform:capitalize;}
+.studio-option-segment button[aria-pressed=true] {background:#ffffff25;}
+.studio-switch {width:34px;height:20px;border-radius:20px;padding:3px;background:#fff3;flex:none}
+.studio-switch i {display:block;width:14px;height:14px;border-radius:50%;background:white;transition:transform .18s}
+.studio-switch[data-on=true] {background:#ff4165}
+.studio-switch[data-on=true] i {transform:translateX(14px)}
+.studio-options-popup button:focus-visible,.studio-options-popup input:focus-visible {outline:2px solid #fff;outline-offset:1px}
+html[data-opaque] .studio-options-popup {background:#222;backdrop-filter:none;}
+
+@media(prefers-reduced-motion:no-preference) {
+  .studio-queue-panel {animation:studio-side-in .22s ease-out .20s both;}
+  @keyframes studio-side-in {from {opacity:0;transform:translateX(8px)}to {opacity:1;transform:translateX(0)}}
+}
+
+.studio-level {
+  appearance:none;height:18px;border-block:7px solid transparent;border-radius:2px;
+  background:linear-gradient(to right,#fff var(--level,0%),#ffffff2b 0);
+  background-clip:content-box;cursor:pointer;
+}
+.studio-level::-webkit-slider-thumb {appearance:none;width:11px;height:11px;background:white;border:0;border-radius:50%;}
+.studio-level::-moz-range-thumb {width:11px;height:11px;background:white;border:0;border-radius:50%;}
+.studio-queue-panel {min-width:0;max-height:min(74dvh,680px);display:flex;flex-direction:column;}
+.studio-queue-heading {display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 4px 16px;}
+.studio-queue-heading h2 {font-size:25px;line-height:1.2;margin:0 0 4px;letter-spacing:-.025em;}
+.studio-queue-heading small {font-size:12px;color:#ffffffa8;}
+.studio-queue-edit {min-width:56px;height:30px;border:1px solid #fff3;border-radius:999px; background:#ffffff12;color:white;font-size:12px;font-weight:550;padding-inline:12px;}
+.studio-queue-panel>.vy-list {overflow:auto;min-height:0;overscroll-behavior:contain;scrollbar-width:none;}
+.studio-queue-panel .track-row {height:52px;border-color:#ffffff14;}
+.studio-queue-panel .track-row[data-current=true] {background:#ffffff10;border-color:transparent;}
+.studio-queue-panel .track-row > :is(button[aria-label="Favorite track"],.vy-more) {display:none;}
+.studio-queue-panel[data-editing=false] .track-row > button:is([aria-label="Move up"],[aria-label="Move down"],[aria-label="Remove"]) {display:none;}
+@media(max-width:720px) {
+  .studio-queue-panel {grid-row:1;align-self:stretch;max-height:none;padding-top:68px;padding-bottom:10px;min-height:0;}
+  .vy-full[data-view="queue"] .studio-queue-panel {padding-bottom:206px;}
+  .studio-queue-panel[data-editing=false] .track-row .vy-cover {display:grid;}
+  .studio-queue-panel[data-editing=false] .track-row>small {display:block;}
+}
+
+/* Everyday actions are visible and spatially grouped, not hidden in a menu. */
+.studio-title-actions {display:flex;align-items:center;gap:8px;}
+.studio-favorite {
+  display:grid;place-items:center;color:white;background:transparent;width:36px;height:36px;
+  border-radius:50%;
+}
+.studio-favorite[aria-pressed=true] {color:var(--vy-accent,#ff5972);}
+.studio-favorite:is(:hover,:focus-visible) {background:#ffffff10;}
+.vy-full .studio-controls .vy-transport {
+  grid-template-columns:34px 48px 64px 48px 34px;
+  gap:clamp(9px,2.5cqw,20px);
+}
+.vy-full .studio-controls .vy-transport button:is(:first-child,:last-child) {
+  width:34px;height:34px;color:#ffffffb8;
+}
+.vy-full .studio-controls .vy-transport button:is(:first-child,:last-child) svg {
+  width:20px;height:20px;
+}
+.vy-full .studio-controls .vy-transport button[aria-pressed=true] {color:var(--vy-accent,#ff5972);}
+.studio-direct-volume {
+  grid-area:3/1;
+  display:grid;grid-template-columns:32px minmax(0,1fr);gap:9px;
+  align-items:center;width:min(214px,88%);margin:0 auto;
+}
+.studio-direct-volume .studio-mute {background:transparent;border-radius:50%;}
+.studio-direct-volume .studio-mute:is(:hover,:focus-visible) {background:#ffffff10;}
+.studio-direct-volume .studio-level {width:100%;min-width:0;}
+.studio-display-popup,.studio-source-popup {width:min(254px,var(--available-width,254px));}
+.studio-lyrics-panel {min-width:0;min-height:0;height:min(79dvh,760px);display:flex;flex-direction:column;}
+.studio-lyrics-head {display:flex;justify-content:space-between;gap:12px;align-items:center;padding:5px 8px 10px 0;}
+.studio-lyrics-head h2 {font-size:24px;line-height:1.2;font-weight:600;margin:0;}
+.studio-source-chip {
+  display:flex;align-items:center;justify-content:center;gap:6px;padding:6px 9px;
+  height:32px;max-width:220px;border-radius:999px;border:1px solid #fff3;background:#ffffff12;font-size:12px;color:white;
+}
+.studio-source-chip span {color:#ffffffae;}
+.studio-source-chip strong {font-size:12px;font-weight:550;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.studio-source-chip svg {width:13px;height:13px;flex:none;}
+.studio-source-chip:is(:hover,[aria-expanded=true]) {background:#ffffff25;}
+.studio-lyrics-body {min-height:0;flex:1;position:relative;}
+.studio-lyrics-body>.vy-lyrics {height:100%;min-height:0;}
+.studio-lyrics-body>p[role=status] {font-size:15px;color:#ffffffae;margin:25vh 0 0;text-align:center;}
+@media (min-width:721px) and (min-height:591px) {
+  .vy-full[data-view="art"] .vy-album {width:min(440px,50dvh,calc(100dvh - 277px));}
+}
+@media (max-width:720px) {
+  .vy-full .studio-controls .vy-transport {grid-template-columns:32px 44px 58px 44px 32px;gap:10px;}
+  .vy-full .studio-controls .vy-transport button:is(:first-child,:last-child) {width:32px;height:44px;}
+  .studio-lyrics-panel {grid-row:1;align-self:stretch;min-height:0;height:100%;padding-top:67px;padding-bottom:224px;}
+  .studio-lyrics-head h2 {font-size:22px;}
+  .studio-source-chip {max-width:172px;}
+  .vy-full[data-view="queue"] .studio-queue-panel {padding-bottom:232px;}
+}
+@media (max-width:360px) {
+  .vy-full .studio-controls .vy-transport {grid-template-columns:30px 40px 54px 40px 30px;gap:6px;}
+}
+
+/* Plain reading mode has no active timing anchor; don't leave a blank intro. */
+.studio-lyrics-body .plain-lyrics:not(:has(>button)) {padding-block:18px 18px;}
+@media(max-width:720px) {
+  /* The lyrics pane already owns the header and controls occupy the bottom. */
+  .vy-full[data-view="lyrics"] .vy-album .vy-poster {display:none;}
+  .vy-full[data-view="lyrics"] .studio-lyrics-body>.vy-lyrics {padding:0!important;}
+}
+
+/* One real, synchronized lyric line directly below artwork. */
+.studio-current-lyric {
+  position:relative;display:block;min-width:0;width:100%;height:30px;margin-top:14px;
+  text-align:center;font:600 clamp(15px,1.4vw,19px)/1.4 var(--font-family);
+  letter-spacing:-.015em;color:#ffffffeb;
+}
+.studio-current-lyric>div {position:absolute;inset:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;}
+.studio-current-lyric span[data-sweep="true"] {
+  background:linear-gradient(90deg,white var(--fill,-15%),rgba(255,255,255,.38) calc(var(--fill,-15%) + 12%));
+  background-clip:text;color:transparent;
+}
+.vy-full[data-view="art"] .studio-controls {margin-top:12px;}
+@media(min-width:721px) and (min-height:591px) {
+  .vy-full[data-view="art"] .vy-album {width:min(440px,46dvh,calc(100dvh - 315px));}
+}
+@media(max-width:720px) and (orientation:portrait) {
+  .studio-current-lyric {height:26px;margin-top:10px;font-size:16px}
+  .vy-full[data-view="art"] .vy-album {width:min(84vw,420px,calc(100dvh - 284px));}
+  .vy-full[data-view="art"] .studio-controls {margin-top:10px;}
+}
+@media(max-height:590px) and (orientation:landscape) {
+  .vy-full[data-view="art"] .vy-album {display:grid;grid-template-columns:min(32vw,100dvh - 130px) min(43vw,420px);gap:0 5vw;}
+  .vy-full[data-view="art"] .vy-poster {grid-area:1/1;width:100%;}
+  .studio-current-lyric {grid-area:2/1;}
+  .vy-full[data-view="art"] .studio-controls {grid-area:1/2/3;width:100%;margin:0;}
+}
+
+/* Studio optical glass. One blur per group: the active lens is a compositor
+   transform, never a stack of blur filters. The specular rim is anisotropic;
+   the center stays clear, taking its color from the existing artwork wash. */
+.studio-glass {
+  --glass-rim: #ffffff40;
+  --glass-surface: linear-gradient(152deg,#ffffff24 0%,#ffffff08 46%,#00000012 100%);
+  background:var(--glass-surface);
+  border:1px solid #ffffff24;
+  box-shadow:inset 0 1px 0 #ffffff35,inset 0 -1px 0 #00000028,
+    inset 1px 0 0 #ffffff13,0 7px 21px #00000020;
+  backdrop-filter:blur(18px) saturate(160%);
+  -webkit-backdrop-filter:blur(18px) saturate(160%);
+}
+.vy-full > header .studio-window-button.studio-glass,
+.studio-corner-tools .studio-corner-group.studio-glass,
+.studio-title-actions .studio-more.studio-glass {
+  background:var(--glass-surface);
+  border-color:#ffffff28;
+  box-shadow:inset 0 1px 0 #ffffff35,inset 0 -1px 0 #00000028,0 6px 18px #0002;
+}
+.vy-full > header .studio-window-button.studio-glass {width:44px;height:44px;}
+.studio-corner-header .studio-window-button svg {width:21px;height:21px;}
+.studio-corner-tools .studio-corner-group {height:46px;padding:3px;gap:2px;}
+.studio-corner-tools .studio-corner-group button {width:40px;height:38px;color:#ffffffe0;}
+.studio-corner-tools .studio-corner-group svg {width:22px;height:22px;}
+.studio-corner-tools .studio-corner-group button[aria-pressed=true] {color:#fff;}
+.studio-mode-highlight,
+.studio-utility-group button[aria-pressed=true] {
+  background:linear-gradient(145deg,#ffffff76 0%,#ffffff37 28%,#ffffff21 60%,#ffffff36 100%);
+  box-shadow:inset 0 1px 1px #ffffff92,inset 0 -1px 1px #ffffff32,0 2px 7px #0003;
+}
+.studio-corner-group button:active svg,.studio-window-button:active svg,.studio-title-actions button:active svg,
+.studio-source-chip:active>svg {transform:scale(.91)}
+.studio-corner-group svg,.studio-window-button svg,.studio-title-actions svg,.studio-source-chip>svg {
+  transition:transform 160ms cubic-bezier(.2,.8,.2,1);
+}
+.vy-full .studio-controls .vy-transport .vy-play {
+  color:#fff;
+  border:1px solid #ffffff4a;
+  background:linear-gradient(150deg,#ffffff56,#ffffff20 52%,#ffffff34);
+  backdrop-filter:blur(14px) saturate(155%);
+  box-shadow:inset 0 1px 1px #ffffff84,inset 0 -1px 1px #ffffff24,0 7px 22px #0003;
+}
+.vy-full .studio-controls .vy-transport .vy-play:active {
+  color:#fff;background:linear-gradient(150deg,#ffffff76,#ffffff28);
+}
+.vy-full .studio-controls .vy-transport button svg {width:32px;height:32px;}
+.vy-full .studio-controls .vy-transport .vy-play svg {width:36px;height:36px;}
+.vy-full .studio-controls .vy-transport button:is(:first-child,:last-child) svg {width:23px;height:23px;}
+.studio-title-actions .studio-more.studio-glass {width:38px;height:38px;}
+.studio-title-actions .studio-more svg {width:24px;height:24px;}
+.studio-source-chip.studio-glass {
+  display:grid;grid-template-columns:20px minmax(0,1fr) 16px;gap:9px;
+  text-align:left;height:46px;min-width:146px;max-width:210px;padding:5px 11px;
+  color:#fff;border-radius:24px;border-color:#ffffff38;
+  box-shadow:inset 0 1px 1px #ffffff48,0 5px 14px #0002;
+}
+.studio-source-chip.studio-glass:is(:hover,[aria-expanded=true]) {
+  background:linear-gradient(152deg,#ffffff36,#ffffff16);
+}
+.studio-source-chip.studio-glass>svg:first-child {width:20px;height:20px;}
+.studio-source-chip.studio-glass>svg:last-child {width:15px;height:15px;color:#ffffffe2;}
+.studio-source-chip.studio-glass:not(button) {display:flex;min-width:0;}
+.studio-source-label {display:flex;flex-direction:column;gap:2px;min-width:0;}
+.studio-source-label small {font-size:9px;line-height:1;letter-spacing:.02em;font-weight:600;color:#ffffffe0;}
+.studio-source-label strong {font-size:13px;line-height:1.15;font-weight:650;color:white;}
+.studio-source-popup.studio-glass {
+  width:min(292px,var(--available-width,292px));padding:6px;border-radius:23px;
+  background:linear-gradient(150deg,#3a3a3acc,#141419dc);
+  border:1px solid #ffffff40;backdrop-filter:blur(30px) saturate(170%);
+  box-shadow:inset 0 1px 1px #ffffff40,0 14px 40px #0005;
+}
+.studio-source-heading {padding:10px 12px 6px;font-size:11px;color:#ffffffbd;font-weight:650;}
+.studio-source-option {
+  min-height:46px;display:grid;grid-template-columns:20px minmax(0,1fr) auto;
+  align-items:center;gap:9px;padding:8px 10px;border-radius:15px;cursor:default;
+  outline:none;color:#fff;
+}
+.studio-source-option[data-highlighted] {background:#ffffff19;}
+.studio-source-option[data-checked] {
+  background:linear-gradient(145deg,#ffffff2c,#ffffff10);
+  box-shadow:inset 0 1px 0 #ffffff22;
+}
+.studio-source-check {display:grid;place-items:center;width:20px;height:20px;}
+.studio-source-option-text {display:grid;gap:2px;min-width:0;}
+.studio-source-option-text strong {font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;}
+.studio-source-option-text small {font-size:10px;color:#ffffffaa;}
+.studio-sync-badge {font-size:10px;line-height:1;padding:5px 7px;border-radius:999px;background:#ffffff14;color:#ffffffcf;text-transform:capitalize;}
+.studio-source-status {padding:10px;font-size:12px;color:#ffffffb8;}
+.studio-source-popup:is([data-starting-style],[data-ending-style]) {
+  opacity:0;transform:scale(.94) translateY(-3px);
+}
+.vy-full .studio-glass:focus-visible,.studio-corner-group button:focus-visible,.studio-source-chip:focus-visible {
+  outline:2px solid #fff;outline-offset:3px;
+}
+@media(max-width:720px) {
+  .studio-corner-tools .studio-corner-group {height:44px;gap:1px;padding:2px;}
+  .studio-corner-tools .studio-corner-group button {width:36px;height:38px;}
+  .vy-full > header .studio-window-button.studio-glass {width:42px;height:42px;}
+  .studio-source-chip.studio-glass {min-width:138px;max-width:160px;gap:6px;height:42px;}
+}
+@media(max-width:360px) {
+  .studio-corner-tools .studio-corner-group button {width:32px;}
+}
+html[data-opaque] .studio-glass,
+html[data-opaque] .vy-full .studio-controls .vy-transport .vy-play {background:#303034;backdrop-filter:none;-webkit-backdrop-filter:none;}
+@media(prefers-reduced-transparency:reduce) {
+  .studio-glass,.vy-full .studio-controls .vy-transport .vy-play {background:#303034;backdrop-filter:none;-webkit-backdrop-filter:none;}
+}
+@media(prefers-reduced-motion:reduce) {
+  .studio-corner-group svg,.studio-window-button svg,.studio-title-actions svg,.studio-source-chip>svg,.studio-source-popup {transition:none;}
+}
+.studio-source-popup.studio-glass {
+  background:linear-gradient(145deg,rgb(48 48 52 / .73),rgb(16 16 21 / .82));
+}
+.studio-source-label small {font-size:10px;}
+.vy-full .studio-controls .vy-transport .vy-play svg {width:39px;height:39px;}
+.vy-full .studio-controls .vy-transport .vy-play[aria-label="Play"] svg {translate:-1px 0;}
+/* The mini dock still has the same measured geometry; scale icons optically,
+   not by enlarging the dock or changing its layout. */
+.vy-player .vy-transport button:nth-child(n+2):nth-child(-n+4) svg {width:23px;height:23px;}
+@media(prefers-reduced-transparency:reduce) {
+  .studio-source-popup.studio-glass {background:#303034;}
+}
+html[data-opaque] .studio-source-popup.studio-glass {background:#303034;}
+
+/* Native-inspired density: equal-width icon segments, one glass substrate,
+   one slender inlaid selection, no nested glass-on-glass. */
+.studio-corner-tools .studio-corner-group {height:42px;padding:3px;gap:0;}
+.studio-corner-tools .studio-corner-group button {width:40px;height:34px;}
+.studio-corner-tools .studio-corner-group svg {width:21px;height:21px;}
+.studio-corner-tools .studio-mode-highlight,
+.studio-utility-group button[aria-pressed=true] {
+  background:rgb(255 255 255 / .19);
+  box-shadow:inset 0 1px 0 #ffffff2b;
+}
+/* The shader canvas is a separate local layer; content and hit testing remain
+   normal HTML. A positioned, isolated host prevents it leaking behind the stage. */
+.studio-glass[data-glass-host],.vy-full .studio-controls .vy-play[data-glass-host] {
+  isolation:isolate;position:relative;
+}
+.studio-glass[data-glass-host]>canvas,.vy-full .studio-controls .vy-play[data-glass-host]>canvas {
+  pointer-events:none;
+}
+.studio-glass[data-glass-ready],.vy-full .studio-controls .vy-play[data-glass-ready] {
+  background:transparent!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  border-color:transparent!important;box-shadow:none!important;
+}
+.studio-source-chip.studio-compact-source {
+  display:inline-flex;align-items:center;gap:6px;justify-content:center;
+  min-width:0;max-width:180px;width:auto;height:32px;padding:4px 9px;
+  border:0;background:transparent;box-shadow:none;backdrop-filter:none;
+  color:#ffffffe0;border-radius:999px;
+}
+.studio-compact-source strong {font-size:13px;font-weight:600;letter-spacing:-.01em;}
+.studio-compact-source svg {width:12px;height:12px;}
+.studio-compact-source:is(:hover,[aria-expanded=true]) {background:#ffffff12;color:white;}
+.studio-source-popup.studio-slim-menu {
+  width:min(224px,var(--available-width,224px));padding:4px;border-radius:17px;
+  overflow:visible;background:rgb(28 28 32 / .72);
+}
+.studio-slim-menu .studio-source-option {
+  min-height:36px;padding:5px 8px;gap:7px;grid-template-columns:17px minmax(0,1fr) auto;border-radius:12px;
+}
+.studio-slim-menu .studio-source-check {width:17px;height:17px;}
+.studio-slim-menu .studio-source-option-text strong {font-size:13px;font-weight:550;}
+.studio-slim-menu .studio-sync-badge {background:transparent;font-weight:500;padding:0;color:#ffffffb0;font-size:10px;}
+.studio-slim-menu .studio-source-option[data-checked] {background:#ffffff16;box-shadow:none;}
+.studio-slim-menu .studio-source-option[data-highlighted] {background:#ffffff24;}
+.studio-options-popup[data-glass-host] {overflow:visible;}
+.studio-options-popup[data-glass-host]>div:not([role="none"]) {max-width:100%;}
+@media(max-width:720px) {
+  .studio-corner-tools .studio-corner-group {height:42px;padding:2px;}
+  .studio-corner-tools .studio-corner-group button {width:36px;height:36px;}
+  .studio-source-chip.studio-compact-source {height:38px;max-width:150px;}
+  .studio-slim-menu .studio-source-option {min-height:42px;}
+}
+@media(max-width:360px) {
+  .studio-corner-tools .studio-corner-group button {width:32px;}
+}
+@media(prefers-reduced-transparency:reduce) {
+  .studio-source-popup.studio-slim-menu {background:#2b2b2e;}
+}
+html[data-opaque] .studio-source-popup.studio-slim-menu {background:#2b2b2e;}
+/* The canvas is allowed to extend to its optical pad, but only the menu list
+   scrolls, so tall provider lists never escape the available viewport. */
+.studio-slim-menu .studio-source-radio-list {
+  max-height:min(340px,calc(var(--available-height,340px) - 10px));
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  border-radius:12px;
+}
+.studio-display-popup .studio-option-list {
+  max-height:min(420px,calc(var(--available-height,460px) - 52px));
+  overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;
+}
+.vy-full .studio-lyrics-body .lyric-source {display:none;}
+
+/* Wide listening stage: treat the cover as the record sleeve, not an
+   oversized phone layout. One calm artwork/control composition. */
+@media(min-width:1000px) and (min-height:620px) {
+  .vy-full[data-view="art"] .vy-album {
+    width:min(1120px,calc(100vw - 128px));max-width:none;
+    display:grid;grid-template-columns:minmax(0,1.22fr) minmax(0,1fr);
+    grid-template-rows:auto 34px;column-gap:clamp(56px,7vw,116px);
+    row-gap:18px;align-items:center;margin:0;transform:none;
+  }
+  .vy-full[data-view="art"] .vy-album .vy-poster {
+    grid-area:1/1;max-width:min(560px,calc(100dvh - 160px));
+    width:100%;justify-self:end;box-shadow:0 28px 84px #0004,0 5px 18px #0002;
+  }
+  .vy-full[data-view="art"] .studio-current-lyric {
+    grid-area:2/1;max-width:min(560px,calc(100dvh - 160px));justify-self:end;
+    margin:0;align-self:start;color:#ffffffe8;font-weight:500;
+  }
+  .vy-full[data-view="art"] .studio-controls {
+    grid-area:1/2/3;margin:0;align-self:center;width:100%;max-width:430px;
+    row-gap:25px;transform:translateY(-14px);
+  }
+  .vy-full[data-view="art"] .studio-controls .stage-name strong {
+    font-size:clamp(29px,3.2vw,48px);line-height:1.06;letter-spacing:-.035em;font-weight:660;
+  }
+  .vy-full[data-view="art"] .studio-controls .stage-name .track-credits {
+    font-size:18px;color:#ffffffe0;margin-top:7px;
+  }
+  .vy-full[data-view="art"] .studio-controls .vy-time {margin-top:28px;}
+  .vy-full[data-view="art"] .studio-controls .vy-transport {
+    grid-template-columns:40px 52px 68px 52px 40px;gap:clamp(9px,1.4vw,22px);
+  }
+  .vy-full[data-view="art"] .studio-controls .vy-transport .vy-play {
+    width:68px;height:68px;
+  }
+  .vy-full[data-view="art"] .studio-direct-volume {width:100%;max-width:256px;}
+}
+/* Quiet controls: only navigation groups and the primary action need glass.
+   Keep one primary control, but remove the chrome on secondary actions. */
+.studio-title-actions .studio-more.studio-glass:not([aria-expanded=true]) {
+  border-color:transparent;box-shadow:none;background:transparent;backdrop-filter:none;
+}
+.studio-title-actions .studio-more.studio-glass:not([aria-expanded=true]) > canvas {opacity:.38;}
+.studio-corner-tools .studio-mode-highlight {background:rgb(255 255 255 / .24);}
+@media(prefers-reduced-transparency:reduce), (prefers-contrast:more) {
+  .ambient[data-scope="stage"] .ambient-shade {background:rgb(0 0 0 / .68)}
+}
+html[data-opaque] .ambient[data-scope="stage"] .ambient-shade {background:rgb(0 0 0 / .68)}
+
+/* Fullscreen experience v1.12.0. The web reference uses 32vw / 40vw columns,
+   10vw outer margins, scalable lyrics, and cover radiosity. Unlike the
+   reference, the user's focus view intentionally removes all visible chrome. */
+.stage-transport-slot {display:contents}
+.vy-full .stage-command-bar {
+  position:absolute;z-index:5;inset:auto auto max(18px,env(safe-area-inset-bottom)) 50%;
+  translate:-50% 0;display:flex;align-items:center;gap:7px;
+  width:max-content;max-width:calc(100vw - 20px);min-height:48px;padding:4px 6px;
+  border-radius:1000px;isolation:isolate;
+  backdrop-filter:saturate(220%) blur(16px);
+  -webkit-backdrop-filter:saturate(220%) blur(16px);
+  background:linear-gradient(145deg,#ffffff18,#09090928);
+  box-shadow:0 10px 40px #0002,inset 0 .5px 0 #ffffff40;
+  border:1px solid #ffffff26;
+  transition:opacity 260ms ease,translate 360ms var(--stage-ease);
+}
+.vy-full .stage-command-bar[data-glass-ready]{backdrop-filter:none!important}
+.stage-command-bar button {
+  position:relative;display:flex;align-items:center;justify-content:center;gap:7px;
+  padding:0 11px;height:38px;min-width:38px;border:0;background:none;
+  border-radius:1000px;color:#ffffffe8;box-shadow:none;font-size:13px;font-weight:600;
+  white-space:nowrap;isolation:isolate;
+}
+.stage-command-bar button svg {width:19px;height:19px;flex:none;position:relative;z-index:1}
+.stage-command-bar button span:not(.stage-command-selection){position:relative;z-index:1}
+.stage-command-bar button[aria-pressed=true]{color:white}
+.stage-command-bar button:not([aria-pressed=true]):is(:hover,:focus-visible){background:#ffffff13}
+.stage-mode-row{display:flex;align-items:center;gap:1px;min-width:0}
+.stage-command-selection {position:absolute;inset:1px;border-radius:1000px;background:#ffffff24;box-shadow:inset 0 .5px 0 #ffffff42;z-index:0}
+.stage-command-divider{height:20px;width:1px;background:#ffffff26;flex:none}
+.stage-command-exit{padding:0!important}
+.vy-full .stage-command-bar>button:last-child{padding:0}
+.vy-full:not([data-view="lyrics"]) {padding-bottom:72px}
+.vy-full:not([data-view="lyrics"]) .vy-album {margin-block-start:0}
+.vy-full[data-view="lyrics"] {
+  grid-template-columns:32vw 40vw;grid-template-rows:minmax(0,1fr);
+  justify-content:space-between;gap:0;padding:0 10vw;
+  --focus-lyric-size:28px;--focus-lyric-gap:34px;
+  --focus-art-radius:8px;
+  --vy-soft:#ffffff90;
+}
+.vy-full[data-view="lyrics"] .vy-album:not([data-mv-ready="true"]) {
+  grid-column:1;display:block;width:100%;max-width:min(100%,74dvh);
+  position:relative;margin:0;transform:none;align-self:center;
+  isolation:isolate;
+}
+.vy-full[data-view="lyrics"] .vy-album .vy-poster{
+  display:block;position:relative;aspect-ratio:1;width:100%;max-width:none;
+  z-index:1;border-radius:var(--focus-art-radius)!important;
+  box-shadow:0 28px 65px #0004,0 4px 10px #0002;
+  cursor:pointer;
+}
+.stage-art-radiosity {
+  position:absolute;inset:0;transform:translateY(7%) scale(.94);
+  opacity:.4;filter:blur(20px) saturate(2);z-index:0;pointer-events:none;
+  border-radius:var(--focus-art-radius);
+}
+.stage-art-radiosity img{width:100%;height:100%;object-fit:cover;border-radius:inherit}
+.vy-full[data-view="lyrics"] .studio-lyrics-panel {
+  grid-column:2;grid-row:1;align-self:stretch;height:100%;min-height:0;
+  width:100%;max-width:972.8px;position:relative;padding:0;
+  display:flex;flex-direction:column;justify-content:center;
+}
+.vy-full[data-view="lyrics"] .studio-lyrics-body {
+  height:100%;width:100%;min-height:0;flex:1;position:relative;
+}
+.vy-full[data-view="lyrics"] .studio-lyrics-body .vy-lyrics {
+  --vy-size:var(--focus-lyric-size);--vy-spacing:var(--focus-lyric-gap);
+  padding:0!important;mask-image:linear-gradient(to bottom,transparent,black 80px,black calc(100% - 90px),transparent);
+}
+.vy-full[data-view="lyrics"] .studio-lyrics-body .plain-lyrics {padding-inline:4px 8px}
+.vy-full[data-view="lyrics"] .plain-lyrics :is(button,p){
+  font-weight:700;line-height:1.21;text-align:start;overflow-wrap:anywhere;
+  font-optical-sizing:auto;letter-spacing:-.025em;
+}
+.vy-full[data-view="lyrics"] .plain-lyrics button {width:100%;color:#ffffff7d;}
+.vy-full[data-view="lyrics"] .plain-lyrics button[aria-current=true] {color:white}
+.vy-full[data-view="lyrics"] .plain-lyrics button:is(:hover,:focus-visible) {color:#ffffffc7}
+.vy-full[data-view="lyrics"] .plain-lyrics button[aria-current=true]:is(:hover,:focus-visible){color:white}
+.vy-full[data-view="lyrics"] .studio-lyrics-source-reveal {
+  position:absolute;z-index:6;bottom:max(91px,calc(env(safe-area-inset-bottom) + 70px));right:0;
+  transition:opacity .2s ease;pointer-events:auto;
+}
+.vy-full[data-view="lyrics"] .stage-transport-slot{
+  position:absolute;display:block;inset:auto 0 0;z-index:4;translate:0 0;
+  padding:14px 18px 12px;border-radius:18px;
+  background:linear-gradient(180deg,#080a0c50,#080a0ce8 60%);
+  backdrop-filter:blur(24px) saturate(130%);
+  transition:opacity .22s ease,translate .32s var(--stage-ease);
+}
+.vy-full[data-view="lyrics"] .stage-transport-slot .studio-controls {
+  position:relative;inset:auto;width:100%;padding:0;background:none;margin:0;row-gap:4px;translate:none;
+}
+.vy-full[data-view="lyrics"] .stage-controls .stage-name strong {font-size:18px;}
+.vy-full[data-view="lyrics"] .stage-controls .vy-time {margin-top:4px}
+.vy-full[data-view="lyrics"] .stage-controls .vy-transport {gap:10px;grid-template-columns:32px 40px 52px 40px 32px}
+.vy-full[data-view="lyrics"] .stage-controls .vy-transport .vy-play {height:52px;width:52px}
+.vy-full[data-view="lyrics"] .stage-controls .vy-transport button {width:40px;height:40px}
+.vy-full[data-view="lyrics"] .stage-controls .vy-transport .vy-play svg{width:30px;height:30px}
+.vy-full[data-view="lyrics"] .stage-controls .vy-transport button:is(:first-child,:last-child){width:32px;height:32px}
+.vy-full[data-view="lyrics"] .studio-direct-volume {height:30px}
+.vy-full[data-view="lyrics"][data-focus-controls="false"] :is(.stage-command-bar,.stage-transport-slot,.studio-lyrics-source-reveal){
+  opacity:0;visibility:hidden;pointer-events:none;
+}
+.vy-full[data-view="lyrics"][data-focus-controls="false"] .stage-command-bar{translate:-50% 10px}
+.vy-full[data-view="lyrics"][data-focus-controls="false"] .stage-transport-slot{translate:0 8px}
+.vy-full[data-view="lyrics"][data-focus-controls="false"] .vy-poster {scale:1!important;}
+/* A local unavailable/loading message is content, not hidden chrome. */
+.vy-full[data-view="lyrics"] .studio-lyrics-body [role=status]{opacity:1!important;visibility:visible}
+@media(min-width:1320px){
+  .vy-full[data-view="lyrics"]{--focus-lyric-size:38px;--focus-lyric-gap:42px;--focus-art-radius:10px}
+}
+@media(min-width:1680px){
+  .vy-full[data-view="lyrics"]{padding-inline:12vw;grid-template-columns:31vw 38vw;--focus-lyric-size:50px;--focus-lyric-gap:54px;--focus-art-radius:12px}
+}
+@media(min-width:2000px){
+  .vy-full[data-view="lyrics"]{padding-inline:13vw;grid-template-columns:30vw 38vw;--focus-lyric-size:72px;--focus-lyric-gap:82px;--focus-art-radius:18px}
+}
+@media(max-width:720px) {
+  .vy-full .stage-command-bar{gap:4px;min-height:46px;padding:3px 5px;}
+  .stage-command-bar button{height:38px;padding:0 9px;gap:0;min-width:39px}
+  .stage-command-bar button span:not(.stage-command-selection){display:none}
+  .stage-mode-row{gap:0}
+  .vy-full[data-view="lyrics"]{
+    grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);
+    padding:max(20px,env(safe-area-inset-top)) 7vw 0;gap:16px;
+    --focus-lyric-size:30px;--focus-lyric-gap:27px;
+  }
+  .vy-full[data-view="lyrics"] .vy-album:not([data-mv-ready="true"]){
+    grid-column:1;grid-row:1;width:min(44vw,26dvh,200px);max-width:none;justify-self:center;
+  }
+  .vy-full[data-view="lyrics"] .studio-lyrics-panel{grid-column:1;grid-row:2;padding:0}
+  .vy-full[data-view="lyrics"] .studio-lyrics-body .vy-lyrics {mask-image:linear-gradient(transparent,black 28px,black calc(100% - 42px),transparent)}
+  .vy-full[data-view="lyrics"] .stage-transport-slot {
+    position:fixed;inset:auto 10px max(78px,calc(env(safe-area-inset-bottom) + 62px));
+    padding:10px 16px;border-radius:22px;
+  }
+  .vy-full[data-view="lyrics"] .studio-lyrics-source-reveal {
+    bottom:max(296px,calc(env(safe-area-inset-bottom) + 276px));right:0;background:#121216a8;border-radius:999px;
+  }
+}
+@media(max-height:620px) and (orientation:landscape){
+  .vy-full .stage-command-bar{bottom:7px}
+  .vy-full:not([data-view="lyrics"]){padding-bottom:54px}
+}
+@media(prefers-reduced-motion:reduce){
+  .vy-full :is(.stage-command-bar,.stage-transport-slot,.studio-lyrics-source-reveal){transition:none}
+}
+@media(prefers-contrast:more),(prefers-reduced-transparency:reduce){
+  .stage-command-bar,.stage-transport-slot{background:#181818!important;backdrop-filter:none!important}
+  .stage-art-radiosity{display:none}
+  .vy-full[data-view="lyrics"] .plain-lyrics button{color:#ececec}
+}
+html[data-opaque] .stage-art-radiosity{display:none}
+
+.vy-full[data-view="lyrics"] .focus-cover-trigger{
+  position:absolute;inset:0;width:100%;height:100%;z-index:3;border:0;border-radius:inherit;background:transparent;box-shadow:none;
+}
+.vy-full[data-view="lyrics"] .focus-cover-trigger:active{scale:1}
+.stage-command-bar .studio-compact-source{height:38px;min-width:0;padding:0 8px;max-width:132px;}
+.stage-command-bar .studio-compact-source svg{width:12px;height:12px}
+@media(max-width:720px) {
+  .stage-command-bar:has(.studio-compact-source) button:not(.studio-compact-source){min-width:30px;padding-inline:5px}
+  .stage-command-bar:has(.studio-compact-source) .stage-command-divider{display:none}
+  .stage-command-bar .studio-compact-source{max-width:100px;gap:4px;}
+}
+
+/* Mobile Focus Lyrics: sleeve sits in a corner, not in the reading column.
+   Compact, predictable art affordance; all remaining area belongs to lyrics. */
+@media(max-width:720px) {
+  .vy-full[data-view="lyrics"]{
+    padding:max(18px,env(safe-area-inset-top)) 6vw 0;
+    grid-template-rows:auto minmax(0,1fr);gap:10px;
+    --focus-lyric-size:clamp(28px,7.7vw,36px);--focus-lyric-gap:29px;
+  }
+  .vy-full[data-view="lyrics"] .vy-album:not([data-mv-ready="true"]){
+    justify-self:start;align-self:start;width:clamp(76px,21vw,98px);
+    max-width:none;margin:0;
+  }
+  .vy-full[data-view="lyrics"] .vy-album .vy-poster{
+    border-radius:10px!important;box-shadow:0 8px 28px #0003;
+  }
+  .vy-full[data-view="lyrics"] .studio-lyrics-body .plain-lyrics{
+    padding-block:min(12dvh,16%) 42dvh;padding-inline:3px 3px;
+  }
+  .vy-full[data-view="lyrics"] .stage-transport-slot{
+    background:linear-gradient(145deg,rgb(255 255 255 / .14),rgb(3 7 15 / .56));
+    border:1px solid #ffffff2a;box-shadow:0 15px 40px #0004,inset 0 .5px 0 #ffffff55;
+  }
+}
+@media(min-width:721px) and (min-height:760px) {
+  /* Revealed controls sit below the sleeve, not on top of its artwork. */
+  .vy-full[data-view="lyrics"] .stage-transport-slot{
+    inset:calc(100% + 10px) 0 auto;padding:0;
+    background:none;border:0;backdrop-filter:none;
+  }
+  .vy-full[data-view="lyrics"] .stage-transport-slot .studio-metadata{display:none}
+  .vy-full[data-view="lyrics"] .studio-controls .vy-time{margin-top:0}
+  .vy-full[data-view="lyrics"] .studio-controls{row-gap:2px}
+}
+.vy-full .vy-poster {outline:1px solid rgb(255 255 255 / .10);outline-offset:-1px}
+.vy-full .stage-command-bar {
+  --glass-surface:linear-gradient(156deg,#ffffff29,#ffffff05 48%,#0000000c);
+  border-color:#ffffff3b;
+  box-shadow:0 10px 40px #0003,inset 0 1px 1px #ffffff7d,inset 0 -.5px 0 #ffffff24;
+}
+.stage-command-bar button:not([aria-pressed=true]):hover{background:transparent;color:white}
+.stage-command-bar .stage-command-selection{background:#ffffff2a;box-shadow:inset 0 .5px 0 #ffffff56}
+.vy-full .studio-controls .vy-transport button svg{width:36px;height:36px}
+.vy-full .studio-controls .vy-transport .vy-play svg{width:43px;height:43px}
+.vy-full .studio-controls .vy-transport .vy-play[aria-label="Play"] svg{translate:-2px 0}
+.vy-full[data-view="lyrics"] .studio-controls .vy-transport .vy-play svg{width:34px;height:34px}
+.vy-full .studio-controls .vy-transport button:is(:first-child,:last-child) svg{width:25px;height:25px}
+.vy-full .studio-controls .vy-transport .vy-play{
+  background:linear-gradient(155deg,#ffffff40,#ffffff0d 52%,#ffffff2b);
+  border-color:#ffffff65;
+  box-shadow:inset 0 1px 1px #ffffffa0,inset 0 -1px 1px #ffffff22,0 8px 24px #0002;
+}
+.vy-player .vy-transport button:nth-child(n+2):nth-child(-n+4) svg{width:24px;height:24px}
+.studio-source-popup.studio-slim-menu {
+  width:min(216px,var(--available-width,216px));padding:5px;border-radius:21px;
+  border:1px solid #ffffff4d;background:linear-gradient(150deg,#ffffff32,#18203275 64%,#13182596);
+  backdrop-filter:saturate(170%) blur(15px);box-shadow:0 14px 37px #0005,inset 0 1px 1px #ffffff8a;
+  transform-origin:var(--transform-origin);
+  transition:opacity 150ms ease,transform 240ms cubic-bezier(.22,1,.36,1);
+}
+.studio-slim-menu .studio-source-option{padding:5px 9px;min-height:40px;gap:8px;border-radius:15px}
+.studio-slim-menu .studio-source-option-text strong{font-size:14px;font-weight:600}
+.studio-slim-menu .studio-source-option[data-checked]{background:#ffffff15;box-shadow:none}
+.studio-slim-menu .studio-source-option[data-highlighted]{background:#ffffff26}
+.studio-slim-menu .studio-sync-badge{font-size:11px;color:#ffffffc3}
+.studio-source-popup.studio-slim-menu:is([data-starting-style],[data-ending-style]){
+  opacity:0;transform:scale(.72) translateY(8px);
+}
+@media(max-width:720px){
+  .studio-slim-menu .studio-source-option{min-height:44px}
+}
+@media(prefers-reduced-motion:reduce){
+  .studio-source-popup.studio-slim-menu{transition:none}
+}
+html[data-opaque] .studio-source-popup.studio-slim-menu{background:#202127;backdrop-filter:none}
+/* A source-menu trigger lives inside the single rail. Its own glass is
+   painted only while the popup grows out of it; no permanent nested bubble. */
+.stage-source-trigger {isolation:isolate;position:relative;}
+.stage-source-trigger:not([aria-expanded=true])>canvas {opacity:0}
+.stage-source-trigger[aria-expanded=true]>canvas {opacity:1}
+.stage-source-trigger[data-glass-ready]{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
+.studio-liquid-menu[data-glass-popup]:not([data-glass-off]){
+  transform:none;transition:none;outline:none;
+  background:transparent;border-color:transparent;backdrop-filter:none;box-shadow:none;
+}
+.studio-liquid-menu[data-glass-tone="light"]{color:#15202a}
+.studio-liquid-menu[data-glass-tone="light"] .studio-source-option{color:#15202a}
+.studio-liquid-menu[data-glass-tone="light"] .studio-sync-badge{color:#15202aba}
+.studio-liquid-menu[data-glass-tone="light"] .studio-source-option[data-highlighted]{background:#00000013}
+.studio-liquid-menu[data-glass-tone="dark"] .studio-source-option{color:#fff}
+.studio-liquid-menu[data-glass-off]{background:linear-gradient(155deg,#3d475fa6,#1f283ad9);border-color:#ffffff4d;backdrop-filter:saturate(165%) blur(16px)}
+/* Ensure the visible transport layer is above lyrics when explicitly revealed.
+   The album's isolation previously let large glyphs paint over the controls. */
+.vy-full[data-view="lyrics"][data-focus-controls="true"] .vy-album{z-index:4}
+@media(max-width:720px){
+  .vy-full[data-view="lyrics"] .stage-transport-slot{
+    background:linear-gradient(145deg,rgb(31 38 55 / .60),rgb(10 13 22 / .76));
+    backdrop-filter:blur(26px) saturate(150%);
+  }
+}
+.studio-liquid-menu[data-glass-ready][data-glass-tone="dark"] .studio-source-radio-list{
+  background:rgb(12 17 28 / .13);border-radius:16px;
+}
+.vy-full[data-view] .studio-controls .vy-transport svg[data-vy-transport-glyph]{width:38px;height:38px}
+.vy-full[data-view] .studio-controls .vy-transport .vy-play svg[data-vy-transport-glyph]{width:44px;height:44px}
+.vy-full[data-view="lyrics"] .studio-controls .vy-transport svg[data-vy-transport-glyph]{width:33px;height:33px}
+.vy-full[data-view="lyrics"] .studio-controls .vy-transport .vy-play svg[data-vy-transport-glyph]{width:36px;height:36px}
+@media(max-width:720px){
+  .vy-full[data-view] .studio-controls .vy-transport svg[data-vy-transport-glyph]{width:34px;height:34px}
+  .vy-full[data-view] .studio-controls .vy-transport .vy-play svg[data-vy-transport-glyph]{width:40px;height:40px}
+}
+/* Optical weight without a permanent, oversized circle: the actual glass
+   lens is most present during interaction, like Apple's foreground controls. */
+.vy-full .studio-controls .vy-transport .vy-play[data-glass-ready] > canvas{opacity:.54;transition:opacity .16s ease}
+.vy-full .studio-controls .vy-transport .vy-play[data-glass-ready]:is(:hover,:focus-visible,:active) > canvas{opacity:1}
+.vy-player{
+  backdrop-filter:saturate(220%) blur(16px);
+  -webkit-backdrop-filter:saturate(220%) blur(16px);
+  box-shadow:0 10px 35px #0002,inset 0 1px .5px #ffffff30,inset 0 -1px .5px #ffffff11;
+}
+html[data-opaque] .vy-player{backdrop-filter:none}

@@ -8,8 +8,33 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { GlassButton } from "@/experience/Glass";
 import { api } from "@/lib/api";
 import { playerStore as p } from "@/store/player";
-import type { ArtistPage, Card, Track } from "@/lib/types";
+import type { ArtistPage, Card, Track, GenreCategory } from "@/lib/types";
+import { genreTone, limitGenrePreview } from "@/lib/genrePreviews";
 import { Actions, ArtistLinks, Art, go, Shelf, Tracks } from "./Music";
+
+function GenreTile({category}:{category:GenreCategory}) {
+  const ref=useRef<HTMLButtonElement>(null);
+  const [visible,setVisible]=useState(false);
+  useEffect(()=>{
+    if(category.thumb||visible||!ref.current)return;
+    const observer=new IntersectionObserver(entries=>{
+      if(entries.some(entry=>entry.isIntersecting)){setVisible(true);observer.disconnect();}
+    },{rootMargin:"60px"});
+    observer.observe(ref.current);return ()=>observer.disconnect();
+  },[category.thumb,visible]);
+  const preview=useQuery({
+    queryKey:["genre-preview",category.params],
+    enabled:visible&&!category.thumb,
+    queryFn:({signal})=>limitGenrePreview(()=>api.genrePlaylists(category.params,signal),signal),
+    staleTime:3600_000,retry:false,
+  });
+  const art=category.thumb||preview.data?.items.find(item=>item.thumb)?.thumb;
+  return <button ref={ref} className="editorial-genre" style={{backgroundColor:genreTone(category.label)}}
+    data-genre-poster={!!art} onClick={()=>go("/genre/"+encodeURIComponent(category.params)+"/"+encodeURIComponent(category.label))}>
+    {art&&<span className="editorial-genre-art" aria-hidden="true"><Art item={{id:category.params,title:category.label,thumb:art,kind:"playlist"}} size={240}/></span>}
+    <strong>{category.label}</strong>
+  </button>;
+}
 
 function Browse() {
   const q = useQuery({ queryKey: ["genres"], queryFn: api.genres });
@@ -21,26 +46,7 @@ function Browse() {
         <Status error={q.isError} retry={q.refetch} />
       ) : (
         <div className="vy-genres">
-          {(q.data.categories || []).map((c) => (
-            <button
-              key={c.params}
-              style={{
-                backgroundColor: "hsl(" + Array.from(c.label).reduce(
-                  (hash, ch) => (hash * 31 + ch.charCodeAt(0)) % 360, 0
-                ) + " 42% 32%)",
-              }}
-              onClick={() =>
-                go(
-                  "/genre/" +
-                    encodeURIComponent(c.params) +
-                    "/" +
-                    encodeURIComponent(c.label),
-                )
-              }
-            >
-              {c.label}
-            </button>
-          ))}
+          {(q.data.categories || []).map(c=><GenreTile key={c.params} category={c}/>)}
         </div>
       )}
       <Shelf title="Charts" items={charts.data?.items || []} />
@@ -271,7 +277,7 @@ function Resolve({ kind }: { kind: string }) {
   }, [kind, q.data]);
   return <Status error={q.isError} retry={q.refetch} />;
 }
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 export default function Library({ path }: { path: string }) {
   const [, kind, id = "", label = ""] = path.split("/");
   if (id === "resolve" && ["album", "artist"].includes(kind))

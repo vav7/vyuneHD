@@ -11,12 +11,12 @@
   "dependencies": {
     "@base-ui/react": "1.10.0",
     "@lit/react": "^1.0.8",
+    "@phosphor-icons/react": "2.1.10",
     "@tanstack/react-query": "^5.108.7",
     "@tanstack/react-virtual": "^3.14.34",
     "@ui-sdk/core": "0.1.0-beta.13",
     "@ui-sdk/react": "0.1.0-beta.13",
     "@uimaxbai/am-lyrics": "^1.11.2",
-    "framework7-icons": "^5.0.5",
     "hls.js": "^1.6.13",
     "motion": "^15.0.2",
     "react": "19",

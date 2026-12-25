@@ -1,0 +1,169 @@
+/* Salon refinement: retain the field, give the actual record sleeve room to
+   breathe. No full-bleed cropping of the album in Art mode. */
+.vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster{
+  position:absolute;top:0;bottom:0;left:max(9vw,40px);right:auto;
+  margin-block:auto;width:min(40vw,60dvh,550px);height:auto;aspect-ratio:1;
+  max-width:none;max-height:none;overflow:hidden;
+  mask-image:none;mask-composite:add;
+  border:1px solid rgb(255 255 255 / .17)!important;
+  border-radius:15px!important;outline:0;
+  box-shadow:0 28px 90px #05081248,0 7px 19px #0002;
+  background:#ffffff08;
+}
+.vy-full[data-salon=true][data-view=art] .vy-poster :is(img,video){object-fit:cover;object-position:center}
+.vy-full[data-salon=true] .salon-lyric-tools{
+  position:absolute;z-index:7;inset:auto auto max(32px,5dvh) max(9vw,40px);
+  display:flex;align-items:center;gap:16px;color:#ffffffe7;
+  transition:opacity 180ms ease;isolation:isolate;
+}
+.vy-full[data-salon=true][data-view=lyrics][data-focus-controls=false] .salon-lyric-tools{
+  opacity:0;visibility:hidden;pointer-events:none;
+}
+.salon-lyric-tools .salon-lyric-toggle,
+.salon-lyric-tools .salon-provider-trigger{
+  display:grid;place-items:center;position:relative;
+  width:46px;height:46px;min-width:46px;padding:0;border-radius:14px;
+  background:transparent;color:var(--salon-ink-tint,#ffffffdd);
+  border:1px solid transparent;box-shadow:none;
+}
+.salon-lyric-tools .salon-provider-trigger svg,
+.salon-lyric-tools .salon-lyric-toggle svg{width:25px;height:25px}
+.salon-lyric-tools .salon-lyric-toggle[aria-pressed=true]{
+  background:color-mix(in oklab,var(--salon-ink-tint,#fff) 22%,transparent);
+  border-color:#ffffff2a;box-shadow:inset 0 .5px #ffffff42;
+}
+.salon-lyric-tools :is(.salon-lyric-toggle,.salon-provider-trigger):is(:hover,:focus-visible){
+  background:#ffffff12;color:white;border-color:#ffffff18;
+}
+.salon-lyric-tools .salon-provider-trigger[data-glass-ready]{
+  background:transparent!important;border-color:transparent!important;
+}
+.salon-focus-tools{gap:25px}
+.salon-source-menu.studio-slim-menu{width:min(248px,var(--available-width,248px));border-radius:23px}
+.salon-source-menu .studio-source-radio-list{max-height:min(430px,calc(var(--available-height,430px) - 14px));overflow-y:auto}
+.salon-source-menu .studio-source-option-text strong{font-size:14px}
+.salon-source-menu .studio-source-option[data-disabled]{opacity:.4;cursor:not-allowed}
+@media(max-height:720px){
+  .vy-full[data-salon=true] .salon-lyric-tools{bottom:19px}
+}
+
+/* Physical reorder handle, independent of the row's play affordance. */
+.track-row[data-queue-index]{position:relative;transition:background-color .16s ease,opacity .16s ease}
+.track-row[data-queue-index] .queue-grab{
+  order:8;flex:0 0 34px;min-width:34px;width:34px;height:38px;margin-left:4px;
+  border:0;background:transparent;display:grid;place-items:center;
+  cursor:grab;touch-action:none;user-select:none;opacity:.72!important;color:currentColor;
+}
+.track-row[data-queue-index] .queue-grab svg{width:22px;height:22px;pointer-events:none}
+.track-row[data-queue-index] .queue-grab:is(:hover,:focus-visible){opacity:1!important;background:#ffffff14;border-radius:9px}
+.track-row[data-queue-dragging=true]{opacity:.55;background:#ffffff0c!important}
+.track-row[data-queue-dragging=true] .queue-grab{cursor:grabbing;opacity:1!important}
+.track-row[data-queue-target]::after{
+  content:"";position:absolute;z-index:5;inset:auto 8px auto 8px;height:2px;
+  background:var(--salon-ink-tint,var(--vy-ink));border-radius:2px;pointer-events:none;
+  box-shadow:0 0 8px #ffffff33;
+}
+.track-row[data-queue-target=before]::after{top:0}
+.track-row[data-queue-target=after]::after{bottom:0}
+
+/* One switch language: iOS-style green state, white rounded knob, measured
+   highlights. The checked state is still owned by the real accessible input. */
+.setting-switch,.studio-switch{
+  position:relative;display:inline-flex;align-items:center;justify-content:flex-start;flex:none;
+  height:30px;width:51px;padding:3px;border:0;border-radius:999px;
+  background:#b0b0b533;box-shadow:inset 0 .5px 1px #0002;
+  transition:background-color .19s ease,box-shadow .19s ease;
+}
+.setting-switch span,.studio-switch i {
+  flex:none;display:block;width:24px;height:24px;background:#fff;
+  border-radius:999px;box-shadow:0 1.5px 4px #0003,inset 0 .5px 0 #fff;
+  transform:translateX(0);transition:transform .25s cubic-bezier(.2,.75,.24,1);
+}
+.setting-switch[data-checked],.studio-switch[data-on=true]{background:#30d158;box-shadow:inset 0 .5px 0 #ffffff35}
+.setting-switch[data-checked] span,.studio-switch[data-on=true] i{transform:translateX(21px)}
+.salon-menu-action .studio-switch{width:45px;height:26px;padding:3px}
+.salon-menu-action .studio-switch i{width:20px;height:20px}
+.salon-menu-action .studio-switch[data-on=true] i{transform:translateX(19px)}
+.setting-switch:active span,.salon-menu-action:active .studio-switch i{width:26px}
+.setting-switch[data-checked]:active span{transform:translateX(19px)}
+.salon-menu-action:active .studio-switch i{width:22px}
+.salon-menu-action:active .studio-switch[data-on=true] i{transform:translateX(17px)}
+@media(prefers-reduced-motion:reduce){.setting-switch span,.studio-switch i{transition:none}}
+
+/* Shared glass across the library routes, not one different tint per page.
+   Actual backdrop blur captures pixels behind the element; the existing
+   optical renderer contributes a thin refraction layer, not an opaque clone. */
+@media(min-width:1000px) and (min-height:600px){
+  html {
+    --salon-surface-fill:rgba(24,33,42,.60);
+    --salon-surface-rim:rgba(255,255,255,.19);
+    --salon-surface-shadow:0 18px 54px rgba(0,0,0,.30);
+    --salon-surface-blur:blur(24px) saturate(155%);
+  }
+  html[data-vy-theme=light]{
+    --salon-surface-fill:rgba(246,249,252,.78);
+    --salon-surface-rim:rgba(28,40,54,.12);
+    --salon-surface-shadow:0 18px 54px rgba(20,30,45,.16);
+  }
+  .shared-salon-surface,
+  html[data-vy-theme] .vy-dialog.shared-salon-surface,
+  .shared-salon-surface[data-glass-ready],
+  html[data-vy-theme] .vy-dialog.shared-salon-surface[data-glass-ready],
+  .song-menu,.suggestions,.inline-volume,.vy-pane.more-sheet{
+    background:var(--salon-surface-fill)!important;
+    backdrop-filter:var(--salon-surface-blur)!important;
+    -webkit-backdrop-filter:var(--salon-surface-blur)!important;
+    border:1px solid var(--salon-surface-rim)!important;
+    box-shadow:var(--salon-surface-shadow),inset 0 .5px 0 #ffffff25!important;
+    border-radius:22px;color:var(--vy-ink);
+  }
+  .shared-salon-surface{isolation:isolate;overflow:visible}
+  .shared-salon-surface[data-glass-ready]>canvas{opacity:.18;filter:blur(2px);pointer-events:none}
+  .song-menu{
+    padding:6px;width:min(258px,var(--available-width,258px));max-height:var(--available-height,350px);overflow:auto;
+  }
+  .song-menu [role=menuitem]{height:40px;gap:12px;border-radius:12px;font-size:14px;font-weight:550}
+  .song-menu svg{width:20px;height:20px}
+  .song-menu [role=separator]{background:var(--salon-surface-rim);height:.5px;margin:5px 10px}
+  .suggestions{overflow:hidden}
+  .suggestions [role=option]{min-height:39px}
+  html[data-vy-theme] .vy-dialog.shared-salon-surface{border-radius:28px;overflow:auto}
+  .mc-frame>.vy-nav{
+    background:color-mix(in srgb,var(--sidebar) 52%,transparent);
+    backdrop-filter:blur(26px) saturate(145%);
+    border-right:1px solid var(--salon-surface-rim);
+  }
+  .vy-nav .vy-tabs a[aria-current=page] svg[data-vy-symbol=home] path,
+  .vy-nav .vy-tabs a[aria-current=page] svg[data-vy-symbol=star] path,
+  .vy-nav .vy-tabs a[aria-current=page] svg[data-vy-symbol=grid] rect{fill:currentColor}
+  .vy-nav .vy-tabs a svg{width:21px;height:21px}
+  html[data-opaque] :is(.shared-salon-surface,.shared-salon-surface[data-glass-ready],.song-menu,.suggestions,.inline-volume,.vy-pane.more-sheet,.mc-frame>.vy-nav){
+    background:var(--sidebar)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  }
+}
+@media(min-width:1000px) and (min-height:600px){
+  /* Container containment can prevent the native backdrop from seeing
+     the page behind the dock. Wide desktop has ample room without it. */
+  .desktop-chrome{container-type:normal}
+  .vy-player[data-glass-host][data-glass-ready]{
+    background:color-mix(in srgb,var(--sidebar) 57%,transparent)!important;
+    backdrop-filter:blur(27px) saturate(175%)!important;
+    -webkit-backdrop-filter:blur(27px) saturate(175%)!important;
+  }
+  .vy-player[data-glass-host][data-glass-ready]>canvas{opacity:.10;filter:blur(4px)}
+  .shared-salon-surface[data-open]:not([data-ending-style]){opacity:1}
+}
+/* The provider drawer is a regular glass menu, already readable on open.
+   It deliberately does not stretch or blur its long list while expanding. */
+.salon-source-menu.salon-corner-provider[data-open]:not([data-ending-style]){
+  opacity:1;transform:none;transition:opacity .16s ease;
+}
+.salon-source-menu.salon-corner-provider{
+  transform-origin:bottom left;
+}
+@media(min-width:1000px) and (min-height:600px){
+  .salon-source-menu.salon-corner-provider.shared-salon-surface,
+  .salon-source-menu.salon-corner-provider.shared-salon-surface[data-glass-ready]{
+    width:min(248px,var(--available-width,248px));border-radius:23px;
+  }
+}

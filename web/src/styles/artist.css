@@ -2,7 +2,8 @@
   padding-block: 0;
 }
 .artist-page {
-  --hero-height: clamp(280px, 36vh, 340px);
+  --hero-height: clamp(320px, 48vh, 520px);
+  --motion-hero-height: clamp(420px, 68vh, 780px);
   margin-inline: calc(-1 * var(--gutter));
   padding: 0 var(--gutter) calc(104px + env(safe-area-inset-bottom));
   position: relative;
@@ -28,7 +29,7 @@
   transition: opacity .45s ease-out;
 }
 .artist-banner[data-motion="true"] {
-  height: var(--hero-height);
+  height: var(--motion-hero-height);
 }
 .artist-banner::after {
   content: "";
@@ -221,8 +222,8 @@
 .artist-banner[data-motion="true"]::after { content: none; }
 #artist-plane {
   position: absolute;
-  inset: 0 var(--inspector-space,0px) 0 var(--web-navigation-width);
-  height:clamp(280px,36vh,340px);
+  inset: 0 var(--inspector-space,0px) auto 0;
+  height:clamp(420px,68vh,780px);
   pointer-events: none;
   overflow: hidden;
 }
@@ -240,7 +241,7 @@
   content: "";
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgba(var(--glass-rgb), .44), transparent 41%),
+  background: linear-gradient(90deg, rgba(8,8,8, .48), transparent 33%),
     linear-gradient(transparent 44%, #090714ab 85%, #090714e0);
 }
 #artist-plane { mask-image: linear-gradient(black 85%, transparent); }

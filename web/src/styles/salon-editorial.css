@@ -1,0 +1,149 @@
+/* Desktop editorial library, based on the user's Apple web screenshot.
+   Keep the vivid album mesh inside Now Playing; library chrome stays
+   neutral enough for colorful content and real refracted materials. */
+@media(min-width:1000px) and (min-height:600px) {
+  html[data-vy-theme=dark] .mc-frame>.ambient[data-scope=library] .ambient-shade{
+    background:linear-gradient(180deg,#181819fa 0%,#181819f3 68%,#171718e2 100%);
+  }
+  html[data-vy-theme=dark] .mc-frame>.vy-nav{background:#19191be9;border-color:#ffffff0d}
+  /* Reference image: 4 vivid editorial tiles per row with genuine catalog
+     category/playlist artwork on the right when the provider supplies it. */
+  .vy-genres{gap:20px}
+  .vy-genres .editorial-genre{
+    position:relative;isolation:isolate;overflow:hidden;border-radius:10px;
+    aspect-ratio:1.72;padding:12px 14px;border:1px solid #ffffff16;
+    box-shadow:inset 0 1px 0 #ffffff12;color:#fff;align-items:flex-end;
+  }
+  .editorial-genre::after{
+    content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+    background:linear-gradient(180deg,#00000008,transparent 36%,#0000000c 65%,#0003);
+  }
+  .editorial-genre strong{position:relative;z-index:1;font-size:17px;font-weight:670;letter-spacing:-.02em;text-shadow:0 1px 4px #0006}
+  .editorial-genre-art{
+    position:absolute;z-index:-1;inset:0 0 0 auto;width:76%;height:100%;
+    overflow:hidden;pointer-events:none;display:block;
+    mask-image:linear-gradient(90deg,transparent,#0009 21%,#000 43%);
+    mix-blend-mode:luminosity;
+  }
+  .editorial-genre-art img{width:100%;height:100%;object-fit:cover;object-position:center;display:block;filter:saturate(.8) contrast(1.05);opacity:.92}
+  .editorial-genre:active{scale:.985}
+  /* The reference dock favors a smooth, subtle curved meniscus rather than a
+     chrome outline. Keep the concentrated WebGL rim but diffuse its light. */
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host],
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host][data-glass-ready]{
+    background:linear-gradient(176deg,#ffffff08,transparent 35%,#08080810),
+      rgb(22 22 22 / .40)!important;
+    backdrop-filter:blur(24px) saturate(151%) brightness(.86)!important;
+    box-shadow:0 6px 20px #0004,inset 0 1px 0 #ffffff20,inset 0 -1px 0 #ffffff19!important;
+  }
+  html[data-vy-theme=light]:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host]{
+    background:linear-gradient(180deg,#ffffff55,#ffffff20),rgb(248 248 250 / .44)!important;
+    backdrop-filter:blur(24px) saturate(150%)!important;
+    box-shadow:0 6px 20px #15203924,inset 0 1px 0 #fff9!important;
+  }
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock]::before{
+    inset:1px;background:linear-gradient(180deg,#ffffff10,transparent 23%,transparent 81%,#ffffff07);
+    box-shadow:none;
+  }
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock]::after{opacity:.36;padding:.75px}
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-ready]::after{opacity:.15}
+  /* Reference: centered 544px input, deliberately narrower 304px menu
+     aligned to its left edge. Native blue keyboard focus ring. */
+  [data-search-scroll] form.vy-query{max-width:544px;width:min(544px,100%);margin:0 auto 18px}
+  html:not([data-opaque]) [data-search-scroll] form.vy-query[data-vy-material=search-field],
+  html:not([data-opaque]) [data-search-scroll] form.vy-query[data-vy-material=search-field][data-glass-ready]{
+    height:44px;gap:9px;padding:0 14px;
+    background:rgb(29 29 30 / .90)!important;backdrop-filter:blur(20px) saturate(130%)!important;
+    border:1px solid #ffffff24!important;
+    box-shadow:inset 0 1px 0 #ffffff12,0 3px 8px #0002!important;
+  }
+  html:not([data-opaque]) [data-search-scroll] form.vy-query[data-vy-material=search-field]:focus-within{
+    outline:3px solid #167bdc;outline-offset:1px;border-color:#007aff80!important;
+    box-shadow:inset 0 0 0 1px #1119!important;
+  }
+  html[data-vy-theme=light]:not([data-opaque]) [data-search-scroll] form.vy-query[data-vy-material=search-field]{
+    background:rgb(249 249 250 / .94)!important;border-color:#0002!important;
+  }
+  html:not([data-opaque]) .suggestions.shared-salon-surface[data-vy-material=search-menu],
+  html:not([data-opaque]) .suggestions.shared-salon-surface[data-vy-material=search-menu][data-glass-ready]{
+    width:min(304px,var(--anchor-width,304px),var(--available-width,304px));max-height:min(462px,var(--available-height,462px));padding:6px 8px;
+    border-radius:10px!important;overflow:hidden!important;
+    background:linear-gradient(180deg,#ffffff08,transparent 60%,#00000009),rgb(26 26 26 / .50)!important;
+    backdrop-filter:blur(32px) saturate(145%) brightness(.89)!important;
+    border:1px solid #ffffff28!important;
+    box-shadow:0 10px 26px #0005,inset 0 0 0 .5px #ffffff24!important;
+  }
+  html[data-vy-theme=light]:not([data-opaque]) .suggestions.shared-salon-surface[data-vy-material=search-menu]{
+    background:rgb(247 247 249 / .70)!important;backdrop-filter:blur(32px) saturate(145%)!important;
+    border-color:#ffffff99!important;box-shadow:0 10px 26px #0002,inset 0 0 0 .5px #fff8!important;
+  }
+  .crystal-search-suggestions .crystal-search-list{max-height:calc(min(462px,var(--available-height,462px)) - 14px);padding:0;overflow:auto;scrollbar-width:thin}
+  .crystal-search-suggestions [role=option].editorial-completion{
+    min-height:24px;height:24px;padding:0 5px;gap:9px;border-radius:5px;
+    font-size:13px;font-weight:500;white-space:nowrap;
+  }
+  .crystal-search-suggestions [role=option].editorial-completion>svg{width:14px;height:14px;opacity:.82;flex:none}
+  .crystal-search-suggestions [role=option].editorial-result{
+    height:60px;min-height:60px;padding:5px 4px;gap:10px;border-radius:0;
+    border-bottom:1px solid color-mix(in srgb,var(--vy-ink) 10%,transparent);
+  }
+  .crystal-search-suggestions .editorial-completion+.editorial-result{border-top:1px solid color-mix(in srgb,var(--vy-ink) 13%,transparent);margin-top:5px}
+  .crystal-search-suggestions .editorial-result:last-child{border-bottom:0}
+  .editorial-result-art{width:46px;height:46px;min-width:46px;border-radius:5px;overflow:hidden;position:relative;display:block;background:#ffffff12;flex:none}
+  .editorial-result-art[data-round=true]{border-radius:50%}
+  .editorial-result-art img{width:100%;height:100%;object-fit:cover;display:block}
+  .editorial-result-copy{min-width:0;flex:1;display:flex;flex-direction:column;gap:2px;text-align:left}
+  .editorial-result-copy strong,.editorial-result-copy small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+  .editorial-result-copy strong{font-size:13.4px;font-weight:590;line-height:1.25;letter-spacing:-.009em}
+  .editorial-result-copy small{font-size:12px;font-weight:450;line-height:1.2;color:var(--vy-soft)}
+  .crystal-search-suggestions [role=option].editorial-result[data-highlighted],
+  .crystal-search-suggestions [role=option].editorial-result:hover{border-radius:6px;background:color-mix(in srgb,var(--vy-ink) 10%,transparent)}
+}
+/* Genre metadata art also works on narrower layouts without changing card geometry. */
+.editorial-genre{position:relative;overflow:hidden;isolation:isolate}
+.editorial-genre-art{position:absolute;inset:0 0 0 auto;width:68%;z-index:-1;overflow:hidden;mask-image:linear-gradient(90deg,transparent,#000 48%)}
+.editorial-genre-art img{width:100%;height:100%;object-fit:cover}
+@media(prefers-reduced-motion:reduce){.editorial-genre{transition:none!important}}
+
+/* Reference dock: a seamless dark optical reading capsule, not a metallic
+   bezel. Neutral material only; the live content behind supplies every hue. */
+@media(min-width:1000px) and (min-height:600px) {
+  .vy-player .vy-now{padding-bottom:0}
+  .vy-player[data-dock-idle=true] .vy-now{display:grid;place-items:center}
+  .dock-idle-mark{display:grid;place-items:center;width:30px;height:30px;color:currentColor;opacity:.52}
+  .dock-idle-mark svg{width:24px;height:24px}
+  .vy-player .vy-transport{gap:7px}
+  .vy-player .vy-transport button:is(:first-child,:last-child) svg{width:16px;height:16px}
+  .vy-player .vy-transport button:nth-child(2) svg,.vy-player .vy-transport button:nth-child(4) svg{width:23px;height:23px}
+  .vy-player .vy-transport .vy-play svg{width:25px;height:25px}
+  .vy-player .vy-right{gap:5px}
+  .vy-player .vy-right button[aria-label=Queue] svg{width:18px;height:18px}
+  .vy-player .vy-right button[aria-label=Volume] svg{width:21px;height:21px}
+  .vy-player[data-dock-idle=true] .vy-transport button:disabled{opacity:.40}
+  .vy-player[data-dock-idle=true] .vy-transport button:disabled:is(:first-child,:last-child){opacity:.31}
+  .vy-player .mini-credit{column-gap:9px}
+  .vy-player .mini-credit .vy-cover{width:36px;height:36px}
+  .vy-player .mini-meta{gap:2px}
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host],
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host][data-glass-ready]{
+    background:rgb(26 26 26 / .36)!important;
+    backdrop-filter:blur(32px) saturate(118%) brightness(.78)!important;
+    border:1px solid rgb(255 255 255 / .18)!important;
+    box-shadow:0 3px 10px #0002!important;
+    border-radius:999px;
+  }
+  html[data-vy-theme=light]:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host],
+  html[data-vy-theme=light]:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host][data-glass-ready]{
+    background:rgb(250 250 250 / .37)!important;
+    backdrop-filter:blur(32px) saturate(118%) brightness(1.03)!important;
+    border-color:rgb(255 255 255 / .46)!important;
+    box-shadow:0 3px 10px #0001!important;
+  }
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock]::before,
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock]::after{
+    display:none!important;
+  }
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-ready]>canvas{
+    opacity:1;filter:none;
+  }
+}

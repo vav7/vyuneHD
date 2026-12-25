@@ -24,14 +24,15 @@
   padding:0 16px;
   border-radius:1000px;
   pointer-events:auto;
-  background:var(--vy-tint);
-  border:1px solid var(--vy-line);
-  box-shadow:0 5px 22px #0002,inset 0 1px #ffffff0f;
-  backdrop-filter:blur(24px) saturate(135%);
+  background:color-mix(in srgb,var(--vy-ink) 9%,transparent);
+  border:1px solid color-mix(in srgb,var(--vy-ink) 18%,transparent);
+  box-shadow:0 5px 20px #0003,inset 0 1px 1px #ffffff26,inset 0 -1px 1px #0002;
+  backdrop-filter:blur(22px) saturate(150%);
 }
 .vy-player .vy-actions { gap:8px }
 .vy-player .vy-transport button:nth-child(n+2):nth-child(-n+4) svg {width:21px;height:21px}
-.vy-player .vy-actions button:enabled:active {scale:.94}
+.vy-player .vy-actions button:enabled:active {scale:.92;background:color-mix(in srgb,currentColor 12%,transparent);border-radius:50%}
+html[data-vy-theme="light"] .vy-player {background:#ffffffa8;border-color:#00000014;box-shadow:0 5px 22px #0001,inset 0 1px #fff;}
 .vy-player .vy-info > .vy-cover {width:38px;height:38px}
 .vy-player .vy-time input {height:18px}
 .vy-player .vy-time input:is(:focus-visible,:active)::-webkit-slider-thumb {background:currentColor;border-radius:50%;height:10px}

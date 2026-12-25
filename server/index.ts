@@ -15,7 +15,7 @@ import { normKey, isNotArtist, splitArtists, isCompilationAlbum, isYtStill, pars
 import { catalogTrack, catalogArtist, catalogAlbum, catalog } from './catalog.ts';
 import { ytPage } from './search.ts';
 import * as saavn from './saavn.ts';
-import { normalizeFilter, searchContinuation, searchPage, searchSuggestions } from './search.ts';
+import { normalizeFilter, searchContinuation, searchPage, searchSuggestions, searchTypeahead } from './search.ts';
 import { identify } from './identify.ts';
 import { registerProxies, warmOpening } from './proxy.ts';
 import { globalTopTracks, globalChartPlaylists } from './globalcharts.ts';
@@ -133,15 +133,18 @@ app.get('/api/search/more', async (c) => {
   return c.json({query,filter,...page});
 });
 
-for (const path of ['/api/suggest','/api/search/typeahead']) {
-  app.get(path, async (c) => {
-    const q = c.req.query('q')?.trim();
-    if (!q) return c.json({items:[],rows:[]});
-    const result = await searchSuggestions(q);
-    if (!result) return c.json(unavailable,503);
-    return c.json(result);
-  });
-}
+app.get('/api/suggest', async (c) => {
+  const q=c.req.query('q')?.trim();
+  if(!q)return c.json({items:[],rows:[]});
+  const result=await searchSuggestions(q);
+  return result?c.json(result):c.json(unavailable,503);
+});
+app.get('/api/search/typeahead', async (c) => {
+  const q=c.req.query('q')?.trim();
+  if(!q)return c.json({rows:[]});
+  const result=await searchTypeahead(q);
+  return result?c.json(result):c.json(unavailable,503);
+});
 
 app.get('/api/search', async (c) => {
   const q = String(c.req.query('q') || '').trim();

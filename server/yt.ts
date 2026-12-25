@@ -1059,7 +1059,8 @@ export async function genreCategories() {
     if (!label || !params || seen.has(params) || seen.has(`label:${labelKey}`)) continue;
     seen.add(params);
     seen.add(`label:${labelKey}`);
-    cats.push({ label, params });
+    const thumb=pickThumb(rawTwoRowThumbnails(b), "card");
+    cats.push({ label, params, ...(thumb?{thumb}:{}) });
   }
   return cats;
 }

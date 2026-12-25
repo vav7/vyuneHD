@@ -121,5 +121,11 @@ html[data-opaque] :is(.vy-pane,.vy-player,.vy-navigation,.vy-dialog,.more-sheet,
 html[data-opaque] .ambient { display:none }
 html[data-opaque] .stage-backdrop { background:#19191c }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior:auto !important; }
+  /* A positive duration implicitly transitions every property during breakpoint changes. */
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
 }

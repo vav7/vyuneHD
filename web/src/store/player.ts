@@ -1,3 +1,4 @@
+import { reorderQueue, remapIndex } from "./queueOrder";
 import {change} from './preferences';
 import {liveTrack} from "@/lib/types";
 import { lyricsQuery } from '@/lib/lyricsQuery';
@@ -257,16 +258,11 @@ export let playerStore: PlayerState = {
     shuffleOrder = makeShuffleOrder(q.length);
   },
   moveInQueue(from, to) {
-    const q = [...snap().queue];
-    const [m] = q.splice(from, 1);
-    q.splice(to, 0, m);
-    let idx = snap().index;
-    if (idx === from) idx = to;
-    else {
-      if (from < idx && to >= idx) idx--;
-      else if (from > idx && to <= idx) idx++;
-    }
-    setPlayerStore({ queue: q, index: idx });
+    const state=snap();
+    const moved=reorderQueue(state.queue,state.index,state.autoStart,from,to);
+    if(!moved)return;
+    shuffleOrder=shuffleOrder.map(index=>remapIndex(index,from,to));
+    setPlayerStore(moved);
   },
   clearQueue() {
     activeLoadSession++;

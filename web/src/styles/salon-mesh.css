@@ -1,0 +1,189 @@
+/* Spatial glass: let a small local aperture show real gaps between artwork,
+   while the engine gathers wider scene color for a seamless optical mesh.
+   Skin is neutral, with no painted color or chrome band. */
+@media(min-width:1000px) and (min-height:600px){
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host],
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host][data-glass-ready]{
+    background:rgb(27 27 27 / .31)!important;
+    backdrop-filter:blur(17px) saturate(132%) brightness(.78)!important;
+    border:1px solid #ffffff35!important;
+    box-shadow:0 3px 10px #0002!important;
+  }
+  html[data-vy-theme=light]:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host],
+  html[data-vy-theme=light]:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host][data-glass-ready]{
+    background:rgb(248 248 248 / .37)!important;
+    backdrop-filter:blur(17px) saturate(132%) brightness(1.02)!important;
+    border-color:#ffffff72!important;
+  }
+  /* One optical piece with two independently selectable, accessible labels. */
+  .vy-full[data-salon=true] .salon-view-tabs{
+    position:relative;isolation:isolate;padding:4px;gap:2px;border-radius:999px;
+    width:max-content;max-width:100%;
+  }
+  .vy-full[data-salon=true] .salon-view-tabs button{
+    position:relative;isolation:isolate;min-height:37px;padding:0 14px;gap:7px;
+    border-radius:999px;outline-offset:1px;
+  }
+  .vy-full[data-salon=true] .salon-view-tabs button>svg,
+  .vy-full[data-salon=true] .salon-view-tabs button>span:not(.salon-view-current){position:relative;z-index:1}
+  .vy-full[data-salon=true] .salon-view-current{
+    position:absolute;inset:0;height:auto;border-radius:inherit;z-index:0;
+    background:linear-gradient(160deg,#ffffff28,#ffffff10);
+    border:1px solid #ffffff2e;box-shadow:inset 0 1px 1px #ffffff30;
+  }
+  html:not([data-opaque]) .vy-full[data-salon=true] :is([data-vy-material=stage-control],[data-vy-material=stage-native],.salon-window-tools>button),
+  html:not([data-opaque]) .vy-full[data-salon=true] :is([data-vy-material=stage-control],[data-vy-material=stage-native])[data-glass-ready]{
+    background:linear-gradient(160deg,#ffffff19,transparent 62%,#ffffff06),rgb(20 20 20 / .11)!important;
+    backdrop-filter:blur(17px) saturate(137%) brightness(1.04)!important;
+    border:1px solid #ffffff33!important;
+    box-shadow:0 3px 10px #0002,inset 0 1px 1px #ffffff24,inset 0 -1px 1px #ffffff10!important;
+    color:#fff;isolation:isolate;
+  }
+  html:not([data-opaque]) .vy-full[data-salon=true] [data-vy-material=stage-control][data-glass-ready]>canvas{
+    opacity:1;filter:none;
+  }
+  .vy-full[data-salon=true] .studio-title-actions .studio-favorite{width:44px;height:44px}
+  .vy-full[data-salon=true] .studio-title-actions .studio-favorite svg{width:26px;height:26px}
+  .vy-player .vy-actions button[aria-label=Favorite] svg{width:23px;height:23px}
+  .vy-full[data-salon=true] .studio-title-actions .studio-favorite[aria-pressed=true]{color:var(--vy-accent,#ff5972)!important}
+  .vy-full[data-salon=true] .salon-behavior button[aria-pressed=true]{
+    background:linear-gradient(160deg,#ffffff2e,#ffffff12);box-shadow:inset 0 1px 1px #ffffff34;border:1px solid #ffffff28;color:white
+  }
+  .vy-full[data-salon=true] .prism-lyrics-capsule::after{display:none}
+  .vy-full[data-salon=true] .salon-footer{border-top-color:transparent}
+  /* Slim reading glass: real stage color under the native compositor plus
+     the refracted scene, with no blue-gray paint or solid row backgrounds. */
+  html:not([data-opaque]) .studio-options-popup[data-vy-material=stage-menu],
+  html:not([data-opaque]) .studio-options-popup[data-vy-material=stage-menu][data-glass-ready],
+  html:not([data-opaque]) .salon-source-menu.salon-corner-provider.shared-salon-surface[data-vy-material=stage-menu][data-glass-ready]{
+    background:rgb(21 21 21 / .38)!important;
+    backdrop-filter:blur(30px) saturate(136%) brightness(.89)!important;
+    border:1px solid #ffffff26!important;
+    box-shadow:0 16px 40px #0004,inset 0 0 0 .5px #ffffff0d!important;
+    color:white!important;
+    isolation:isolate;
+  }
+  html:not([data-opaque]) .studio-options-popup[data-vy-material=stage-menu][data-glass-ready]>canvas{
+    opacity:1;filter:none;
+  }
+  .studio-options-popup[data-vy-material=stage-menu] :is(.salon-menu-list,.studio-source-radio-list){
+    background:transparent!important;color:white;
+  }
+  html:not([data-opaque]) .vy-full[data-salon=true] .studio-queue-panel{
+    background:rgb(22 22 22 / .24)!important;
+    backdrop-filter:blur(26px) saturate(135%)!important;
+    border:1px solid #ffffff24;
+  }
+  .vy-full[data-salon=true] .salon-view-tabs button:active,
+  .vy-full[data-salon=true] .salon-behavior button:active,
+  .vy-full[data-salon=true] [data-vy-material=stage-native]:active {scale:.96}
+}
+html[data-opaque] :is([data-vy-material=stage-control],[data-vy-material=stage-native],[data-vy-material=stage-menu]){
+  background:#24262a!important;backdrop-filter:none!important;box-shadow:none!important;color:#fff
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host],
+  html:not([data-opaque]) .mc-frame .vy-player[data-vy-material=dock][data-glass-host][data-glass-ready],
+  html:not([data-opaque]) .vy-full[data-salon=true] :is([data-vy-material=stage-control],[data-vy-material=stage-native],.salon-window-tools>button),
+  html:not([data-opaque]) .vy-full[data-salon=true] :is([data-vy-material=stage-control],[data-vy-material=stage-native])[data-glass-ready],
+  html:not([data-opaque]) .studio-options-popup[data-vy-material=stage-menu],
+  html:not([data-opaque]) .studio-options-popup[data-vy-material=stage-menu][data-glass-ready],
+  html:not([data-opaque]) .salon-source-menu.salon-corner-provider.shared-salon-surface[data-vy-material=stage-menu][data-glass-ready]{
+    background:#24262a!important;backdrop-filter:none!important;box-shadow:none!important;color:#fff
+  }
+}
+@media(prefers-reduced-motion:reduce){
+  .vy-full[data-salon=true] :is(.salon-view-tabs button,.salon-behavior button,[data-vy-material=stage-native]){transition:none!important}
+}
+
+/* Cover radiance, a photographic blend rather than a blurry rectangle.
+   The main image stays crisp and uses a continuous 2D edge alpha; the
+   low-resolution light spill shares precisely the same cover geometry. */
+@media(min-width:1000px) and (min-height:600px){
+  .vy-full[data-salon=true] .ambient[data-spatial=true] .ambient-field{
+    inset:-11%;filter:blur(12px);transform:scale(1.035);
+  }
+  .vy-full[data-salon=true] .ambient[data-spatial=true] .ambient-shade{
+    background:linear-gradient(104deg,#080a0c0b 0%,#080a0c07 39%,#080a0c25 59%,#080a0c54 100%),
+      linear-gradient(180deg,transparent 22%,#07090b08 62%,#07090b2a 100%);
+  }
+  .vy-full[data-salon=true][data-view=art]{
+    --salon-sleeve-size:min(45vw,69dvh,640px);
+    --salon-sleeve-left:max(5vw,30px);
+  }
+  .vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster{
+    left:var(--salon-sleeve-left);width:var(--salon-sleeve-size);
+  }
+  html:not([data-opaque]) .vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster{
+    mask-image:var(--salon-cover-mask,radial-gradient(ellipse at center,#000 46%,transparent 72%));
+    mask-size:100% 100%;mask-repeat:no-repeat;mask-composite:add;
+    box-shadow:none!important;border:0!important;border-radius:0!important;
+    background:transparent;
+  }
+  .vy-full[data-salon=true][data-view=art] .salon-art-halo{
+    left:var(--salon-sleeve-left);width:var(--salon-sleeve-size);
+    transform:translateY(-50%) scale(1.20);
+    opacity:.45;filter:none;overflow:visible;
+    mask-image:radial-gradient(ellipse closest-side at center,#000 25%,#000c 55%,#0005 83%,transparent 100%);
+  }
+  .vy-full[data-salon=true][data-view=art] .salon-art-halo img{
+    filter:blur(74px) saturate(107%);transform:scale(1.10);object-position:center;
+  }
+  .vy-full[data-salon=true] .salon-lyric-tools .salon-lyric-toggle svg{width:24px;height:24px}
+  .vy-player .vy-actions button[aria-label=Lyrics] svg{width:22px;height:22px}
+}
+html[data-opaque] .vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster{
+  mask-image:none!important;border-radius:14px!important
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+  html:not([data-opaque]) .vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster{
+    mask-image:none!important;border-radius:14px!important
+  }
+  .vy-full[data-salon=true] .ambient[data-spatial=true] .ambient-shade{background:#000b!important}
+}
+@media(prefers-reduced-motion:reduce){
+  .vy-full[data-salon=true] .ambient[data-spatial=true] .ambient-field{transform:none}
+}
+@media(min-width:1000px) and (min-height:600px){
+  html:not([data-opaque]) .vy-full[data-salon=true] [data-vy-material=stage-control][data-glass-ready]>canvas{opacity:1!important}
+}
+
+/* Restore the approved Crystal background framing and exact shade.
+   Its nine-tone texture is already smooth; no additional blur is needed.
+   The artwork itself, the newer glass materials and controls stay unchanged. */
+@media(min-width:1000px) and (min-height:600px){
+  .vy-full[data-salon=true] .ambient[data-spatial=true] .ambient-field{
+    inset:-24%;filter:none;transform:none;
+  }
+  .vy-full[data-salon=true] .ambient[data-spatial=true] .ambient-shade{
+    background:linear-gradient(100deg,rgba(5,12,20,.07),rgba(5,9,16,.03) 39%,rgba(10,13,20,.29) 65%,rgba(9,15,24,.43));
+  }
+  .vy-full[data-salon=true][data-view=art] .salon-art-halo{
+    opacity:.56;transform:translateY(-50%) scale(1.19);
+    mask-image:radial-gradient(ellipse closest-side,#000 22%,#000c 51%,#0005 80%,transparent 100%);
+  }
+  .vy-full[data-salon=true][data-view=art] .salon-art-halo img{
+    filter:blur(66px) saturate(112%);transform:scale(1.09)
+  }
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+  .vy-full[data-salon=true] .ambient[data-spatial=true] .ambient-shade{background:#000b!important}
+}
+
+/* A transform-only scene drift on the compositor. No animation-frame
+   JavaScript, image sampling, or mesh regeneration while a track plays. */
+@keyframes salon-crystal-drift {
+  0% {transform:translate3d(-2.5%,2%,0) scale(1.10) rotate(-6deg)}
+  37% {transform:translate3d(3.2%,-2.6%,0) scale(1.16) rotate(6deg)}
+  73% {transform:translate3d(2.8%,2.8%,0) scale(1.13) rotate(7deg)}
+  100% {transform:translate3d(-3%,2.3%,0) scale(1.17) rotate(-5deg)}
+}
+@media(min-width:1000px) and (min-height:600px) and (prefers-reduced-motion:no-preference){
+  .vy-full[data-salon=true] .ambient[data-spatial=true][data-has-art=true] .ambient-field{
+    animation:salon-crystal-drift 26s cubic-bezier(.42,0,.58,1) infinite alternate;
+  }
+  .vy-full[data-salon=true] .ambient[data-spatial=true][data-has-art=true] .ambient-field+.ambient-field{
+    animation:field-enter 1.05s cubic-bezier(.22,1,.36,1),salon-crystal-drift 26s cubic-bezier(.42,0,.58,1) infinite alternate;
+  }
+  .vy-full[data-salon=true] .ambient[data-spatial=true][data-active=false] .ambient-field{animation-play-state:paused!important}
+}

@@ -1,10 +1,10 @@
-import { albumLink } from "@/components/music/links";
+import { albumLink, formatDuration } from "@/components/music/links";
 import { go } from "./navigate";
 import { sizedBanner } from "@/lib/artwork";
 import { RailControls } from "./RailControls";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Play } from "@/components/icons/SfIcons";
+import { AudioLines, Play } from "@/components/icons/SfIcons";
 import { api } from "@/lib/api";
 import type { Track } from "@/lib/types";
 import { playerStore } from "@/store/player";
@@ -40,24 +40,21 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
     data?.wide || data?.widePreview || ((data?.bannerAspect || 0) >= 1.45 ? data?.banner : "") || "",
     960,
   );
+  const portrait = !!picture && loaded === picture;
+  const duration = formatDuration(track.duration);
+  const colors = palette?.palette;
   return (
-    <div ref={node} className="vy-feature" style={{ "--art-tone": palette?.palette?.[0] || palette?.background || "#303030" } as React.CSSProperties}>
-
-      <span className="vy-eyebrow">Chart spotlight · No. {index + 1}</span>
-      <strong><a href={albumLink(track)} onClick={event => {
-        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        go(albumLink(track));
-      }}>{track.title}</a></strong>
-      <span className="vy-byline">
-        <Credits track={track}/>
-      </span>
-      <span
-        className="vy-scene"
-        data-portrait={!!picture && loaded === picture}
-      >
-        <button className="feature-action" aria-label={"Play " + track.title} onClick={() => { tap(); playerStore.playQueue(tracks, index); }} />
-        {visible && (!picture || loaded !== picture) && <Art item={track} size={520} />}
+    <div ref={node} className="vy-feature" style={{
+      "--art-tone": colors?.[0] ?? palette?.background ?? "#888",
+      "--art-mid": colors?.[1] ?? "#444",
+      "--art-shadow": colors?.[3] ?? "#202024",
+    } as React.CSSProperties}>
+      <div className="vy-scene" data-portrait={portrait}>
+        {visible && !portrait && (
+          <span className="feature-sleeve" aria-hidden="true">
+            <Art item={track} size={520} />
+          </span>
+        )}
         {picture && visible && (
           <img
             className="vy-portrait"
@@ -65,19 +62,32 @@ function Feature({ tracks, index }: { tracks: Track[]; index: number }) {
             referrerPolicy="no-referrer"
             alt=""
             src={picture}
-            data-ready={loaded === picture}
-            onLoad={({currentTarget: img}) => { if (img.naturalWidth >= img.naturalHeight * 1.45) setLoaded(picture); }}
+            data-ready={portrait}
+            onLoad={({currentTarget: img}) => {
+              if (img.naturalWidth >= img.naturalHeight * 1.45) setLoaded(picture);
+            }}
           />
         )}
-        <span className="vy-feature-play">
-          <Play fill="currentColor" />
+        <span className="vy-eyebrow">
+          <AudioLines size={16} /> Chart spotlight · {String(index + 1).padStart(2, "0")}
         </span>
-        {picture && loaded === picture && (
-          <span className="vy-inset">
-            <Art item={track} size={520} />
-          </span>
-        )}
-      </span>
+        <div className="feature-credit">
+          <strong>
+            <a href={albumLink(track)} title={track.title} onClick={event => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              go(albumLink(track));
+            }}>{track.title}</a>
+          </strong>
+          <span className="vy-byline"><Credits track={track} /></span>
+        </div>
+        <button className="feature-action" aria-label={"Play " + track.title}
+          onClick={() => { tap(); playerStore.playQueue(tracks, index); }}>
+          <span className="vy-feature-play"><Play /></span>
+          {duration && <span className="feature-duration">{duration}</span>}
+        </button>
+        {portrait && <span className="vy-inset"><Art item={track} size={212} /></span>}
+      </div>
     </div>
   );
 }

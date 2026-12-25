@@ -71,7 +71,8 @@ form.vy-query {
   color: var(--vy-soft);
 }
 .vy-query:focus-within {
-  outline: 2px solid var(--vy-accent);
+  border-color:color-mix(in srgb,var(--vy-accent) 52%,var(--vy-line));
+  box-shadow:0 0 0 1px color-mix(in srgb,var(--vy-accent) 25%,transparent);
 }
 form.vy-query input {
   min-width: 0;
@@ -97,7 +98,7 @@ form.vy-query input {
   align-items: center;
   gap: 10px;
   text-align: left;
-  padding: 8px 10px;cursor:pointer;border-radius:7px;
+  padding: 9px 12px;min-height:38px;cursor:pointer;border-radius:7px;
   width: 100%;
   color: var(--vy-ink);
 }
@@ -176,9 +177,9 @@ form.vy-query input {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 18px 0;
+  gap: 12px 0;
   color: white;
-  margin-top: 19px;
+  margin-top: 18px;
   --key: clamp(31px, 4vw, 43px);
 }
 .stage-controls .vy-now {
@@ -212,8 +213,8 @@ form.vy-query input {
   padding: 0;
   border-radius: 8px;
 }
-.stage-controls .vy-actions button:hover {
-  background: #fff2;
+.stage-controls .vy-actions button:active {
+  border-radius:50%;background:#fff2;scale:.96;
 }
 .stage-controls .vy-actions button[aria-pressed="true"] {
   color: #ff6883;
@@ -316,25 +317,11 @@ form.vy-query input {
     padding-top: 22px;
   }
   .vy-spotlight {
-    margin-block: 16px 22px;
+    margin-block: 16px 0;
   }
 }
 
-.vy-feature > strong {
-  white-space: normal;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow-wrap: anywhere;
-}
-@media (max-width: 639px) {
-  .vy-feature .vy-eyebrow {
-    font-size: 10px;
-  }
-  .vy-feature > strong {
-    font-size: 18px;
-  }
-}
+
 @media (max-height: 590px) and (min-width: 721px) {
   .vy-full:not([data-view="art"]) {
     grid-template-columns: max(250px, 36vw) minmax(0, 1fr);

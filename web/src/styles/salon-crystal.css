@@ -1,0 +1,211 @@
+/* Crystal materials — clear for small controls with established contrast;
+   regular for lists and popovers. Keep the content in the real compositor
+   backdrop; the optical canvas is a secondary refractive highlight. */
+html {
+  --crystal-regular:rgb(30 37 47 / .47);
+  --crystal-rim:rgb(255 255 255 / .24);
+  --crystal-depth:0 18px 48px #0004,inset 0 1px 0 #ffffff42,inset 0 -1px 0 #ffffff12;
+  --crystal-clear:rgb(255 255 255 / .09);
+}
+html[data-vy-theme=light] {
+  --crystal-regular:rgb(248 250 255 / .70);
+  --crystal-rim:rgb(39 49 66 / .15);
+  --crystal-depth:0 18px 48px #1b243427,inset 0 1px 0 #fffe,inset 0 -1px 0 #fff7;
+}
+@media(min-width:1000px) and (min-height:600px) {
+  /* A compact floating control layer, with scene colors from the native
+     backdrop plus a small amount of the current artwork's actual palette.
+     Works before WebGL starts and after context loss. No static gray plate. */
+  html:not([data-opaque]) .mc-frame .vy-player[data-glass-host],
+  html:not([data-opaque]) .mc-frame .vy-player[data-glass-host][data-glass-ready] {
+    background:
+      radial-gradient(ellipse at 14% 110%,color-mix(in srgb,var(--crystal-hue-a,#7fa4be) 27%,transparent),transparent 68%),
+      radial-gradient(ellipse at 93% -25%,color-mix(in srgb,var(--crystal-hue-b,#a8a3bc) 25%,transparent),transparent 70%),
+      linear-gradient(175deg,#ffffff12,#ffffff03 42%,#00000014),
+      rgb(14 19 28 / .22)!important;
+    backdrop-filter:blur(22px) saturate(205%) contrast(.96)!important;
+    border:1px solid #ffffff3e!important;
+    box-shadow:0 9px 30px #0004,0 2px 5px #0003,inset 0 1px 1px #ffffff70,inset 0 -1px 1px #ffffff2b!important;
+    border-radius:999px;
+  }
+  html[data-vy-theme=light]:not([data-opaque]) .mc-frame .vy-player[data-glass-host] {
+    background:linear-gradient(175deg,#ffffff50,#ffffff17 55%,#ffffff38),
+      radial-gradient(ellipse at 20% 110%,color-mix(in srgb,var(--crystal-hue-a,#adc7dc) 22%,transparent),transparent 75%),
+      rgb(248 250 255 / .48)!important;
+    border-color:#ffffffb0!important;
+    box-shadow:0 9px 30px #18203525,inset 0 1px 1px #fff,inset 0 -1px 1px #ffffff90!important;
+  }
+  html:not([data-opaque]) .mc-frame .vy-player[data-glass-ready]>canvas {
+    opacity:.24;filter:blur(2px);
+  }
+  html:not([data-opaque]) .mc-frame .vy-player::before {
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:linear-gradient(106deg,#ffffff36,transparent 19%,transparent 82%,#ffffff24);
+    mask-image:linear-gradient(#000,transparent 55%,#000);
+  }
+  /* Regular glass for reading, including the compact library Up Next pane.
+     Actual color underneath passes through; no full-size duplicate canvas. */
+  html:not([data-opaque]) :is(.shared-salon-surface,.shared-salon-surface[data-glass-ready],.vy-dialog.shared-salon-surface,.song-menu,.suggestions,.mc-frame .vy-panel[data-panel]) {
+    background:linear-gradient(145deg,#ffffff0c,transparent 45%,#0000000d),var(--crystal-regular)!important;
+    border:1px solid var(--crystal-rim)!important;
+    box-shadow:var(--crystal-depth)!important;
+    backdrop-filter:blur(28px) saturate(185%)!important;
+  }
+  html:not([data-opaque]) .mc-frame .vy-panel[data-panel] {
+    background:linear-gradient(150deg,color-mix(in srgb,var(--crystal-hue-a,#869eb6) 13%,transparent),transparent 60%),var(--crystal-regular)!important;
+    border-radius:25px;
+  }
+  html:not([data-opaque]) .shared-salon-surface[data-glass-ready]>canvas {opacity:.22;filter:blur(1.6px)}
+  .mc-frame .vy-panel[data-panel=up-next] .track-row[data-current=true] {
+    background:#ffffff14;border-radius:10px;border-color:transparent;
+  }
+  .mc-frame .vy-panel[data-panel=up-next] header {padding-bottom:12px}
+  .mc-frame .vy-panel[data-panel=up-next] .track-row {border-color:#ffffff10}
+  .mc-frame .vy-panel .track-row .queue-grab {color:var(--vy-ink)}
+  .mc-frame .vy-panel[data-panel=up-next] .track-row>button:is([aria-label="Move up"],[aria-label="Move down"]){display:none}
+  .mc-frame .vy-panel[data-panel=up-next] .track-row{gap:7px}
+  .mc-frame .vy-panel[data-panel=up-next] .track-row[data-current=true] .vy-info strong,
+  .mc-frame .vy-panel[data-panel=up-next] .track-row[data-current=true] .playing-indicator{color:var(--vy-ink)}
+  .vy-full[data-salon=true] .studio-queue-panel .track-row[data-current=true] .vy-info strong,
+  .vy-full[data-salon=true] .studio-queue-panel .track-row[data-current=true] .playing-indicator{color:#fff}
+  .vy-full[data-salon=true] .studio-queue-panel .track-row[data-current=true] .playing-indicator i,
+  .mc-frame .vy-panel[data-panel=up-next] .track-row[data-current=true] .playing-indicator i{background:currentColor}
+  /* Control well, not a box around individual tracks. */
+  .vy-full[data-salon=true] .studio-queue-panel {
+    padding:25px 24px 16px;border-radius:30px;
+    background:linear-gradient(145deg,#ffffff10,#ffffff03 55%,#0000000a),rgb(10 18 29 / .24);
+    border:1px solid #ffffff20;
+    backdrop-filter:blur(20px) saturate(140%);
+    box-shadow:inset 0 1px 0 #ffffff29,0 14px 44px #00000016;
+    min-height:0;overflow:hidden;
+  }
+  .vy-full[data-salon=true] .studio-queue-heading{padding:0 4px 11px}
+  .vy-full[data-salon=true] .studio-queue-panel .vy-list{min-height:0}
+  .vy-full[data-salon=true] .studio-queue-panel .track-row{border-radius:11px}
+  .vy-full[data-salon=true] .salon-queue-toggle {
+    padding:9px 14px;border-radius:999px;border:1px solid #ffffff2a;
+    background:linear-gradient(150deg,#ffffff15,#ffffff06);
+    box-shadow:inset 0 1px 0 #ffffff29;
+    backdrop-filter:blur(14px) saturate(155%);
+  }
+  .vy-full[data-salon=true] .crystal-queue-edit,
+  .vy-full[data-salon=true] .crystal-queue-edit[data-glass-ready]{
+    height:35px;padding-inline:16px;isolation:isolate;position:relative;
+    border:1px solid #ffffff38!important;background:#ffffff12!important;box-shadow:inset 0 1px 0 #ffffff45!important;
+    backdrop-filter:blur(14px) saturate(165%)!important;
+  }
+  .vy-full[data-salon=true] .crystal-queue-edit[data-glass-ready]>canvas {opacity:.34}
+  /* The square stays legible, while the last ~10% of each edge bleeds into
+     the same artwork's soft radiance. No harsh card border or black shadow. */
+  .vy-full[data-salon=true][data-view=art] .salon-art-halo {
+    position:absolute;left:max(9vw,40px);top:50%;width:min(40vw,60dvh,550px);aspect-ratio:1;
+    transform:translateY(-50%) scale(1.28);pointer-events:none;
+    opacity:.65;filter:blur(63px) saturate(135%);
+    mask-image:radial-gradient(ellipse,#000 31%,#000b 48%,transparent 76%);
+  }
+  .salon-art-halo img {width:100%;height:100%;object-fit:cover}
+  .vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster {
+    border:0!important;border-radius:12px!important;box-shadow:none;background:transparent;
+    mask-image:linear-gradient(90deg,transparent 0%,#000 2%,#000 83%,#000c 91%,transparent 100%),
+      linear-gradient(180deg,transparent 0%,#000 2%,#000 87%,#000b 94%,transparent 100%);
+    mask-composite:intersect;
+  }
+  /* Glass is on the two controls only, not the artist's image. */
+  .vy-full[data-salon=true] .salon-lyric-tools {gap:13px}
+  .salon-provider-control{display:flex;align-items:center;gap:12px;min-width:0}
+  .salon-lyric-tools :is(.salon-lyric-toggle,.salon-provider-trigger),
+  .salon-lyric-tools :is(.salon-lyric-toggle,.salon-provider-trigger)[data-glass-ready]{
+    min-width:46px;width:46px;height:46px;border-radius:50%!important;isolation:isolate;
+    background:linear-gradient(155deg,#ffffff21,#ffffff08 55%,#ffffff0d)!important;
+    backdrop-filter:blur(13px) saturate(155%)!important;
+    border:1px solid #ffffff3d!important;
+    box-shadow:inset 0 1px 1px #ffffff53,inset 0 -1px 1px #ffffff15,0 4px 12px #0002!important;
+    color:#ffffffe7;
+  }
+  .salon-lyric-tools :is(.salon-lyric-toggle,.salon-provider-trigger)[data-glass-ready]>canvas {opacity:.37}
+  .salon-lyric-tools :is(.salon-lyric-toggle[aria-pressed=true],.salon-provider-trigger[aria-expanded=true]){
+    background:linear-gradient(145deg,#ffffff36,#ffffff16)!important;color:white;
+  }
+  .crystal-active-provider{font-size:13px;font-weight:560;letter-spacing:-.01em;color:#ffffffe0;max-width:155px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  /* Browser search uses the real Base UI option/list semantics. */
+  form.vy-query{
+    max-width:500px;height:42px;padding:0 14px;border-radius:999px;
+    background:color-mix(in srgb,var(--vy-ink) 7%,transparent);
+    border-color:color-mix(in srgb,var(--vy-ink) 14%,transparent);
+    backdrop-filter:blur(15px) saturate(150%);
+  }
+  form.vy-query:focus-within {border-color:color-mix(in srgb,var(--vy-ink) 26%,transparent);box-shadow:inset 0 1px 0 #ffffff22,0 0 0 2px #ffffff0d}
+  .crystal-search-suggestions.suggestions{padding:7px;border-radius:23px;max-height:min(420px,var(--available-height));overflow:hidden!important}
+  .crystal-search-heading{font-size:11px;font-weight:650;letter-spacing:.025em;color:var(--vy-soft);padding:10px 13px 7px}
+  .crystal-search-list{max-height:min(340px,calc(var(--available-height,390px) - 50px));overflow-y:auto;overscroll-behavior:contain}
+  .crystal-search-suggestions [role=option]{height:44px;padding:0 13px;border-radius:12px;font-size:14px;font-weight:530;gap:12px}
+  .crystal-search-suggestions [role=option] svg{color:var(--vy-soft);flex:none}
+  .crystal-search-suggestions [role=option] span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .crystal-search-suggestions [role=option]:is([data-highlighted],:hover){background:color-mix(in srgb,var(--vy-ink) 13%,transparent)}
+}
+/* Latest iOS family: the resting thumb is an elongated capsule, not the old
+   round dot. During activation it lifts into a clear lens over the track.
+   One geometry for the actual Base UI switch and advanced-menu controls. */
+.setting-switch,.studio-switch,.salon-menu-action .studio-switch {
+  --switch-w:54px;--switch-h:29px;--switch-thumb:32px;--switch-inset:3px;
+  width:var(--switch-w);height:var(--switch-h);padding:var(--switch-inset);
+  background:linear-gradient(180deg,#ffffff21,#ffffff16);
+  box-shadow:inset 0 1px 1px #0002,inset 0 -1px 0 #ffffff13;
+  border:0;border-radius:999px;isolation:isolate;
+  transition:background .20s ease;
+}
+.setting-switch span,.studio-switch i,.salon-menu-action .studio-switch i {
+  width:var(--switch-thumb);height:calc(var(--switch-h) - 2 * var(--switch-inset));border-radius:999px;
+  background:linear-gradient(180deg,#fff,#f0f3f5);
+  box-shadow:0 2px 4px #0003,inset 0 1px 0 #fff;
+  transform:translateX(0);transition:transform .28s cubic-bezier(.2,.8,.2,1),background .15s ease,box-shadow .15s ease;
+}
+.setting-switch[data-checked],.studio-switch[data-on=true] {
+  background:linear-gradient(180deg,#33d45c,#29c951);box-shadow:inset 0 1px 0 #ffffff3a;
+}
+.setting-switch[data-checked] span,.studio-switch[data-on=true] i,.salon-menu-action .studio-switch[data-on=true] i{
+  transform:translateX(calc(var(--switch-w) - var(--switch-thumb) - 2 * var(--switch-inset)));
+}
+.setting-switch:active span,.salon-menu-action:active .studio-switch i,[role=switch]:active .studio-switch i,.studio-switch:active i {
+  width:var(--switch-thumb);
+  background:linear-gradient(155deg,#ffffffd4,#ffffff59);
+  backdrop-filter:blur(5px) saturate(155%);
+  box-shadow:0 2px 5px #0003,inset 0 1px 1px #fff,inset 0 -1px 0 #ffffffa6;
+  transform:scale(1.05,1.13);
+}
+.setting-switch[data-checked]:active span,.salon-menu-action:active .studio-switch[data-on=true] i,[role=switch]:active .studio-switch[data-on=true] i,.studio-switch[data-on=true]:active i {
+  transform:translateX(calc(var(--switch-w) - var(--switch-thumb) - 2 * var(--switch-inset))) scale(1.05,1.13);
+}
+.crystal-source-header{display:grid;gap:3px;padding:12px 13px 10px;border-bottom:1px solid #ffffff1c;margin-bottom:4px;color:inherit}
+.crystal-source-header small {font-size:10px;letter-spacing:.06em;font-weight:650;opacity:.65}
+.crystal-source-header strong {font-size:16px;font-weight:640}
+.crystal-source-header span{font-size:11px;opacity:.72}
+.salon-source-menu.salon-corner-provider.shared-salon-surface{
+  /* A stage portal keeps the stage's dark ink/material even when the library uses light appearance. */
+  --crystal-regular:rgb(30 37 47 / .47);
+  --crystal-rim:rgb(255 255 255 / .24);
+  --crystal-depth:0 18px 48px #0004,inset 0 1px 0 #ffffff42,inset 0 -1px 0 #ffffff12;
+  color:white!important;width:min(268px,var(--available-width,268px))
+}
+.salon-source-menu .studio-source-radio-list{max-height:min(365px,calc(var(--available-height,520px) - 155px))}
+.crystal-source-reset{padding:11px 13px;border-radius:10px;margin:4px 0;font-size:13px;color:inherit;outline:none;border-top:1px solid #ffffff17}
+.crystal-source-reset[data-highlighted]{background:#ffffff21}
+html[data-opaque] :is(.salon-lyric-tools button,.vy-full[data-salon=true] .studio-queue-panel,.crystal-queue-edit,.salon-queue-toggle){background:#24262a!important;backdrop-filter:none!important;box-shadow:none!important}
+html[data-opaque] .salon-art-halo {display:none}
+html[data-opaque] .vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster {mask-image:none}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active) {
+  html .mc-frame .vy-player[data-glass-host],
+  html .mc-frame .vy-panel[data-panel],
+  html .shared-salon-surface,
+  html .salon-lyric-tools button,
+  html .vy-full[data-salon=true] .studio-queue-panel {background:var(--sidebar)!important;backdrop-filter:none!important}
+  .salon-art-halo{display:none}
+  .vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster{mask-image:none}
+}
+
+html[data-opaque] .salon-lyric-tools :is(.salon-lyric-toggle,.salon-provider-trigger)[data-glass-host]{background:#24262a!important;backdrop-filter:none!important;box-shadow:none!important}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){html .salon-lyric-tools :is(.salon-lyric-toggle,.salon-provider-trigger)[data-glass-host]{background:#24262a!important;backdrop-filter:none!important;box-shadow:none!important}}
+
+/* Avoid a moving backdrop on the large desktop inspector. In reduced-motion
+   mode the dock's reservation is immediately reflected in its geometry. */
+@media(prefers-reduced-motion:reduce){.desktop-chrome{transition:none!important}}

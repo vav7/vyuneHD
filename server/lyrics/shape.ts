@@ -189,6 +189,7 @@ export function present(sheet) {
   const isWordSynced = lines.some((line) => line.isWordSynced);
   return {
     source: sheet.source,
+    providerId: sheet.providerId || undefined,
     estimated: !!sheet.estimated,
     lines,
     isWordSynced,

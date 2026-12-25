@@ -1,8 +1,9 @@
+import { OpticalGlass } from "./OpticalGlass";
 import { Range, ActionGroup } from "./Signature";
-import { playerSpring } from "./motion";
+import { playerSpring, useDesktopSalon } from "./motion";
 import { AnimatePresence, motion } from "motion/react";
 import type { Track } from "@/lib/types";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   Star,
   Volume,
@@ -16,7 +17,7 @@ import {
   Repeat1,
 } from "@/components/icons/SfIcons";
 import { playerStore as player, subscribeProgress } from "@/store/player";
-import { LyricsSource } from "./Options";
+import { LyricsSource, StageOptions } from "./Options";
 import { usePanel } from "./panel";
 import { Art, Credits, go } from "./Music";
 import { tap } from "./haptics";
@@ -136,69 +137,84 @@ function ScrollingCredits({ track }: { track: Track }) {
   return <div className="credit-window" ref={frame}><Credits track={track} /></div>;
 }
 
-export function Transport({ stage = false }: { stage?: boolean }) {
+export function Transport({ stage = false, salon=false, salonViews, salonQueue, salonLyric }: { stage?: boolean; salon?:boolean;salonViews?:ReactNode;salonQueue?:ReactNode;salonLyric?:ReactNode }) {
+  const wide = useDesktopSalon();
   const ui = usePanel();
   const t = player.current;
+  const compactDock = !stage && wide;
+  const idleDock = compactDock && !t;
   const liked = t && player.isFavorite(t.id);
+  const dockRef=useRef<HTMLElement>(null);
   const volumeDrag = useRef(false);
-  const [preview, setPreview] = useState(false);
   const [volume, setVolume] = useState(false);
   return (
     <section
+      ref={stage?undefined:dockRef}
       aria-label="Now playing"
       data-player-pill={!stage || undefined}
-      className={stage ? "stage-controls" : "vy-player"}
+      data-glass-host={!stage&&wide?true:undefined}
+      data-vy-material={!stage&&wide?"dock":undefined}
+      data-salon-transport={salon?"true":undefined}
+      className={stage ? "stage-controls studio-controls" : "vy-player"}
       data-playing-track={!!t}
+      data-dock-idle={idleDock || undefined}
     >
+      {!stage&&wide&&<OpticalGlass kind="dock" hostRef={dockRef}/>}
+      {salon&&<div className="salon-view-slot">{salonViews}</div>}
       <ActionGroup layoutId="vy-active-controls">
-        <button
+        {!salon&&<button
           disabled={!t} aria-label="Shuffle"
           aria-pressed={player.shuffle}
           onClick={() => player.toggleShuffle()}
         >
           <Shuffle />
-        </button>
+        </button>}
         <button disabled={!t} aria-label="Previous" onClick={() => player.prev()}>
-          <TransportSymbol name="previous" />
+          <TransportSymbol name="previous" classic={stage} />
         </button>
         <button
           aria-label={player.playing ? "Pause" : "Play"}
           className="vy-play"
+          data-glass-host={stage&&!salon?true:undefined}
           disabled={!t}
           onClick={() => {
             tap();
             player.toggle();
           }}
         >
+          {stage&&!salon&&<OpticalGlass kind="primary"/>}
           <TransportSymbol name={player.playing ? "pause" : "play"} />
         </button>
         <button disabled={!t} aria-label="Next" onClick={() => player.next()}>
-          <TransportSymbol name="next" />
+          <TransportSymbol name="next" classic={stage} />
         </button>
-        <button
+        {!salon&&<button
           disabled={!t} aria-label="Repeat"
           aria-pressed={!!player.repeat}
           onClick={() => player.cycleRepeat()}
         >
           {player.repeat === 2 ? <Repeat1 /> : <Repeat />}
-        </button>
+        </button>}
       </ActionGroup>
       <div className="vy-now">
         {stage ? (
-          <motion.div layoutId="vy-active-meta" transition={playerSpring} className="stage-name">
-            <strong>{t && <SongTitle track={t} />}</strong>
-            {t && <Credits track={t} />}
-          </motion.div>
+          <div className="studio-metadata">
+            <motion.div layoutId="vy-active-meta" transition={playerSpring} className="stage-name">
+              {salon&&player.sourceContext&&<small className="salon-context">Playing from {player.sourceContext.title||player.sourceContext.type}</small>}
+              <strong>{t && <SongTitle track={t} />}</strong>
+              {t && <Credits track={t} />}
+            </motion.div>
+            <div className="studio-title-actions">
+              <button type="button" className="studio-favorite" data-vy-material={salon?"stage-native":undefined} aria-label="Favorite" disabled={!t} aria-pressed={!!liked} onClick={()=>{if(t){tap();player.toggleFavorite(t)}}}><Star size={22} selected={!!liked}/></button>
+              <StageOptions key={t?.id} desktop={salon} track={t??undefined}/>
+            </div>
+          </div>
+        ) : idleDock ? (
+          <div className="dock-idle-mark" role="img" aria-label="Vyune — nothing playing"><VyuneMark /></div>
         ) : (
           <div className="mini-credit">
             <button
               className="vy-info"
-              onPointerEnter={event => {
-                if (event.pointerType === "mouse" && matchMedia("(min-width:900px)").matches) setPreview(true);
-              }}
-              onPointerLeave={() => setPreview(false)}
-              onFocus={event => setPreview(event.currentTarget.matches(":focus-visible"))}
-              onBlur={() => setPreview(false)}
               disabled={!t}
               aria-label={"Open full screen player"}
               onClick={() => player.setFullscreen(!player.fullscreen)}
@@ -206,11 +222,6 @@ export function Transport({ stage = false }: { stage?: boolean }) {
               <motion.span layoutId="vy-active-art" transition={playerSpring} style={{ borderRadius: 6 }} className="vy-cover">
                 {t ? <Art item={t} size={120} /> : <VyuneMark />}
               </motion.span>
-              {t && !player.fullscreen && preview && <span className="cover-preview" aria-hidden="true">
-                <span className="vy-cover"><Art item={t} size={480} /></span>
-                <strong>{t.title}</strong>
-                <small>{t.artists.join(", ")}</small>
-              </span>}
             </button>
             <motion.div layoutId="vy-active-meta" transition={playerSpring} className="mini-meta">
               <strong>{t ? <><SongTitle track={t} />{t.explicit && <sup className="explicit">E</sup>}</> : "Nothing playing"}</strong>
@@ -218,10 +229,25 @@ export function Transport({ stage = false }: { stage?: boolean }) {
             </motion.div>
           </div>
         )}
-        <Timeline />
+        {salonLyric}
+        {(!compactDock || stage) && <Timeline />}
       </div>
-      <div className="vy-actions vy-right" data-volume={volume}>
-        <button
+      {stage && <div className="studio-direct-volume">
+        <button type="button" className="studio-mute" aria-label={player.muted?"Unmute":"Mute"} aria-pressed={player.muted} onClick={()=>player.toggleMute()}>{player.muted?<VolumeX size={18}/>:<Volume2 size={18}/>}</button>
+        <input type="range" className="studio-level" aria-label="Volume level" min="0" max="1" step=".01" style={{"--level":((player.muted?0:player.volume)*100)+"%"} as React.CSSProperties} value={player.muted?0:player.volume} onChange={e=>player.setVolume(e.target.valueAsNumber)}/>
+        {salon&&<Volume2 aria-hidden="true" size={21}/>}
+      </div>}
+      {salon&&<div className="salon-footer">
+        <div className="salon-behavior" data-vy-material="stage-control" role="group" aria-label="Playback behavior" data-glass-host>
+          <OpticalGlass kind="salon-control"/>
+          <button type="button" aria-label="Shuffle" aria-pressed={player.shuffle} disabled={!t} onClick={()=>player.toggleShuffle()}><Shuffle/></button>
+          <button type="button" aria-label="Repeat" aria-pressed={!!player.repeat} disabled={!t} onClick={()=>player.cycleRepeat()}>{player.repeat===2?<Repeat1/>:<Repeat/>}</button>
+          <button type="button" aria-label="AutoPlay" aria-pressed={player.autoDj} onClick={()=>player.setAutoDj(!player.autoDj)}><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" strokeWidth="2.7" strokeLinecap="round" aria-hidden="true"><path d="M16 16c-2.5-3.8-4.8-7-8.4-7a7 7 0 0 0 0 14c3.6 0 5.9-3.2 8.4-7s4.8-7 8.4-7a7 7 0 0 1 0 14c-3.6 0-5.9-3.2-8.4-7Z"/></svg></button>
+        </div>
+        {salonQueue}
+      </div>}
+      {!stage && <div className="vy-actions vy-right" data-volume={volume}>
+        {!idleDock && <button
           disabled={!t} aria-label="Favorite"
           aria-pressed={!!liked}
           onClick={() => {
@@ -231,20 +257,18 @@ export function Transport({ stage = false }: { stage?: boolean }) {
             }
           }}
         >
-          <Star fill={liked ? "currentColor" : "none"} />
-        </button>
+          <Star size={24} selected={!!liked} />
+        </button>}
 
-        {
+        {!idleDock &&
           <button
             disabled={!t} aria-label="Lyrics"
             aria-pressed={
-              stage
-                ? ui.lyrics && ui.sidePanel !== "up-next"
-                : ui.sidePanel === "lyrics"
+              ui.sidePanel === "lyrics"
             }
             onClick={() => ui.toggleSidePanel("lyrics")}
           >
-            <LyricsSymbol />
+            <LyricsSymbol active={ui.sidePanel==="lyrics"} />
           </button>
         }
         <button
@@ -256,11 +280,6 @@ export function Transport({ stage = false }: { stage?: boolean }) {
         </button>
         <div
           className="vy-volume"
-          onMouseEnter={() => setVolume(true)}
-          onFocus={() => setVolume(true)}
-          onMouseLeave={() => {
-            if (!volumeDrag.current) setVolume(false);
-          }}
           onBlur={(e) => {
             if (!e.currentTarget.contains(e.relatedTarget)) setVolume(false);
           }}
@@ -276,8 +295,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
           <button
             aria-label="Volume"
             aria-expanded={volume}
-            aria-pressed={player.muted}
-            onClick={() => { setVolume(true); player.toggleMute(); }}
+            onClick={() => setVolume(open => !open)}
           >
             {player.muted || !player.volume ? (
               <VolumeX />
@@ -298,6 +316,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
                 exit={{ opacity: 0, scale: 0.96 }}
                 transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               >
+                <button type="button" aria-label={player.muted ? "Unmute" : "Mute"} aria-pressed={player.muted} onClick={()=>player.toggleMute()}>{player.muted ? <VolumeX /> : <Volume />}</button>
                 <Range
                   style={{
                     backgroundSize:
@@ -309,7 +328,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
                   }}
                   onLostPointerCapture={(event) => {
                     volumeDrag.current = false;
-                    if (!event.currentTarget.closest(".vy-volume")?.matches(":hover")) setVolume(false);
+                    void event;
                   }}
                   aria-label="Volume level"
                   min="0"
@@ -323,7 +342,7 @@ export function Transport({ stage = false }: { stage?: boolean }) {
           </AnimatePresence>
         </div>
         <LyricsSource />
-      </div>
+      </div>}
     </section>
   );
 }

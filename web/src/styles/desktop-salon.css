@@ -1,0 +1,316 @@
+/* Desktop Salon — artwork is the scene, not a centered card.
+   Explicit data-salon confines the redesign to wide desktop viewports. */
+.vy-full[data-salon=true] {
+  --salon-ink:#fff;
+  --salon-soft:rgb(255 255 255 / .70);
+  --salon-ink-tint:color-mix(in oklab,var(--salon-accent,#a8c1d5) 36%,white);
+  --salon-ink-tint2:color-mix(in oklab,var(--salon-secondary,#8aa0c0) 32%,white);
+  color:var(--salon-ink);
+}
+.ambient[data-spatial=true] .ambient-field {
+  inset:-24%;
+  animation:none;
+  will-change:transform;
+}
+.ambient[data-spatial=true] .ambient-field + .ambient-field {
+  animation:field-enter 1.05s cubic-bezier(.22,1,.36,1);
+}
+.vy-full[data-salon=true] .ambient[data-spatial=true] .ambient-shade{
+  background:linear-gradient(100deg,rgba(5,12,20,.07),rgba(5,9,16,.03) 39%,rgba(10,13,20,.29) 65%,rgba(9,15,24,.43));
+}
+.vy-full[data-salon=true][data-view=art] {
+  display:block;padding:0;overflow:hidden;
+}
+.vy-full[data-salon=true][data-view=art] .vy-album {
+  display:block;position:relative;isolation:auto;
+  width:100%;height:100%;max-width:none;max-height:none;margin:0;transform:none;
+}
+.vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster {
+  position:absolute;inset:0 auto 0 0;width:min(64vw,116dvh);height:100%;
+  max-width:none;max-height:none;aspect-ratio:auto;overflow:hidden;
+  border:0!important;outline:none;box-shadow:none;border-radius:0!important;
+  background:transparent;
+  mask-image:linear-gradient(90deg,black 0%,black 59%,rgba(0,0,0,.85) 72%,transparent 100%),linear-gradient(180deg,black 0%,black 75%,rgba(0,0,0,.90) 83%,transparent 100%);
+  mask-composite:intersect;
+}
+.vy-full[data-salon=true][data-view=art] .vy-poster :is(img,video){
+  width:100%;height:100%;object-fit:cover;object-position:50% 46%;
+}
+.vy-full[data-salon=true][data-view=art] .stage-transport-slot {
+  display:block;position:absolute;z-index:2;
+  top:50%;right:max(5.5vw,34px);transform:translateY(-50%);
+  width:min(38vw,510px);max-height:calc(100dvh - 100px);
+  min-width:0;
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] {
+  display:flex;flex-direction:column;align-items:stretch;gap:22px;
+  width:100%;max-width:100%;padding:0;margin:0;transform:none;
+}
+.salon-view-slot{order:0;min-width:0;}
+.salon-view-tabs {
+  display:flex;align-items:center;gap:21px;width:max-content;max-width:100%;
+}
+.salon-view-tabs button{
+  position:relative;display:inline-flex;align-items:center;gap:7px;padding:8px 0 12px;
+  font-size:14px;font-weight:600;color:var(--salon-soft,#ffffffb0);white-space:nowrap;
+  border:0;background:none;outline-offset:4px;
+}
+.salon-view-tabs button svg{flex:none;width:19px!important;height:19px!important}
+.salon-view-tabs button:is(:hover,[aria-pressed=true]) {color:white}
+.salon-view-current{
+  position:absolute;inset:auto 0 4px;height:2px;background:var(--salon-ink-tint,#fff);border-radius:2px;
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-now {
+  order:1;width:100%;padding:0;flex:none;display:flex;flex-direction:column;gap:0;
+}
+.vy-full[data-salon=true][data-view=art] .studio-controls .stage-name strong {
+  font-size:clamp(34px,3.2vw,50px);line-height:1.07;font-weight:670;letter-spacing:-.035em;
+  white-space:normal;overflow-wrap:anywhere;
+}
+.vy-full[data-salon=true] .studio-controls .stage-name .track-credits {
+  font-size:clamp(15px,1.2vw,18px);line-height:1.45;color:var(--salon-soft);margin-top:6px;
+}
+.salon-context {font-size:12px;font-weight:500;letter-spacing:.01em;color:#ffffffac;margin-bottom:5px}
+.vy-full[data-salon=true] .studio-title-actions{gap:9px}
+.vy-full[data-salon=true] .studio-title-actions .salon-more{
+  width:44px;height:44px;border-radius:50%;background:rgb(255 255 255 / .12);
+  border:1px solid #ffffff30;box-shadow:inset 0 .5px 0 #ffffff4c;
+}
+.vy-full[data-salon=true] .studio-controls .studio-current-lyric{
+  order:0;text-align:left;height:28px;min-height:28px;margin-top:26px;
+  font-size:17px;font-weight:550;color:var(--salon-ink-tint);
+}
+.vy-full[data-salon=true] .studio-controls .studio-current-lyric>div{text-align:left}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-time {
+  display:grid;grid-template-columns:1fr 1fr;grid-template-rows:18px 15px;
+  height:auto;gap:2px 0;margin-top:15px;align-items:center;position:relative;inset:auto;
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-time input {
+  grid-area:1/1/2/3;width:100%;height:20px;border-block:6px solid transparent;
+  border-radius:1000px;color:var(--salon-ink-tint);
+  background:linear-gradient(90deg,var(--salon-ink-tint) var(--progress,0%),rgb(255 255 255 / .22) 0);
+  background-clip:content-box;opacity:1;
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-time span:first-child{
+  grid-area:2/1;text-align:left;color:var(--salon-ink-tint2);font-size:12px
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-time span:last-child{
+  grid-area:2/2;text-align:right;color:#ffffffe5;font-size:12px
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-time input::-webkit-slider-thumb{
+  width:12px;height:12px;background:#fff;border-radius:50%;box-shadow:0 1px 8px #0002
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-transport {
+  order:2;display:grid;grid-template-columns:1fr 1fr 1fr;width:100%;max-width:none;
+  align-items:center;justify-items:center;justify-content:space-between;gap:20px;
+  margin:0;
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-transport button {
+  display:grid;place-items:center;width:66px;height:66px;
+  border:0;background:transparent;box-shadow:none;backdrop-filter:none;border-radius:20px;
+  color:white;opacity:1;
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-transport .vy-play{
+  width:78px;height:78px;background:transparent;border:0;box-shadow:none;color:#fff;
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-transport svg[data-vy-transport-glyph]{
+  width:46px;height:46px;max-width:none;
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-transport .vy-play svg[data-vy-transport-glyph]{
+  width:53px;height:53px;max-width:none;
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-transport button:enabled:hover{background:#ffffff09}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-transport button:disabled{opacity:.35}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .studio-direct-volume{
+  order:3;display:grid;grid-template-columns:24px minmax(0,1fr) 24px;align-items:center;
+  gap:13px;margin:0;width:100%;max-width:none;height:34px;color:var(--salon-ink-tint2);
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .studio-direct-volume .studio-mute{
+  color:inherit;width:28px;height:28px
+}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .studio-direct-volume svg{width:21px;height:21px}
+.vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .studio-level{
+  height:20px;border-block-width:6px;border-radius:1000px;
+  background:linear-gradient(90deg,var(--salon-ink-tint2) var(--level,0%),#ffffff30 0);background-clip:content-box
+}
+.salon-footer{
+  order:4;display:flex;justify-content:space-between;align-items:center;gap:16px;
+  padding-top:14px;border-top:1px solid #ffffff14;
+}
+.salon-behavior{
+  display:flex;align-items:center;isolation:isolate;position:relative;gap:1px;
+  padding:4px;border-radius:1000px;border:1px solid #ffffff30;
+  background:rgb(255 255 255 / .09);backdrop-filter:blur(16px) saturate(155%);
+  box-shadow:inset 0 .5px 0 #ffffff50;
+}
+.salon-behavior button{
+  display:grid;place-items:center;width:48px;height:38px;border-radius:1000px;
+  color:#ffffffb8;background:none;position:relative;border:0;
+}
+.salon-behavior button svg{width:22px!important;height:22px!important}
+.salon-behavior button:is(:hover,[aria-pressed=true]){background:#ffffff20;color:var(--salon-ink-tint)}
+.salon-queue-toggle{
+  display:flex;align-items:center;gap:9px;justify-content:center;
+  color:#ffffffda;padding:11px 3px;border-radius:10px;font-size:14px;font-weight:600;
+}
+.salon-queue-toggle svg{width:22px!important;height:22px!important;flex:none}
+.salon-queue-toggle[aria-pressed=true]{color:var(--salon-ink-tint)}
+.salon-window-tools {
+  position:absolute;z-index:8;inset:22px 26px auto;display:flex;align-items:center;justify-content:space-between;pointer-events:none;
+}
+.salon-window-tools>button {
+  pointer-events:auto;display:grid;place-items:center;height:42px;width:42px;
+  color:#ffffffdf;background:rgb(10 15 24 / .14);border:1px solid #ffffff26;border-radius:50%;
+  backdrop-filter:blur(14px) saturate(150%);box-shadow:inset 0 .5px 0 #ffffff42;
+}
+.salon-window-tools svg{height:20px;width:20px}
+.salon-window-tools>button:hover{background:#ffffff1d}
+.salon-focus-tools {
+  position:absolute;z-index:7;top:25px;right:95px;display:flex;align-items:center;gap:22px;color:white;
+}
+.vy-full[data-salon=true][data-view=lyrics][data-focus-controls=false] :is(.salon-window-tools,.salon-focus-tools){
+  visibility:hidden;opacity:0;pointer-events:none;
+}
+/* The queue is an editorial list in the same immersive field. */
+.vy-full[data-salon=true][data-view=queue]{
+  grid-template-columns:minmax(330px, .92fr) minmax(440px,1.2fr);
+  gap:clamp(40px,7vw,110px);padding:75px max(7vw,44px) 38px;
+}
+.vy-full[data-salon=true][data-view=queue] .vy-album{
+  width:min(390px,100%);max-width:none;align-self:center;margin:0;
+}
+.vy-full[data-salon=true][data-view=queue] .vy-album>.vy-poster{
+  width:min(210px,42dvh);margin-bottom:13px;border-radius:12px!important;justify-self:start;
+}
+.vy-full[data-salon=true][data-view=queue] .stage-transport-slot{display:block}
+.vy-full[data-salon=true][data-view=queue] .studio-controls[data-salon-transport=true]{gap:12px}
+.vy-full[data-salon=true][data-view=queue] .studio-controls[data-salon-transport=true] .vy-transport button{height:56px}
+.vy-full[data-salon=true][data-view=queue] .studio-controls[data-salon-transport=true] .vy-transport svg[data-vy-transport-glyph]{width:38px;height:38px}
+.vy-full[data-salon=true][data-view=queue] .studio-queue-panel{max-height:100%;height:100%;align-self:stretch}
+.vy-full[data-salon=true] .studio-queue-heading h2{font-size:34px;letter-spacing:-.03em;font-weight:650}
+.salon-queue-status{display:flex;align-items:center;gap:15px;padding:12px 6px 22px;border-bottom:1px solid #ffffff1c;margin-bottom:6px}
+.salon-queue-status>span{font-size:31px;font-weight:600;color:var(--salon-ink-tint)}
+.salon-queue-status>div{display:grid;gap:3px}
+.salon-queue-status strong{font-size:16px;font-weight:600}
+.salon-queue-status small{font-size:13px;color:var(--salon-soft)}
+.vy-full[data-salon=true] .studio-queue-panel .track-row{height:66px;border-color:#ffffff10}
+.vy-full[data-salon=true] .studio-queue-panel .track-row .vy-cover{width:49px;height:49px;border-radius:9px}
+.vy-full[data-salon=true] .studio-queue-panel .track-row[data-current=true]{border-radius:12px;background:#ffffff13}
+.vy-full[data-salon=true] .studio-queue-panel .track-row .vy-info strong{font-size:15px}
+@media(max-height:720px) {
+  .vy-full[data-salon=true] .studio-controls[data-salon-transport=true]{gap:11px}
+  .vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-transport button{height:58px}
+  .vy-full[data-salon=true] .studio-controls[data-salon-transport=true] .vy-transport .vy-play{height:64px}
+  .vy-full[data-salon=true] .studio-controls .studio-current-lyric{margin-top:12px}
+  .salon-footer{padding-top:8px}
+  .vy-full[data-salon=true][data-view=queue]{padding-top:68px;padding-bottom:18px}
+  .vy-full[data-salon=true][data-view=queue] .vy-album>.vy-poster{width:120px}
+}
+/* Regular glass, not a neon-bordered box: a substantial rounded surface with
+   chromatic surroundings filtered through it, grouped commands and hairlines. */
+.salon-menu{
+  --salon-menu-ink:#fff;
+  width:min(326px,var(--available-width,326px));max-height:min(620px,var(--available-height,620px));
+  border-radius:28px;padding:9px;
+  background:linear-gradient(145deg,rgba(34,53,67,.55),rgba(23,33,48,.71));
+  backdrop-filter:blur(23px) saturate(155%);-webkit-backdrop-filter:blur(23px) saturate(155%);
+  box-shadow:0 26px 65px #0005,inset 0 .5px 0 #ffffff4d;
+  border:1px solid #ffffff28;
+  overflow:visible;color:var(--salon-menu-ink);
+}
+.salon-menu[data-glass-popup]:not([data-glass-off]){
+  background:transparent;border-color:transparent;backdrop-filter:none;box-shadow:none;
+  transform:none;transition:none;
+}
+.salon-menu-list {
+  width:100%;max-height:min(602px,calc(var(--available-height,620px) - 18px));
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  padding:2px 4px 4px;border-radius:21px;
+}
+.salon-menu[data-glass-ready][data-glass-tone=dark] .salon-menu-list{background:rgb(11 20 29 / .13)}
+.salon-menu[data-glass-tone=light]{--salon-menu-ink:#17202b}
+.salon-menu[data-glass-tone=light] :is(strong,span,small,button){color:inherit}
+.salon-menu[data-glass-tone=dark]{--salon-menu-ink:#fff}
+.salon-share-action{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;width:100%;height:74px;border-radius:18px;font-size:14px;font-weight:600;color:inherit}
+.salon-share-action svg{width:25px;height:25px}
+.salon-menu-rule{height:.5px;background:currentColor;opacity:.17;margin:7px 8px}
+.salon-menu-action{
+  display:flex;align-items:center;gap:14px;width:100%;min-height:46px;padding:9px 12px;
+  border-radius:12px;outline:none;color:inherit;text-align:left;
+}
+.salon-menu-action>svg{width:22px;height:22px;flex:none}
+.salon-menu-action>span:nth-child(2){display:grid;gap:3px;flex:1;min-width:0}
+.salon-menu-action strong{font-size:15px;font-weight:550;line-height:1.25}
+.salon-menu-action small{font-size:12px;opacity:.65;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:inherit}
+.salon-menu-action .studio-switch{flex:none}
+.salon-menu :is(.salon-menu-action,.salon-share-action):is(:hover,:focus-visible){background:#ffffff18}
+.salon-menu[data-glass-tone=light] :is(.salon-menu-action,.salon-share-action):is(:hover,:focus-visible){background:#00000013}
+.salon-menu-settings{padding:4px 5px}
+.salon-setting-title{display:flex;align-items:center;gap:14px;padding:7px 7px 3px;font-size:14px;font-weight:600}
+.salon-setting-title svg{width:20px;height:20px}
+.salon-menu .studio-option-segment{margin:8px 5px;border-radius:11px;padding:3px}
+.salon-menu .studio-option-segment button{height:31px;font-size:12px}
+.salon-menu .studio-volume-row{font-size:13px;padding:8px 6px}
+.salon-menu .studio-volume-row small{color:inherit;opacity:.7}
+.salon-more[data-glass-ready]{background:transparent!important;border-color:transparent!important}
+.salon-source-menu.studio-slim-menu{
+  border-radius:23px;width:min(224px,var(--available-width,224px));
+}
+.salon-source-menu .studio-source-option{min-height:42px;font-size:14px}
+.salon-source-menu .studio-source-radio-list{border-radius:17px}
+.salon-source-menu[data-glass-ready][data-glass-tone=dark] .studio-source-radio-list{background:rgb(10 18 28 / .12)}
+/* Actual dock glass has an isolated shader surface and a CSS fallback. */
+.vy-player[data-glass-host]{isolation:isolate;position:relative}
+.vy-player[data-glass-host]>canvas{pointer-events:none;grid-area:1/1}
+html[data-opaque] :is(.salon-menu,.salon-behavior,.salon-window-tools>button,.salon-source-menu){
+  background:#24262a!important;backdrop-filter:none!important
+}
+@media(prefers-reduced-motion:reduce){
+  .ambient[data-spatial=true] .ambient-field,.ambient[data-spatial=true] .ambient-field+.ambient-field{animation:none;transform:none}
+}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more){
+  .vy-full[data-salon=true] .ambient[data-spatial=true] .ambient-shade{background:rgb(0 0 0 / .68)}
+  .salon-menu,.salon-behavior,.salon-window-tools>button,.salon-source-menu{background:#24262a!important;backdrop-filter:none!important}
+}
+/* Hybrid frosted glass: retain the true composited backdrop under the optical
+   lens because DOM sampling cannot perfectly model artwork masks or content
+   behind a scrolling dock. Lenses supply the rim, native pixels supply color. */
+.vy-player[data-glass-host][data-glass-ready]{
+  background:rgb(18 25 33 / .14)!important;
+  backdrop-filter:blur(20px) saturate(175%)!important;
+  -webkit-backdrop-filter:blur(20px) saturate(175%)!important;
+  border-color:#ffffff36!important;
+  box-shadow:0 12px 32px #0003,inset 0 .5px 0 #fff4!important;
+}
+.vy-player[data-glass-host][data-glass-ready]>canvas{opacity:.34}
+.salon-behavior[data-glass-ready]{
+  background:#ffffff0c!important;
+  backdrop-filter:blur(18px) saturate(145%)!important;
+  border-color:#ffffff28!important;box-shadow:inset 0 .5px 0 #ffffff36!important;
+}
+.salon-behavior[data-glass-ready]>canvas{opacity:.32}
+.salon-menu[data-glass-ready][data-glass-tone=dark] .salon-menu-list,
+.salon-source-menu[data-glass-ready][data-glass-tone=dark] .studio-source-radio-list{background:transparent}
+.salon-menu [data-glass-card-shadow]{border-radius:28px}
+.salon-menu .studio-volume-row input{
+  appearance:none;height:18px;border-block:6px solid transparent;border-radius:999px;
+  background:linear-gradient(90deg,#ffffffbb,#ffffff30);background-clip:content-box;
+}
+.salon-menu .studio-volume-row input::-webkit-slider-thumb{appearance:none;background:white;height:12px;width:12px;border-radius:50%}
+@media(min-width:1000px) and (min-height:600px){
+  html[data-vy-theme] .vy-dialog{width:min(520px,calc(100vw - 48px));border-radius:28px;padding:26px 24px 19px;gap:17px}
+  html[data-vy-theme=dark] .vy-dialog{background:#141416ee;backdrop-filter:blur(23px) saturate(145%);border-color:#ffffff22}
+  .vy-dialog h2{font-size:29px;font-weight:670;letter-spacing:-.038em}
+  .vy-dialog h3{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.045em;margin:16px 10px 8px}
+  .vy-dialog .preference-list>:is(div,label){background:color-mix(in srgb,var(--vy-ink) 6%,transparent);padding:0 13px;min-height:49px;border-radius:11px}
+  .vy-dialog .preference-list>:is(div,label)+:is(div,label){margin-top:2px;border-top:0}
+}
+/* Keep the dock's true scene blur authoritative: the low-opacity optical
+   glaze adds depth without showing a second, sharp reconstruction of text. */
+.vy-player[data-glass-host][data-glass-ready]{
+  background:rgb(14 21 31 / .26)!important;
+  backdrop-filter:blur(25px) saturate(200%)!important;
+  -webkit-backdrop-filter:blur(25px) saturate(200%)!important;
+}
+.vy-player[data-glass-host]>canvas{grid-area:auto}
+.vy-player[data-glass-host][data-glass-ready]>canvas{opacity:.15;filter:blur(3px)}

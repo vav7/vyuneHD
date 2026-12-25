@@ -2,6 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { queryClient } from "@/lib/queryClient";
 import { api } from "@/lib/api";
 import { RailControls } from "./RailControls";
+import { useDesktopSalon } from "./motion";
+import { useQueueReorder } from "./QueueReorder";
 import { useEffect, useLayoutEffect, lazy, Suspense, useState, Fragment, useRef } from "react";
 const LongList = lazy(() => import("./LongList"));
 
@@ -14,6 +16,7 @@ import {
   X,
   ArrowUp,
   ArrowDown,
+  QueueGrip,
 } from "@/components/icons/SfIcons";
 
 import {
@@ -203,13 +206,16 @@ export function hoverWarm(track: Track) {
 export function Tracks({
   tracks, playbackTracks,
   queue = false,
-  numbered = false, initialScroll = 0, playlist = false,
+  numbered = false, initialScroll = 0, playlist = false, studioQueue=false,
 }: {
   tracks: Track[];
   playbackTracks?: Track[];
   queue?: boolean;
-  numbered?: boolean; initialScroll?: number; playlist?: boolean;
+  numbered?: boolean; initialScroll?: number; playlist?: boolean; studioQueue?:boolean;
 }) {
+  const wide=useDesktopSalon();
+  const draggable=queue&&wide;
+  const drag=useQueueReorder(draggable);
   const [removed, setRemoved] = useState<{track:Track; index:number; queue:Track[]}>();
   useLayoutEffect(() => {
     if (!removed) return;
@@ -232,18 +238,38 @@ export function Tracks({
         0,
       )
     : 0;
-  const seen = new Map<string, number>();
-  const queueKeys = queue ? tracks.map(track => {
-    const occurrence = seen.get(track.id) ?? 0;
-    seen.set(track.id, occurrence + 1);
-    return track.id + ":" + occurrence;
-  }) : undefined;
+  // Preserve the actual occurrence identity when two tracks share an id.
+  // Referentially distinct entries keep their keys even after a drag.
+  const queueIdentity=useRef<{track:Track;key:string}[]>([]);
+  const queueSerial=useRef(0);
+  const byObject=new Map<Track,number[]>(),byId=new Map<string,number[]>();
+  for(let i=queueIdentity.current.length-1;i>=0;i--){
+    const entry=queueIdentity.current[i]!;
+    const sameObject=byObject.get(entry.track)||[];sameObject.push(i);byObject.set(entry.track,sameObject);
+    const sameId=byId.get(entry.track.id)||[];sameId.push(i);byId.set(entry.track.id,sameId);
+  }
+  const used=new Set<number>();
+  const take=(indices:number[]|undefined)=>{
+    while(indices?.length){const i=indices.pop()!;if(!used.has(i)){used.add(i);return i;}}
+    return undefined;
+  };
+  const exact=queue?tracks.map(track=>take(byObject.get(track))):[];
+  const queueRows=queue?tracks.map((track,index)=>{
+    const same=exact[index]??take(byId.get(track.id));
+    if(same!==undefined)return {track,key:queueIdentity.current[same]!.key};
+    return {track,key:"queue-entry-"+queueSerial.current++};
+  }):[];
+  queueIdentity.current=queueRows;
+  const queueKeys=queue?queueRows.map(entry=>entry.key):undefined;
   const row = (t: Track, i: number) => (
     <TrackContext track={t} key={queueKeys?.[i] ?? t.id + "-" + i}>
     <div
       data-popular={numbered && !!t.playCount && t.playCount === mostPlayed}
       className="track-row"
-      {...hoverWarm(t)}
+      {...(draggable?{}:hoverWarm(t))}
+      data-queue-index={draggable?i:undefined}
+      data-queue-dragging={drag.active?.from===i?"true":undefined}
+      data-queue-target={drag.active?.to===i&&drag.active.from!==i?(i>drag.active.from?"after":"before"):undefined}
       aria-current={queue && p.index === i ? "true" : undefined}
       data-queue={queue} data-playlist={playlist}
       data-current={queue ? p.index === i : p.current?.id === t.id}
@@ -289,6 +315,7 @@ export function Tracks({
       {playlist && <span className="row-album">{typeof t.album === "string" ? t.album : t.album?.title}</span>}
       {queue && (
         <>
+          {draggable?<button type="button" className="queue-grab" aria-label={"Reorder "+t.title} title="Hold and drag, or use arrow keys" onPointerDown={event=>drag.begin(event,i)} onKeyDown={event=>drag.keyboard(event,i)} onClick={event=>{event.preventDefault();event.stopPropagation();}}><QueueGrip/></button>:null}
           <button
             aria-label="Move up"
             disabled={!i}
@@ -316,7 +343,7 @@ export function Tracks({
           p.toggleFavorite(t);
         }}
       >
-        <Star fill={p.isFavorite(t.id) ? "currentColor" : "none"} />
+        <Star selected={p.isFavorite(t.id)} />
       </button>
       <small>{formatDuration(t.duration)}</small>
       <TrackMenu track={t} />
@@ -326,9 +353,9 @@ export function Tracks({
   if (tracks.length > 40)
     return (
       <Suspense fallback={<p>Loading tracks…</p>}>
-        {undo}
+        {undo}{draggable&&<span className="sr-only" role="status">{drag.announcement}</span>}
         <LongList
-          initialScroll={initialScroll} height={playlist || queue ? 48 : 50}
+          initialScroll={initialScroll} height={queue&&studioQueue?66:playlist || queue ? 48 : 50}
           keys={queueKeys} count={tracks.length}
           row={(i) => row(tracks[i], i)}
         />
@@ -336,7 +363,7 @@ export function Tracks({
     );
   return (
     <>
-      {undo}
+      {undo}{draggable&&<span className="sr-only" role="status">{drag.announcement}</span>}
       <div className="vy-list" ref={list}>
         {tracks.map(row)}
       </div>

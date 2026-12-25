@@ -9,11 +9,12 @@ import {
   Settings,
   VyuneMark,
 } from "@/components/icons/SfIcons";
+import { DesktopSurfaceGlass } from "./OpticalGlass";
 import { Dialog } from "@base-ui/react/dialog";
 import { Switch as Toggle } from "@base-ui/react/switch";
 declare const __VY_BUILD__: string;
 function Switch({label,checked,onChange}:{label:string;checked:boolean;onChange:(checked:boolean)=>void}) {
-  return <label>{label}<Toggle.Root className="setting-switch" checked={checked} onCheckedChange={onChange}><Toggle.Thumb /></Toggle.Root></label>;
+  return <label>{label}<Toggle.Root aria-label={label} className="setting-switch" checked={checked} onCheckedChange={onChange}><Toggle.Thumb /></Toggle.Root></label>;
 }
 import { playerStore as player } from "@/store/player";
 import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
@@ -97,7 +98,7 @@ export function Chrome({ path, go }: ChromeProps) {
                   go(link.value);
                 }}>
                 {selected === link.value && <motion.span layoutId="navigation-selection" data-glass-highlight="" />}
-                {link.icon}<span>{link.label}</span>
+                {link.value==="/favorites"?<Star selected={selected===link.value}/>:link.icon}<span>{link.label}</span>
               </a>
             ))}
           </div>
@@ -109,8 +110,8 @@ export function Chrome({ path, go }: ChromeProps) {
             </Dialog.Trigger>
             <Dialog.Portal>
             <Dialog.Backdrop className="settings-dim"/>
-            <Dialog.Popup className="vy-dialog">
-              <Dialog.Title>Player settings</Dialog.Title>
+            <Dialog.Popup data-glass-host className="vy-dialog shared-salon-surface">
+              <DesktopSurfaceGlass/><Dialog.Title>Player settings</Dialog.Title>
               <div className="preference-list">
                 <h3>Appearance</h3>
                 <Switch

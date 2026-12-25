@@ -175,6 +175,12 @@ export type GlassLens = {
     /** Saturation of what shows through [1]; × the frost at the rim [1]. */
     saturation?: number
     frostEdge?: number
+    /** Per-pixel optical layer opacity over a real compositor backdrop.
+     *  The center stays translucent; the dense rim keeps the refracted light.
+     *  Band width is measured in CSS pixels, not normalized shape units. */
+    lensMix?: { core: number; rim: number; band: number }
+    /** Spatial diffusion of local vs surrounding scene, in CSS px. */
+    sceneMesh?: { amount: number; local: number; broad: number; contrast: number; exposure: number }
   }
   /** Rim light leans towards the cursor. */
   cursorLight: boolean
@@ -982,6 +988,10 @@ uniform float uFrostEdge, uSaturation, uBendCurve, uEdgeBand;
 uniform vec2 uRadial;
 uniform vec4 uBezel;
 uniform float uBezelShine;
+// Core/rim compositing density and physical CSS-pixel band depth.
+uniform vec3 uLensMix;
+uniform vec4 uSceneMesh; // amount, local radius, broad radius, local contrast
+uniform float uSceneExposure;
 uniform vec4 uGlow;
 uniform vec2 uGlowHalo;
 uniform float uGlowBlob;
@@ -1508,6 +1518,25 @@ void main() {
     } else {
       glass = bent(at, bend, split, lod);
     }
+    // Multi-scale scene diffusion. The extended scene texture includes real
+    // content outside the lens, including gaps between cards. Two different
+    // apertures preserve the local hue/shadow structure without sharp text.
+    // This operates in the optical pass, not on a fixed color overlay.
+    if (!pre && uSceneMesh.x > 0.0 && uReach > 0.0) {
+      vec2 sceneAt = at + bend * 0.35;
+      float detailRadius = max(1.0, uSceneMesh.y) * uCssPx;
+      float ambientRadius = max(uSceneMesh.y, uSceneMesh.z) * uCssPx;
+      vec2 offset = vec2(detailRadius * 0.36, 0.0);
+      vec3 localScene = around(sceneAt, detailRadius) * 0.5
+        + (around(sceneAt + offset, detailRadius) + around(sceneAt - offset, detailRadius)
+        + around(sceneAt + offset.yx, detailRadius) + around(sceneAt - offset.yx, detailRadius)) * 0.125;
+      vec3 ambientScene = around(sceneAt, ambientRadius);
+      vec3 chromaticMesh = mix(ambientScene, localScene, 0.74)
+        + (localScene - ambientScene) * uSceneMesh.w;
+      // Neutral exposure only: hue is always derived from scene pixels.
+      chromaticMesh = clamp(chromaticMesh * uSceneExposure + vec3(0.022), 0.0, 1.0);
+      glass = mix(glass, chromaticMesh, uSceneMesh.x);
+    }
     // Vibrancy: what shows through, more (or less) saturated; a blob's own glass has its own.
     float vivid = mix(uSaturation, uBlobLook.w, own);
     if (vivid != 1.0) glass = max(mix(vec3(dot(glass, vec3(0.2126, 0.7152, 0.0722))), glass, vivid), 0.0);
@@ -1676,7 +1705,17 @@ void main() {
   }
   // ...and the line of a blob with its own glass, in its own shade.
   glass = mix(glass, vec3(uBlobLine.w), smoothstep(-uBlobLine.x - aa, -uBlobLine.x + aa, dist) * uBlobLine.y * own);
-  vec4 col = mix(outsideCol, vec4(clamp(glass, 0.0, 1.0), 1.0), mask * cover);
+  // Vyune's composited lens: independently blend the real optical shader
+  // into native scene blur. The center avoids ghosted raster labels while
+  // a short, physically measured edge band carries concentrated refraction.
+  // The default [1,1,0] preserves all existing glass controls.
+  float opticAlpha = 1.0;
+  if (uTextured > 0.5 && uLensMix.z > 0.0) {
+    float inPx = max(0.0, -dist / max(uCssPx, 1e-4));
+    float meniscus = 1.0 - smoothstep(0.0, uLensMix.z, inPx);
+    opticAlpha = mix(uLensMix.x, uLensMix.y, meniscus);
+  }
+  vec4 col = mix(outsideCol, vec4(clamp(glass, 0.0, 1.0) * opticAlpha, opticAlpha), mask * cover);
   // Front layer (selected labels) sits on the frosted pill and fades as the lens clears.
   vec4 fg = texture(uFront, gl_FragCoord.xy / uSize) * mask * cover * uFrost * step(0.5, uTextured);
   outColor = fg + col * (1.0 - fg.a);
@@ -2920,6 +2959,10 @@ function createEngine(): GlassEngine | null {
     set('uEdgeBand', 0.35 * Math.max(0.05, k.bendDepth ?? 1))
     set('uSaturation', Math.max(0, k.saturation ?? 1))
     set('uFrostEdge', Math.max(0.05, k.frostEdge ?? 1))
+    set('uLensMix', clamp(k.lensMix?.core ?? 1), clamp(k.lensMix?.rim ?? 1), Math.max(0, k.lensMix?.band ?? 0))
+    const mesh = k.sceneMesh
+    set('uSceneMesh', clamp(mesh?.amount ?? 0), Math.max(1, mesh?.local ?? 12), Math.max(1, mesh?.broad ?? 36), Math.max(0, Math.min(1, mesh?.contrast ?? 0)))
+    set('uSceneExposure', Math.max(0, Math.min(1.5, mesh?.exposure ?? 1)))
     set('uShadow', m.shadow * m.strength)
     set('uShadowSoft', m.shadowSoftness)
     set('uShadowOffset', m.shadowOffset)

@@ -14,6 +14,7 @@ import {
 import { playerStore as p } from "@/store/player";
 import type { Track } from "@/lib/types";
 import { go } from "./Music";
+import { DesktopSurfaceGlass } from "./OpticalGlass";
 function Actions({ track: t }: { track: Track }) {
   const artistUrl = artistLink(t.artistIds?.[0], t.artists[0] || "");
   return (
@@ -79,8 +80,8 @@ export default function TrackMenu({track}: {track: Track}) {
     <Menu.Trigger aria-label="More options" className="vy-more"><Ellipsis /></Menu.Trigger>
     <Menu.Portal>
       <Menu.Positioner className="menu-anchor" align="end" sideOffset={6}>
-        <Menu.Popup className="song-menu" aria-label="Player options">
-          <Actions track={track}/>
+        <Menu.Popup data-glass-host className="song-menu shared-salon-surface" aria-label="Player options">
+          <DesktopSurfaceGlass/><Actions track={track}/>
         </Menu.Popup>
       </Menu.Positioner>
     </Menu.Portal>
@@ -92,8 +93,8 @@ export function TrackContext({track, children}: {track: Track; children: ReactEl
     <ContextMenu.Trigger render={children} />
     <ContextMenu.Portal>
       <ContextMenu.Positioner className="menu-anchor">
-        <ContextMenu.Popup className="song-menu" aria-label="Track actions">
-          <Actions track={track}/>
+        <ContextMenu.Popup data-glass-host className="song-menu shared-salon-surface" aria-label="Track actions">
+          <DesktopSurfaceGlass/><Actions track={track}/>
         </ContextMenu.Popup>
       </ContextMenu.Positioner>
     </ContextMenu.Portal>

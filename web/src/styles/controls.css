@@ -116,29 +116,6 @@
   line-height: 1.25;
   letter-spacing: -0.012em;
 }
-.cover-preview { display: none; }
-@media (hover: hover) and (min-width: 900px) {
-  .mini-credit .vy-info { position: relative; }
-  .mini-credit .vy-info:is(:hover, :focus-visible) .cover-preview {
-    display: grid;
-    position: absolute;
-    bottom: calc(100% + 22px);
-    left: 50%;
-    transform: translateX(-50%);
-    width: min(242px, 45vh);
-    padding: 10px 10px 16px;
-    background: rgba(var(--glass-rgb), .78);
-    backdrop-filter: blur(32px) saturate(150%);
-    border-radius: 22px;
-    box-shadow: 0 16px 50px #0003, inset 0 0 0 1px #ffffff26;
-    pointer-events: none;
-    text-align: center;
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .vy-player .vy-now .cover-preview .vy-cover {
-    width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; margin-bottom: 12px;
-  }
-}
 .mini-credit .vy-info {
   display: grid;
   place-items: center;

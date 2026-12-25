@@ -69,6 +69,7 @@ export interface Playlist {
 export interface GenreCategory {
   label: string;
   params: string;
+  thumb?: string | null;
 }
 
 export interface DiscoItem extends Card {
@@ -132,6 +133,8 @@ export interface LyricsLine {
 
 export interface LyricsPrimary {
   source: string;
+  /** Registry ID of the sheet actually returned by the resolver. */
+  providerId?: string;
   lines: LyricsLine[];
   isWordSynced: boolean;
   /** Words only, with line times spread over the song by length: nothing better exists. */
@@ -144,6 +147,7 @@ export interface LyricsPrimary {
 export interface LyricsResult {
   isrc?: string;
   available?: {id:string; label:string; sync:'syllable'|'word'|'line'|'plain'}[];
+  providers?: {id:string;label:string;configured:boolean}[];
   ttml?:string;
   status: 'ok' | 'none';
   /** The server answered with its first sheet and is still hunting for word timing. */

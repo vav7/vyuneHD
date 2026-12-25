@@ -18,3 +18,17 @@
 @import "./styles/polish.css";
 @import "./styles/interface.css";
 @import "./styles/transport.css";
+
+@import "./styles/studio-player.css";
+@import "./styles/desktop-salon.css";
+@import "./styles/salon-polish.css";
+
+@import "./styles/salon-crystal.css";
+
+@import "./styles/salon-prism.css";
+
+@import "./styles/salon-lens.css";
+
+@import "./styles/salon-editorial.css";
+
+@import "./styles/salon-mesh.css";

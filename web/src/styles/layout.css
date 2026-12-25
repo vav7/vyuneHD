@@ -176,9 +176,10 @@ button:disabled {
   position: relative;
   isolation: isolate;
   --glass-rgb: 30, 30, 30;
+  --vy-soft: #c9c9c9;
 }
-html[data-vy-theme="light"] .mc-frame { --glass-rgb: 255, 255, 255; }
-.mc-frame > .vy-nav { background:var(--sidebar) }
+html[data-vy-theme="light"] .mc-frame { --glass-rgb: 255, 255, 255; --vy-soft: #666; }
+.mc-frame > .vy-nav { background:color-mix(in srgb,var(--sidebar) 48%,transparent);backdrop-filter:blur(26px) saturate(135%); }
 @media (max-width:639px) {
   .mc-frame > .vy-nav {
     background: linear-gradient(var(--vy-base) 64%, transparent);

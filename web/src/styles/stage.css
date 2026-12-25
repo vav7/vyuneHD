@@ -1,7 +1,36 @@
+/* Chromatic light is part of the scene, not a glass panel.
+   Two bounded, compositor-only fields crossfade on artwork changes. */
 .ambient,.ambient-field {position:absolute;inset:0;pointer-events:none}
-.ambient {z-index:-1;background:#202020;overflow:hidden}
-.ambient-field + .ambient-field {animation:field-enter .48s ease-out}
-@keyframes field-enter {from {opacity:0}}
+.ambient {z-index:-1;background:#141416;overflow:hidden;isolation:isolate}
+.ambient-field {
+  inset:-19%;
+  transform:translate3d(-2%,1%,0) scale(1.10) rotate(-4deg);
+  animation:ambient-drift 21s cubic-bezier(.42,0,.58,1) infinite alternate;
+}
+.ambient-field + .ambient-field {animation:field-enter 1.05s cubic-bezier(.22,1,.36,1),ambient-drift 21s cubic-bezier(.42,0,.58,1) infinite alternate}
+@keyframes field-enter {from {opacity:0} to {opacity:1}}
+@keyframes ambient-drift {
+  0% {transform:translate3d(-3%,1%,0) scale(1.10) rotate(-5deg)}
+  48% {transform:translate3d(2%,-4%,0) scale(1.17) rotate(5deg)}
+  100% {transform:translate3d(4%,3%,0) scale(1.12) rotate(9deg)}
+}
+.ambient-shade {position:absolute;inset:0;}
+.ambient[data-scope="library"] .ambient-shade {
+  /* Keep the catalog readable even with bright cover art on compact screens. */
+  background:linear-gradient(165deg,#111114ed 0%,#101014ac 29%,#101014de 62%,#101014f2);
+}
+.ambient[data-scope="stage"] .ambient-shade {
+  background:linear-gradient(120deg,#05070910 0%,#0608100a 30%,#08091150 61%,#0809118f 100%);
+}
+@media(max-width:850px) {
+  .ambient[data-scope="stage"] .ambient-shade {background:linear-gradient(180deg,#08091125,#08091112 30%,#08091172 78%,#0809118f);}
+}
+html[data-vy-theme="light"] .ambient[data-scope="library"] .ambient-shade {background:#ffffffe0}
+.mc-frame[inert] .ambient-field {animation-play-state:paused}
+.ambient[data-has-art="false"] .ambient-field {animation:none;transform:none}
+@media(prefers-reduced-motion:reduce) {
+  .ambient-field,.ambient-field + .ambient-field {animation:none;transform:none}
+}
 .mc-col-page:has(.vy-detail) {
   isolation: isolate;
 }
@@ -143,10 +172,7 @@ button.vy-more:hover {
   box-shadow: none;
   color: inherit;
 }
-.vy-player .vy-actions button:enabled:hover,
-.vy-full header > button:hover {
-  background: #8883;
-}
+.vy-full header > button:hover { background: #fff1; }
 .vy-player .vy-actions button svg {
   width: var(--glyph);
   height: var(--glyph);

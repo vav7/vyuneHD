@@ -9,11 +9,15 @@ import {
   useRef,
   useState,
 } from "react";
-import { useReducedMotion, useIsPresent, AnimatePresence, motion, MotionConfig, LayoutGroup } from "motion/react";
-import X from "framework7-icons/react/esm/Xmark.js";
+import { useReducedMotion, useIsPresent, AnimatePresence, LazyMotion, MotionConfig, LayoutGroup } from "motion/react";
+import * as motion from "motion/react-m";
+import { X } from "@/components/icons/SfIcons";
 import { GlassButton } from "@/experience/Glass";
 
-import { usePlayer } from "@/store/player";
+import { usePlayer, trackArtwork } from "@/store/player";
+import { Ambient } from "./experience/Ambient";
+import { useArtworkColor } from "@/lib/artworkColor";
+import { useDesktopSalon } from "./experience/motion";
 
 const Catalog = lazy(() => import("./experience/Catalog").then(m => ({ default: m.Catalog })));
 import { go } from "./experience/navigate";
@@ -22,6 +26,7 @@ const Lyrics = lazy(() =>
   import("./experience/Lyrics").then((m) => ({ default: m.Lyrics })),
 );
 import { PanelContext, type Panel } from "./experience/panel";
+const loadAnimations = () => import("./experience/animationFeatures").then(m => m.default);
 const importStage = () => import("./experience/PlayerStage");
 const LazyStage = lazy(importStage);
 let warmedStage: Awaited<ReturnType<typeof importStage>>["default"] | undefined;
@@ -55,6 +60,7 @@ export default function App() {
     return () => query.removeEventListener("change",change);
   }, []);
   const track = p.current;
+  const libraryPalette=useArtworkColor(track?trackArtwork(track):null)?.palette;
 
   const [lyrics, setLyrics] = useState(
     () => localStorage.getItem("vy-view") === "lyrics",
@@ -66,6 +72,7 @@ export default function App() {
   }
   const path = url.split("?")[0];
   const full = !!track && p.fullscreen;
+  const desktopSalon=useDesktopSalon();
   const reduced = useReducedMotion();
   const [stageCycle, setStageCycle] = useState(0);
   const stageOpen = useRef(full);
@@ -100,7 +107,7 @@ export default function App() {
       if (
         e.key === "Escape" &&
         !e.defaultPrevented &&
-        !document.querySelector("[role=menu],.more-sheet,.vy-dialog:not(dialog),dialog[open]")
+        !document.querySelector("[role=menu],.more-sheet,.studio-options-popup,.vy-dialog:not(dialog),dialog[open]")
       ) {
         if (p.fullscreen) {
           e.preventDefault();
@@ -195,7 +202,8 @@ export default function App() {
       reducedMotion="user"
       transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
     >
-      <LayoutGroup>
+      <LazyMotion features={loadAnimations}>
+        <LayoutGroup>
         <PanelContext.Provider
           value={{
             view,
@@ -207,7 +215,8 @@ export default function App() {
                 : setPanel((old) => (old === next ? null : next)),
           }}
         >
-          <div className="mc-frame" style={{ "--queue-width": queueWidth + "px" } as React.CSSProperties} inert={full}>
+          <div className="mc-frame" style={{ "--queue-width": queueWidth + "px", "--crystal-hue-a":libraryPalette?.[0], "--crystal-hue-b":libraryPalette?.[1] } as React.CSSProperties} inert={full}>
+            <Ambient scope="library" src={track ? trackArtwork(track) : null} spatial={desktopSalon} active={!full}/>
             <div id="artist-plane" aria-hidden="true" />
             <Suspense
               fallback={
@@ -237,9 +246,10 @@ export default function App() {
                     if (panel === "up-next" && event.target instanceof HTMLElement && event.target.matches(".vy-list"))
                       queueScroll.current = event.target.scrollTop;
                   }}
-                  initial={phone ? { y:"110%" } : { x:"110%" }}
-                  animate={{x:0,y:0}}
-                  exit={{x:phone ? 0 : "110%", y:phone ? "110%" : 0, pointerEvents:"none"}} transition={{duration: .25}}
+                  initial={reduced?false:phone?{y:"110%"}:{opacity:0}}
+                  animate={phone?{y:0}:{opacity:1}}
+                  exit={phone?{y:"110%",pointerEvents:"none"}:{opacity:0,pointerEvents:"none"}}
+                  transition={{duration:reduced?0:phone?.25:.16}}
                 >
                   {panel === "up-next" && !phone && (
                     <div role="separator" tabIndex={0} aria-label="Resize Up next"
@@ -319,7 +329,8 @@ export default function App() {
             document.body,
           )}
         </PanelContext.Provider>
-      </LayoutGroup>
+        </LayoutGroup>
+      </LazyMotion>
     </MotionConfig>
   );
 }

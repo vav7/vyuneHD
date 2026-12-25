@@ -1,0 +1,144 @@
+/* Salon Prism — a single, physically shaped material layer over real scene
+   pixels. The WebGL renderer contributes refraction; CSS keeps the lens
+   beautiful and usable before WebGL loads or when it is unavailable. */
+@media(min-width:1000px) and (min-height:600px) {
+  html:not([data-opaque]) .mc-frame .vy-player[data-glass-host],
+  html:not([data-opaque]) .mc-frame .vy-player[data-glass-host][data-glass-ready] {
+    /* Restrained face tint, clearer center, softly curved end reflections. */
+    background:
+      radial-gradient(ellipse at 0% 48%,#dcecff23,transparent 15%),
+      radial-gradient(ellipse at 100% 51%,#eff5ff20,transparent 15%),
+      radial-gradient(ellipse at 16% 115%,color-mix(in srgb,var(--crystal-hue-a,#adc7dc) 13%,transparent),transparent 55%),
+      radial-gradient(ellipse at 88% -35%,color-mix(in srgb,var(--crystal-hue-b,#a8a3bc) 14%,transparent),transparent 60%),
+      linear-gradient(180deg,#ffffff18,#ffffff05 37%,transparent 64%,#ffffff0c),
+      rgb(12 17 27 / .27)!important;
+    backdrop-filter:blur(17px) saturate(168%) brightness(.86)!important;
+    border:1px solid transparent!important;
+    box-shadow:0 10px 26px #02040e42,0 2px 5px #0004,inset 0 0 0 .5px #ffffff18,
+      inset 0 2px 3px #ffffff25,inset 0 -3px 5px #050b2029!important;
+    border-radius:999px;
+  }
+  html[data-vy-theme=light]:not([data-opaque]) .mc-frame .vy-player[data-glass-host] {
+    background:radial-gradient(ellipse at 0% 48%,#ffffff87,transparent 19%),
+      radial-gradient(ellipse at 100% 49%,#ffffff70,transparent 19%),
+      linear-gradient(180deg,#ffffff60,#ffffff1f 45%,#ffffff32),
+      rgb(245 248 255 / .58)!important;
+    backdrop-filter:blur(17px) saturate(145%) brightness(1.03)!important;
+    border-color:transparent!important;
+    box-shadow:0 9px 24px #1524422b,0 2px 4px #18203514,inset 0 0 0 .5px #ffffffae,
+      inset 0 2px 4px #fff9,inset 0 -2px 4px #a0b4cf20!important;
+  }
+  /* The optical renderer supplies genuine refraction, without an opaque
+     duplicate of text and album cards. Native scene blur remains primary. */
+  html:not([data-opaque]) .mc-frame .vy-player[data-glass-ready]>canvas {
+    opacity:.33;filter:blur(.6px);
+  }
+  /* Two distinct reflections: an inner, soft beveled trough and a fine,
+     directionally lit outer meniscus. Never an even white outline. */
+  html:not([data-opaque]) .mc-frame .vy-player::before {
+    content:"";position:absolute;inset:2px;border-radius:inherit;pointer-events:none;z-index:-1;
+    background:linear-gradient(180deg,#ffffff24,transparent 24%,transparent 70%,#ffffff0b),
+      radial-gradient(ellipse at 13% 0%,#ffffff32,transparent 40%),
+      radial-gradient(ellipse at 90% 110%,#c0dcff21,transparent 40%);
+    mask-image:none;
+    box-shadow:inset 0 1px 2px #ffffff2b,inset 0 -1px 2px #ffffff11;
+  }
+  html:not([data-opaque]) .mc-frame .vy-player::after {
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:3;
+    padding:1.25px;
+    background:conic-gradient(from 270deg at 50% 50%,
+      #ffffff7d 0deg,#e6f3ffaa 38deg,#ffffff49 76deg,#ffffff18 132deg,
+      #b5d4ef7a 180deg,#ffffffa8 216deg,#ffffff3c 268deg,#ffffff14 316deg,#ffffff7d 360deg);
+    mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+    mask-composite:exclude;
+    opacity:.85;
+  }
+  html[data-vy-theme=dark]:not([data-opaque]) .vy-player .mini-meta {
+    text-shadow:0 1px 3px #0008;
+  }
+  html[data-vy-theme=dark]:not([data-opaque]) .vy-player .mini-meta strong {
+    color:#fff;
+  }
+  /* The actual song cover remains a legible square. A symmetric feather
+     on BOTH axes produces a stronger corner falloff (alpha multiplication),
+     while a separately diffused copy connects the edge colors to the mesh. */
+  .vy-full[data-salon=true][data-view=art] .salon-art-halo {
+    transform:translateY(-50%) scale(1.39);
+    opacity:.70;filter:none;overflow:hidden;
+    mask-image:radial-gradient(ellipse at center,#000 24%,#000c 44%,#0004 61%,transparent 77%);
+  }
+  .vy-full[data-salon=true][data-view=art] .salon-art-halo img {
+    display:block;width:100%;height:100%;object-fit:cover;
+    filter:blur(63px) saturate(125%);transform:scale(1.13);
+  }
+  html:not([data-opaque]) .vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster {
+    /* Same optical curve at all four edges, not just on the right. */
+    mask-image:
+      linear-gradient(90deg,transparent 0%,#0003 2.5%,#000b 6%,#000f 12%,#000f 88%,#000b 94%,#0003 97.5%,transparent 100%),
+      linear-gradient(180deg,transparent 0%,#0003 2.5%,#000b 6%,#000f 12%,#000f 88%,#000b 94%,#0003 97.5%,transparent 100%);
+    mask-composite:intersect;
+    border-radius:0!important;
+    box-shadow:none!important;
+  }
+  /* One capsule, two independently accessible targets. Each half rises
+     into its own rounded selection lens only when pressed or selected. */
+  .vy-full[data-salon=true] .salon-lyric-tools{gap:0}
+  .prism-lyrics-module {
+    display:grid;justify-items:center;gap:6px;width:124px;min-width:0;
+  }
+  .salon-lyric-tools .prism-lyrics-capsule,
+  .salon-lyric-tools .prism-lyrics-capsule[data-glass-ready] {
+    position:relative;isolation:isolate;display:flex;align-items:center;justify-content:center;
+    gap:2px;padding:3px;width:100px;height:48px;border-radius:999px;
+    background:linear-gradient(168deg,#ffffff23,#ffffff0a 52%,#ffffff15)!important;
+    border:1px solid #ffffff37!important;backdrop-filter:blur(17px) saturate(160%)!important;
+    box-shadow:0 5px 15px #07091429,inset 0 1px 1px #ffffff64,inset 0 -1px 1px #ffffff24!important;
+  }
+  .prism-lyrics-capsule[data-glass-ready]>canvas{opacity:.34}
+  .prism-lyrics-capsule::after{
+    content:"";position:absolute;left:50%;top:13px;bottom:13px;width:1px;
+    background:linear-gradient(transparent,#ffffff2e,transparent);pointer-events:none;
+  }
+  .salon-lyric-tools .prism-lyrics-capsule :is(.salon-lyric-toggle,.salon-provider-trigger) {
+    width:44px;height:40px;min-width:44px;max-width:44px;padding:0;
+    background:transparent!important;backdrop-filter:none!important;
+    border:1px solid transparent!important;box-shadow:none!important;border-radius:999px!important;
+    color:#ffffffe7;transition:background-color .16s ease,scale .16s ease;
+  }
+  .salon-lyric-tools .prism-lyrics-capsule :is(.salon-lyric-toggle,.salon-provider-trigger) svg{width:22px;height:22px}
+  .salon-lyric-tools .prism-lyrics-capsule :is(.salon-lyric-toggle,.salon-provider-trigger):is(:focus-visible,:hover,:active,[aria-pressed=true],[aria-expanded=true]){
+    background:linear-gradient(155deg,#ffffff38,#ffffff12)!important;
+    border-color:#ffffff30!important;
+    box-shadow:inset 0 1px 1px #ffffff48,0 2px 7px #0002!important;
+    color:#fff;
+  }
+  .salon-lyric-tools .prism-lyrics-capsule :is(.salon-lyric-toggle,.salon-provider-trigger):active{scale:.94}
+  .salon-lyric-tools .prism-lyrics-capsule .salon-provider-trigger:disabled{opacity:.47}
+  .prism-lyrics-module .crystal-active-provider{
+    max-width:124px;text-align:center;line-height:1.3;font-size:11px;
+    font-weight:550;letter-spacing:.003em;color:#ffffffe0;
+  }
+  /* Center relative to the usable content column (including the inspector),
+     not the whole browser window behind the sidebar. The autocomplete
+     positioner is centered on that same actual form. */
+  [data-search-scroll] form.vy-query{
+    width:min(500px,100%);margin:0 auto 20px;
+    background:linear-gradient(170deg,#ffffff0c,transparent),color-mix(in srgb,var(--vy-ink) 7%,transparent);
+  }
+  [data-search-scroll] form.vy-query:focus-within{
+    box-shadow:0 4px 18px #0002,inset 0 1px 0 #ffffff25,0 0 0 1px #ffffff10;
+  }
+}
+/* Preserve accessibility appearance and keyboard focus. */
+html[data-opaque] .salon-lyric-tools .prism-lyrics-capsule{
+  background:#24262a!important;backdrop-filter:none!important;box-shadow:none!important;border:1px solid #ffffff64!important;
+}
+html[data-opaque] .salon-lyric-tools .prism-lyrics-capsule :is(.salon-lyric-toggle,.salon-provider-trigger):is([aria-pressed=true],[aria-expanded=true],:focus-visible){
+  background:#52565d!important;border-color:#ffffff80!important;
+}
+@media (prefers-reduced-motion:reduce){.prism-lyrics-capsule button{transition:none!important}}
+@media(prefers-reduced-transparency:reduce),(prefers-contrast:more),(forced-colors:active){
+  html .salon-lyric-tools .prism-lyrics-capsule{background:#24262a!important;backdrop-filter:none!important;box-shadow:none!important;}
+  html .mc-frame .vy-player::before,html .mc-frame .vy-player::after{display:none}
+  html .vy-full[data-salon=true][data-view=art] .vy-album>.vy-poster{mask-image:none!important}
+}

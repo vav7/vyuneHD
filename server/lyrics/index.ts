@@ -13,6 +13,7 @@ import { toTtml } from './toTtml.ts';
 import { deezerRecording, recordingCode } from '../catalog.ts';
 import { withTimeout } from '../cache.ts';
 import { availableSources, answers, book, BUDGET, fetchLyrics } from './engine.ts';
+import { PROVIDERS } from "./providers/index.ts";
 
 const text = (c, name) => String(c.req.query(name) || '').trim();
 
@@ -49,7 +50,9 @@ export function registerLyricsRoutes(app) {
         null,
       );
       const out = { ...(result || { status: 'none', alternates: [], negative: true, ...(source && { reason: 'source', source }) }),
-        isrc: params.isrc, available: isLive ? (result ? [{ id:'yt', label: result.primary.source, sync:'line' }] : []) : availableSources(params) };
+        isrc: params.isrc,
+        providers:(isLive?PROVIDERS.filter(p=>p.id==="yt"):PROVIDERS).map(p=>({id:p.id,label:p.label,configured:p.id!=="musixmatch"||!!process.env.MUSIXMATCH_API_KEY})),
+        available: isLive ? (result ? [{ id:'yt', label: result.primary.source, sync:'line' }] : []) : availableSources(params) };
       // A named provider with nothing for this song is not the same as no provider having anything:
       // the panel says so and offers the engine's best answer instead of an empty column.
       if(text(c,'format')==='ttml'){

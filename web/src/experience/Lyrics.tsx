@@ -158,7 +158,7 @@ function LyricsView({ track }: { track: Track }) {
       <p role="status">
         {exactCaptions(track)
           ? "No timed captions for this performance."
-          : "No lyrics from this source. Try Automatic."}
+          : "No lyrics from this source. Choose Use best available."}
       </p>
     );
   return (
@@ -193,29 +193,6 @@ function LyricsView({ track }: { track: Track }) {
   );
 }
 
-const cues = [
-  [
-    "Bass first, vocals later",
-    "Let the intro breathe",
-    "Instruments taking the lead",
-    "Setting the mood…",
-    "Just the melody for now",
-  ],
-  [
-    "Cue the vocals",
-    "Get ready to sing",
-    "Vocals incoming…",
-    "Here come the words",
-    "Take a breath…",
-  ],
-  [
-    "Just the music for a second",
-    "Let the beat carry it",
-    "Breathe in the instrumental",
-    "Riding the rhythm",
-  ],
-  ["Riding the outro", "Let it linger…", "Fading out"],
-];
 export function LyricStrip({ track }: { track: Track }) {
   const { source, offset } = useOptions();
   const sheet = useQuery(lyricsQuery(track, source)).data?.primary;
@@ -262,9 +239,7 @@ export function LyricStrip({ track }: { track: Track }) {
   }, [sheet, track.duration]);
   const [index, setIndex] = useState(-1);
   const lineRefs = useRef(new Map<number, HTMLDivElement>());
-  const [cue, setCue] = useState("");
   const indexRef = useRef(-1);
-  const cueRef = useRef("");
   useEffect(() => {
     if (!lines) return;
     function tick() {
@@ -278,37 +253,6 @@ export function LyricStrip({ track }: { track: Track }) {
         line && (line.endtime <= line.timestamp || time < line.endtime)
           ? i
           : -1;
-      const upcoming = lines[i + 1];
-      const gap = upcoming?.timestamp - (line?.endtime || 0);
-      const left = upcoming?.timestamp - time;
-      const kind =
-        next >= 0
-          ? -1
-          : !upcoming
-            ? line
-              ? 3
-              : -1
-            : left <= 4500 && gap >= 2000
-              ? 1
-              : !line && gap > 5000
-                ? 0
-                : line && gap > 6000
-                  ? 2
-                  : -1;
-      const choices = cues[kind];
-      const message = choices
-        ? choices[
-            [...(track.id + i)].reduce(
-              (h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0,
-              0,
-            ) % choices.length
-          ]
-        : "";
-      if (message !== cueRef.current) {
-        cueRef.current = message;
-        setCue(message);
-      }
-
       if (next !== indexRef.current) {
         indexRef.current = next;
         setIndex(next);
@@ -371,50 +315,26 @@ export function LyricStrip({ track }: { track: Track }) {
       events.forEach((event) => audio.removeEventListener(event, schedule));
     };
   }, [lines, offset, track.id]);
-  if (!lines) return null;
-  const line = lines[index];
+  const line = lines?.[index];
+  // No synthetic words or instrumental captions. The fixed-height slot stays
+  // quiet when timing is absent, between genuine vocal lines, or loading.
   return (
-    <div className="lyric-strip">
-      <AnimatePresence>
-        {cue && (
-          <motion.div
-            className="instrumental"
-            key={cue}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.25 }}
-          >
-            <svg
-              width="14"
-              height="14"
-              viewBox="0 0 24 24"
-              fill="currentColor"
-              style={{ flexShrink: 0, overflow: "visible" }}
-            >
-              <path d="M9 5 21 2v14a4 3 0 1 1-2-2.6V7L11 9v10a4 3 0 1 1-2-2.6Z" />
-            </svg>{" "}
-            {cue}
-          </motion.div>
-        )}
+    <div className="studio-current-lyric" data-empty={!line}>
+      <AnimatePresence mode="wait" initial={false}>
         {line && (
           <motion.div
-            key={index}
-            ref={(el) => {
-              if (el) lineRefs.current.set(index, el);
+            key={source + ":" + index}
+            ref={el => {
+              if (el) lineRefs.current.set(index,el);
               else lineRefs.current.delete(index);
             }}
             dir="auto"
-            initial={{ opacity: 0, y: 7 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -7 }}
-            transition={{ duration: 0.25 }}
+            initial={{opacity:0,y:4}}
+            animate={{opacity:1,y:0}}
+            exit={{opacity:0,y:-3}}
+            transition={{duration:.14}}
           >
-            {line.text.map((word, j) => (
-              <span key={j} data-sweep={line.isWordSynced}>
-                {word.text}
-              </span>
-            ))}
+            {line.text.map((word,j)=><span key={j} data-sweep={line.isWordSynced}>{word.text}</span>)}
           </motion.div>
         )}
       </AnimatePresence>
